@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -72,7 +73,7 @@ func TestUniqueSlug(t *testing.T) {
 	// before the suffixes are exhausted.
 	taken["banyak"] = true
 	for i := 2; i < 50; i++ {
-		taken["banyak-"+itoa64(int64(i))] = true
+		taken["banyak-"+strconv.Itoa(i)] = true
 	}
 	got, err = UniqueSlug("banyak", exists)
 	require.NoError(t, err)
@@ -169,12 +170,51 @@ func TestStatusLabels(t *testing.T) {
 	require.Equal(t, "Nonaktif", statusLabel(false))
 }
 
-func TestCSVFieldEscaping(t *testing.T) {
-	require.Equal(t, "simple", csvField("simple"))
-	require.Equal(t, `"has,comma"`, csvField("has,comma"))
-	require.Equal(t, `"has""quote"`, csvField(`has"quote`))
-	// A real newline inside a quoted field is valid CSV and must survive.
-	require.Equal(t, "\"line\nbreak\"", csvField("line\nbreak"))
+// writeCSV must produce RFC 4180 quoting: a comma, a quote and a real newline all force
+// the field to be quoted, and an embedded quote is doubled.
+func TestWriteCSVQuotesLikeRFC4180(t *testing.T) {
+	out := writeCSV(
+		[]string{"a", "b", "c", "d"},
+		[][]string{{"simple", "has,comma", `has"quote`, "line\nbreak"}},
+	)
+	// Strip the UTF-8 BOM Excel needs before comparing the body.
+	require.Equal(t,
+		"a,b,c,d\nsimple,\"has,comma\",\"has\"\"quote\",\"line\nbreak\"\n",
+		string(out[3:]),
+	)
+}
+
+// A product name containing a comma used to shift every following column, because the
+// reader split each line on "," instead of honouring quotes. That silently mis-imported
+// the category, unit, prices and stock of any such product.
+func TestParseProductCSVSurvivesQuotedComma(t *testing.T) {
+	const doc = `No,Kode Barang,Nama Barang,Kategori,Satuan,Harga Beli,Harga Jual,Stok,Minimum Stok,Status,Barcode,Deskripsi
+1,BRG-001,"Ocha, 500ml",Minuman,Botol,4000,8000,24,5,Aktif,899123,"Isi 500 ml, dingin"
+`
+	rows, err := parseProductCSV([]byte(doc))
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "Ocha, 500ml", rows[0].name)
+	require.Equal(t, "Minuman", rows[0].category)
+	require.Equal(t, "Botol", rows[0].unit)
+	require.Equal(t, int64(8000), rows[0].sellPrice)
+	require.Equal(t, 24, rows[0].stock)
+	require.Equal(t, "Isi 500 ml, dingin", rows[0].description)
+}
+
+// A row missing trailing columns imports as empty fields rather than failing the file,
+// which is how the hand-rolled reader behaved and how operators' spreadsheets are.
+func TestParseProductCSVToleratesShortRow(t *testing.T) {
+	const doc = `No,Nama Barang,Kategori,Harga Jual
+1,Ocha,Minuman,8000
+2,Kopi
+`
+	rows, err := parseProductCSV([]byte(doc))
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, "Kopi", rows[1].name)
+	require.Equal(t, "", rows[1].category)
+	require.Equal(t, int64(0), rows[1].sellPrice)
 }
 
 // Header matching must tolerate the ways a spreadsheet mangles a header.

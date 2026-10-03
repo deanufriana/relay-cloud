@@ -79,13 +79,3 @@ func ValidateEmail(e string) error {
 	}
 	return nil
 }
-
-// asValidation is a tiny errors.As helper kept local so this package does not import
-// the usecase package's error plumbing.
-func asValidation(err error, target **domain.ValidationError) bool {
-	ve, ok := err.(*domain.ValidationError)
-	if ok {
-		*target = ve
-	}
-	return ok
-}

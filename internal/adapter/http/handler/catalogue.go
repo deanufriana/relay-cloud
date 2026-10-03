@@ -14,19 +14,20 @@ import (
 
 // CatalogueHandler serves §9.4 (categories and units) and §9.8's expense categories.
 type CatalogueHandler struct {
-	cat usecase.CatalogueUsecase
+	cat        usecase.CatalogueUsecase
+	maxPerPage int
 }
 
 // NewCatalogueHandler builds the handler.
-func NewCatalogueHandler(cat usecase.CatalogueUsecase) *CatalogueHandler {
-	return &CatalogueHandler{cat: cat}
+func NewCatalogueHandler(cat usecase.CatalogueUsecase, maxPerPage int) *CatalogueHandler {
+	return &CatalogueHandler{cat: cat, maxPerPage: maxPerPage}
 }
 
 // ListCategories handles GET /categories.
 func (h *CatalogueHandler) ListCategories(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	page := httpx.ParsePage(c, 100)
+	page := httpx.ParsePage(c, h.maxPerPage)
 	search := c.Query("search")
 	f := domain.CategoryFilter{Page: page.Page, PerPage: page.PerPage}
 	if search != "" {
@@ -42,7 +43,7 @@ func (h *CatalogueHandler) ListCategories(c *gin.Context) {
 	for _, item := range result.Items {
 		data = append(data, dto.CategoryFrom(item))
 	}
-	c.JSON(http.StatusOK, dto.CategoryListResponse{
+	c.JSON(http.StatusOK, httpx.Envelope[dto.CategoryResponse]{
 		Data: data,
 		Meta: httpx.Meta{
 			Page: result.Page, PerPage: result.PerPage,
@@ -108,7 +109,7 @@ func (h *CatalogueHandler) DeleteCategory(c *gin.Context) {
 func (h *CatalogueHandler) ListUnits(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	page := httpx.ParsePage(c, 100)
+	page := httpx.ParsePage(c, h.maxPerPage)
 	search := c.Query("search")
 	f := domain.UnitFilter{Page: page.Page, PerPage: page.PerPage}
 	if search != "" {
@@ -124,7 +125,7 @@ func (h *CatalogueHandler) ListUnits(c *gin.Context) {
 	for _, item := range result.Items {
 		data = append(data, dto.UnitFrom(item))
 	}
-	c.JSON(http.StatusOK, dto.UnitListResponse{
+	c.JSON(http.StatusOK, httpx.Envelope[dto.UnitResponse]{
 		Data: data,
 		Meta: httpx.Meta{
 			Page: result.Page, PerPage: result.PerPage,

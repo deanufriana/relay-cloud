@@ -160,7 +160,7 @@ func (h *TxnHandler) List(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.TransactionCursorListResponse{
+	c.JSON(http.StatusOK, httpx.Envelope[dto.TransactionResponse]{
 		Data: dto.TransactionsFrom(page.Items),
 		Meta: httpx.Meta{HasMore: page.HasMore, NextCursor: page.NextCursor},
 	})

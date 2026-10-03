@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"sort"
 
 	"github.com/google/uuid"
 
@@ -75,7 +74,7 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 	}
 	current := int(row.Stock)
 
-	projected := int(current) + m.QtyDelta
+	projected := current + m.QtyDelta
 	note := m.Note
 	oversold := false
 
@@ -247,21 +246,6 @@ func movementFrom(row dbgen.StockMovement) domain.StockMovement {
 		CreatedAt:       row.CreatedAt.Time.UTC(),
 		ServerSeq:       row.ServerSeq,
 	}
-}
-
-// sortedIDs returns ids in ascending order. Used for deterministic logging and tests; the
-// authoritative lock ordering happens in SQL.
-func sortedIDs(ids []uuid.UUID) []uuid.UUID {
-	out := append([]uuid.UUID(nil), ids...)
-	sort.Slice(out, func(i, j int) bool {
-		for k := 0; k < 16; k++ {
-			if out[i][k] != out[j][k] {
-				return out[i][k] < out[j][k]
-			}
-		}
-		return false
-	})
-	return out
 }
 
 // FindBreaches implements the §11.5 invariant check in SQL.

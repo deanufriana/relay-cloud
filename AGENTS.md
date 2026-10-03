@@ -1,0 +1,155 @@
+# AGENTS.md — working guide for coding agents
+
+Go 1.27 + PostgreSQL POS backend. Hexagonal: `http handler → usecase → repository
+interface → postgres`. Money is integer rupiah. Full spec in `PRD-BACKEND.md`.
+
+## Read before you change anything
+
+| Read | For |
+| ---- | --- |
+| `README.md` | the rules the code enforces, and all 21 documented PRD deviations |
+| `PRD-BACKEND.md` §6 | business rules — normative. Code comments cite `§N.M`, so match that when you edit |
+| `PRD-BACKEND.md` §14 | Definition of Done, 15 items — the per-endpoint checklist |
+| `PRD-BACKEND.md` §15 | decision log |
+
+**The PRD wins over your intuition, and the code wins over the PRD where a deviation is
+registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
+
+## Commands
+
+```sh
+make test               # unit only, no DB — run this first, it's fast
+make test-integration   # real postgres via testcontainers, ~20m
+make lint               # go vet + golangci-lint
+make generate           # regenerate dbgen after editing db/queries/*.sql
+make verify-sqlc        # CI's staleness check
+```
+
+`make test` needs no database. `make test-integration` needs Docker.
+
+## Traps
+
+These fail CI or corrupt money. They are not style preferences.
+
+1. **Editing `db/queries/*.sql` requires committing regenerated `dbgen/`.** Generated output is
+   committed by design (DoD §14.12). `.gitlab-ci.yml` runs `sqlc generate` then
+   `git diff --exit-code`. Never hand-edit `internal/adapter/postgres/dbgen/` — it says
+   `DO NOT EDIT` and golangci-lint skips it, so nothing will catch a manual edit locally.
+
+2. **Adding a repository method means editing `internal/repository/tenant_test.go`.** It's a
+   reflection-based suite that fails in *both* directions: a store-scoped method with no
+   declared scope, and a declaration that no longer matches the code. It also enforces
+   `context.Context` first and `error` last on every repo method.
+
+3. **Every store-scoped repository method takes `storeID` and uses it in the query.** There is
+   no `FindByID(id)` without it. A missing `store_id` predicate is a cross-tenant read.
+
+4. **Never let a float touch money.** `internal/pkg/money` is the only arithmetic site. Tax
+   rates are `int64` basis points (`RateScale = 10_000`). Half-up only — never
+   `math.Round`, never banker's rounding. `101 × 50% = 51` and `1 × 50% = 1` are pinned
+   because they break under half-even.
+
+5. **The layering rule is not lint-enforced.** No `depguard` in `.golangci.yml`. Nothing stops
+   you importing `internal/adapter` from `internal/usecase`, or `pgx` into a handler, and it
+   will still compile. Check yourself:
+   ```sh
+   grep -rn "internal/adapter" internal/usecase/ internal/domain/ internal/repository/
+   grep -rn "jackc/pgx" internal/adapter/http/ internal/usecase/
+   ```
+   Both must be empty. No `*gin.Context` and no `net/http` type ever reaches a usecase.
+
+6. **An audit-log failure must not roll back an operation that already took money.** Callers
+   deliberately discard it (`_ = audit(...)`) — see `usecase/auth.go`, `usecase/stock.go`.
+   The one exception is inside the checkout transaction, where nothing has been returned yet,
+   so an audit failure *should* abort the sale.
+
+7. **Only `StockRepo.ApplyStockChange` may write `products.stock`.** `ProductRepo` has no
+   stock setter on purpose and `ProductPatch` omits `Stock`. A new stock mutation that writes
+   the column directly breaks `products.stock == SUM(stock_movements.qty_delta)`.
+
+8. **Business rules are 409, not 404 or 500.** A missing row that means "illegal state
+   transition" must become `StateConflictError`. `adapter/postgres/transaction.go` has the
+   re-translation; without it a business rule surfaces as a 500.
+
+9. **`Idempotency-Key`'s `Endpoint` must be the route template** (`"POST /transactions/checkout"`),
+   never a path with a concrete id, or one key serves different resources. Keys are scoped
+   `(store_id, key, endpoint)` — see deviation #15. A *failed* operation is not recorded, so
+   the client may retry the same key with the same body.
+
+10. **Route order is load-bearing.** `/products/export` before `/products/:id`;
+    `/transactions/checkout` and `/transactions/export` before `/:id`. Gin matches in
+    registration order. `router.go` comments each one.
+
+## Load-bearing invariants
+
+Each has a test that fails when broken. Full list in `README.md:99`.
+
+- `total == subtotal - discount_amount + tax_amount - rounding_discount` — asserted over ~1,800
+  combinations **and** enforced as a SQL `CHECK` (`transactions_money_identity`).
+- Rounding is a **discount**, never a pipeline stage. Tax stays exact. It only ever rounds
+  down, so it cannot overcharge.
+- `tax_rate = 0` is the only way to charge no tax. There is deliberately no on/off flag.
+- `business_date` is the **store's** calendar day, not the device's. A sale at 23:30 WIB
+  belongs to that day. Use `ResolveBusinessDate`; never bucket on `created_at`.
+- Checkout is **one transaction with the lock inside it**. `CheckoutInput` carries a
+  `Price func([]LockedProduct) (CheckoutPlan, error)` callback, not a precomputed price.
+  Pricing outside the lock means a concurrent edit gets silently overwritten.
+- Product locks are taken `ORDER BY id ASC` **in SQL**. Sorting in Go still deadlocks.
+- Transactions are append-only; a void/refund posts new movements and never rewrites the
+  original row's `business_date`.
+
+## Adding an endpoint
+
+PRD §14 is the contract; the mechanical path is:
+
+1. SQL in `db/queries/*.sql` → `make generate` → commit `dbgen/`.
+2. Repository interface in `internal/repository/` + Postgres impl in
+   `internal/adapter/postgres/`, `store_id` scoped. **Update `tenant_test.go`.**
+3. Usecase method in `internal/usecase/` — domain errors only, no HTTP types.
+4. Handler + DTO in `internal/adapter/http/{handler,dto}/`. No `pgx`/`sqlc` import.
+5. Register in `api/openapi.yaml` **and** `router.go`.
+6. Wire it in `cmd/api/main.go`. **If you add a `Deps` field, also update
+   `internal/testsupport/integration/http_test.go:newHarness`** — it reproduces the whole
+   constructor sequence and will not compile otherwise.
+7. Audit row for any mutation; `Idempotency-Key` for POST/PATCH/DELETE.
+
+## Environment
+
+Defaults come from the Makefile, so bare `make` works:
+`DATABASE_URL=postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`,
+`JWT_SECRET=dev-only-secret-change-me-please-32-chars`. `DATABASE_URL` and `JWT_SECRET` are
+`envRequired` and validated (JWT ≥ 32 chars, `BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h
+so an offline shift survives).
+
+This machine has **no Go, sqlc, or golangci-lint on `PATH`** and no Postgres. Go 1.27.1 was
+bootstrapped to `/tmp/opencode/go/bin` — a temp dir, so it does not survive a reboot. Install
+it properly before doing real work; `make generate` additionally needs
+`sqlc` on `PATH` or `$(HOME)/go/bin/sqlc`.
+
+## Known dead code
+
+Verified 0 readers by grep as of the simplification pass. Do not wire these up or treat
+them as the intended design — they are leftovers, not seams someone will finish:
+
+- **`httpx.CtxStoreID` / `CtxDeviceID` / `CtxIdempotencyKey`** — those values live on
+  `domain.Actor`, not in the gin context.
+- **`httpx.SetGauge` + the `gauges` map** — exercised only by one test line. `gaugeFuncs`
+  is the live path (`cmd/api/main.go`).
+- **`invoice.PeriodAll`** — only referenced from `invoice_test.go`, and `PeriodKey`'s own
+  default branch returns the bare literal `"all"` instead of the constant.
+- **`storage.Storage` has one implementation** (LocalDisk). Its doc comment justifies the
+  seam by "switching STORAGE_DRIVER from local to s3 is a zero-migration change", but
+  `Validate` rejects `s3` at boot. The interface is still reasonable — keep it, but the
+  stated reason cannot happen.
+
+Config fields that were env-tunable and read by nothing have been **deleted**, not wired:
+`MAX_SYNC_OPS`, `MAX_BUSINESS_DATE_AGE_DAYS`, `REPORT_RATE_LIMIT`, `SYNC_RATE_LIMIT`,
+`S3_BUCKET`, `S3_REGION`. If you need one, add it with the code that consumes it. Note
+the business-date window is the usecase constant `usecase.MaxBusinessDateAgeDays` (365),
+not config — §6.5's 90 days silently capped offline duration.
+
+QRIS is *not* dead code and must not be deleted again: it is modelled as
+`money.PaymentMethod`, and the static-QR behaviour lives in the checkout pipeline.
+
+Schema tables `cash_sessions`, `invoice_counters`, `number_blocks` and `expenses` have no
+queries yet. **This is phase-4/6 work the PRD mandates, not bloat** — leave them alone.

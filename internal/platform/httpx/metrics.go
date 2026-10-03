@@ -22,7 +22,6 @@ type Metrics struct {
 	requests   map[metricKey]int
 	durations  map[metricKey]float64 // seconds, summed; the histogram below buckets it
 	histogram  map[metricKey][]int64
-	inFlight   int64
 	gauges     map[string]float64
 	gaugeFuncs map[string]func() float64
 

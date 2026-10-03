@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -25,7 +24,7 @@ func transactionListFrom(row dbgen.ListTransactionsRow) domain.Transaction {
 		DiscountType:     row.DiscountType,
 		DiscountValue:    row.DiscountValue,
 		DiscountAmount:   row.DiscountAmount,
-		TaxRateBP:        bpOf(row.TaxRate),
+		TaxRateBP:        numericToBP(row.TaxRate),
 		TaxAmount:        row.TaxAmount,
 		RoundingDiscount: row.RoundingDiscount,
 		Total:            row.Total,
@@ -91,16 +90,4 @@ func transactionItemParams(item repository.CheckoutItem, storeID, txnID uuid.UUI
 		Qty:           int32(item.Qty),
 		LineTotal:     item.LineTotal,
 	}
-}
-
-func bpFloat(n pgtype.Numeric) float32 {
-	bp := bpOf(n)
-	return float32(bp) / 10000
-}
-
-// bpOf is the forgiving variant used on read paths: a tax rate that somehow failed to parse
-// must not take down a whole list response.
-func bpOf(n pgtype.Numeric) int64 {
-	bp, _ := numericToBP(n)
-	return bp
 }

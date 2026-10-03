@@ -41,7 +41,7 @@ func New(pool *db.Pool) *DB {
 func (d *DB) Repository() repository.Repository { return d.repos }
 
 // InTx runs fn inside one transaction with a repository set bound to it, retrying
-// serialization failures and deadlocks (PRD §5.5.2). Register relies on this to create a
+// serialisation failures and deadlocks (PRD §5.5.2). Register relies on this to create a
 // store, its owner, the membership and the seeded catalogue atomically (§9.2).
 func (d *DB) InTx(ctx context.Context, fn func(ctx context.Context, repos repository.Repository) error) error {
 	return db.RetryTx(ctx, d.pool, func(tx pgx.Tx) error {

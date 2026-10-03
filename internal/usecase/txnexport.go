@@ -1,13 +1,9 @@
 package usecase
 
 import (
-	"bytes"
 	"context"
 	"strconv"
-	"strings"
 	"time"
-
-	"github.com/xuri/excelize/v2"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
@@ -161,19 +157,15 @@ func exportRowsFor(txn domain.Transaction) []exportRow {
 }
 
 func txnsToCSV(rows []exportRow) []byte {
-	var b bytes.Buffer
-	// A BOM so Excel on Windows opens the Indonesian text as UTF-8 rather than Latin-1.
-	b.Write([]byte{0xEF, 0xBB, 0xBF})
-	b.WriteString(strings.Join(TxnExportColumns, ","))
-	b.WriteByte('\n')
+	body := make([][]string, 0, len(rows))
 	for _, r := range rows {
-		b.WriteString(strings.Join([]string{
-			csvField(r.Invoice),
+		body = append(body, []string{
+			r.Invoice,
 			r.Date,
 			r.Time,
-			csvField(r.Cashier),
-			csvField(r.Customer),
-			csvField(r.Product),
+			r.Cashier,
+			r.Customer,
+			r.Product,
 			strconv.Itoa(r.Qty),
 			strconv.FormatInt(r.Price, 10),
 			strconv.FormatInt(r.Subtotal, 10),
@@ -182,93 +174,24 @@ func txnsToCSV(rows []exportRow) []byte {
 			strconv.FormatInt(r.Total, 10),
 			strconv.FormatInt(r.Paid, 10),
 			strconv.FormatInt(r.Change, 10),
-			csvField(r.Method),
-			csvField(r.Status),
-			csvField(r.Note),
-		}, ","))
-		b.WriteByte('\n')
+			r.Method,
+			r.Status,
+			r.Note,
+		})
 	}
-	return b.Bytes()
+	return writeCSV(TxnExportColumns, body)
 }
 
 func txnsToXLSX(rows []exportRow) ([]byte, error) {
-	f := excelize.NewFile()
-	defer func() { _ = f.Close() }()
-
-	const sheet = "Transaksi"
-	if _, err := f.NewSheet(sheet); err != nil {
-		return nil, err
-	}
-	f.SetActiveSheet(1)
-	f.DeleteSheet("Sheet1")
-
-	for col, header := range TxnExportColumns {
-		cell, err := excelize.CoordinatesToCellName(col+1, 1)
-		if err != nil {
-			return nil, err
-		}
-		if err := f.SetCellValue(sheet, cell, header); err != nil {
-			return nil, err
-		}
-	}
-
-	// Money columns are written as NUMBERS, not as text. A spreadsheet where "Total" is a
-	// string cannot be summed, which defeats the purpose of exporting it at all.
-	moneyColumns := map[string]bool{
-		TxnColPrice: true, TxnColSubtotal: true, TxnColDiscount: true,
-		TxnColTax: true, TxnColTotal: true, TxnColPaid: true, TxnColChange: true,
-	}
-	for i, r := range rows {
-		row := i + 2
-		values := []any{
+	body := make([][]any, 0, len(rows))
+	for _, r := range rows {
+		body = append(body, []any{
 			r.Invoice, r.Date, r.Time, r.Cashier, r.Customer,
 			r.Product, r.Qty, r.Price, r.Subtotal, r.Discount,
 			r.Tax, r.Total, r.Paid, r.Change, r.Method,
 			r.Status, r.Note,
-		}
-		for col, v := range values {
-			header := TxnExportColumns[col]
-			if moneyColumns[header] {
-				// keep the rupiah integer, not a formatted string
-				v = int64(toInt64(v))
-			}
-			cell, err := excelize.CoordinatesToCellName(col+1, row)
-			if err != nil {
-				return nil, err
-			}
-			if err := f.SetCellValue(sheet, cell, v); err != nil {
-				return nil, err
-			}
-		}
+		})
 	}
-
-	// Bold the header so the first row reads as a header in Excel.
-	bold, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
-	if err != nil {
-		return nil, err
-	}
-	lastCol, err := excelize.CoordinatesToCellName(len(TxnExportColumns), 1)
-	if err != nil {
-		return nil, err
-	}
-	if err := f.SetCellStyle(sheet, "A1", lastCol, bold); err != nil {
-		return nil, err
-	}
-
-	buf, err := f.WriteToBuffer()
-	if err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func toInt64(v any) int64 {
-	switch n := v.(type) {
-	case int64:
-		return n
-	case int:
-		return int64(n)
-	default:
-		return 0
-	}
+	// The header is bolded so the first row reads as a header in Excel.
+	return writeSheet("Transaksi", TxnExportColumns, body, true)
 }

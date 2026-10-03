@@ -3,8 +3,10 @@ package usecase
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -73,52 +75,60 @@ func (s *productService) ExportBytes(
 	}
 }
 
-func productsToCSV(products []domain.Product) []byte {
+// writeCSV renders one sheet's worth of rows as RFC 4180 CSV. encoding/csv does the
+// quoting, which is stricter than the hand-rolled version it replaces: it also quotes a
+// field containing \r and one with a leading space, both of which the old splitter got
+// wrong. The BOM stays because Excel on Windows otherwise reads the Indonesian text as
+// Latin-1.
+func writeCSV(headers []string, rows [][]string) []byte {
 	var b bytes.Buffer
-	// A BOM so Excel on Windows opens the Indonesian text as UTF-8 rather than Latin-1.
 	b.Write([]byte{0xEF, 0xBB, 0xBF})
-	b.WriteString(strings.Join(ProductExportColumns, ","))
-	b.WriteByte('\n')
+	w := csv.NewWriter(&b)
+	_ = w.Write(headers)
+	for _, row := range rows {
+		_ = w.Write(row)
+	}
+	w.Flush()
+	return b.Bytes()
+}
+
+func productsToCSV(products []domain.Product) []byte {
+	rows := make([][]string, 0, len(products))
 	for i, p := range products {
-		b.WriteString(strings.Join([]string{
+		rows = append(rows, []string{
 			strconv.Itoa(i + 1),
-			csvField(p.Code),
-			csvField(p.Name),
-			csvField(p.CategoryName),
-			csvField(p.UnitName),
+			p.Code,
+			p.Name,
+			p.CategoryName,
+			p.UnitName,
 			strconv.FormatInt(p.BuyPrice, 10),
 			strconv.FormatInt(p.SellPrice, 10),
 			strconv.Itoa(p.Stock),
 			strconv.Itoa(p.MinStock),
-			csvField(statusLabel(p.IsActive)),
-			csvField(p.Barcode),
-			csvField(p.Description),
-		}, ","))
-		b.WriteByte('\n')
+			statusLabel(p.IsActive),
+			p.Barcode,
+			p.Description,
+		})
 	}
-	return b.Bytes()
+	return writeCSV(ProductExportColumns, rows)
 }
 
-func csvField(s string) string {
-	if strings.ContainsAny(s, `",`+"\n") {
-		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-	}
-	return s
-}
-
-func productsToXLSX(products []domain.Product) ([]byte, error) {
+// writeSheet renders one sheet with a header row plus body rows, and is the only place in
+// this package that talks to excelize's file plumbing. The product export, the import
+// template and the transaction ledger all want the same sheet, so they share it rather
+// than repeating the scaffolding three times.
+func writeSheet(sheet string, headers []string, rows [][]any, boldHeader bool) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 
-	const sheet = "Barang"
 	if _, err := f.NewSheet(sheet); err != nil {
 		return nil, err
 	}
 	f.SetActiveSheet(1)
 	// Remove the default sheet so the file has exactly one.
-	f.DeleteSheet("Sheet1")
+	_ = f.DeleteSheet("Sheet1")
 
-	for col, header := range ProductExportColumns {
+	for col, header := range headers {
 		cell, err := excelize.CoordinatesToCellName(col+1, 1)
 		if err != nil {
 			return nil, err
@@ -128,9 +138,44 @@ func productsToXLSX(products []domain.Product) ([]byte, error) {
 		}
 	}
 
-	for i, p := range products {
+	for i, values := range rows {
 		row := i + 2
-		values := []any{
+		for col, v := range values {
+			cell, err := excelize.CoordinatesToCellName(col+1, row)
+			if err != nil {
+				return nil, err
+			}
+			if err := f.SetCellValue(sheet, cell, v); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if boldHeader {
+		bold, err := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
+		if err != nil {
+			return nil, err
+		}
+		lastCol, err := excelize.CoordinatesToCellName(len(headers), 1)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.SetCellStyle(sheet, "A1", lastCol, bold); err != nil {
+			return nil, err
+		}
+	}
+
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func productsToXLSX(products []domain.Product) ([]byte, error) {
+	rows := make([][]any, 0, len(products))
+	for i, p := range products {
+		rows = append(rows, []any{
 			i + 1,
 			p.Code,
 			p.Name,
@@ -145,66 +190,19 @@ func productsToXLSX(products []domain.Product) ([]byte, error) {
 			statusLabel(p.IsActive),
 			p.Barcode,
 			p.Description,
-		}
-		for col, v := range values {
-			cell, err := excelize.CoordinatesToCellName(col+1, row)
-			if err != nil {
-				return nil, err
-			}
-			if err := f.SetCellValue(sheet, cell, v); err != nil {
-				return nil, err
-			}
-		}
+		})
 	}
-
-	var buf bytes.Buffer
-	if err := f.Write(&buf); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return writeSheet("Barang", ProductExportColumns, rows, false)
 }
 
 // ImportTemplate builds the downloadable starter file: the header row plus one example
 // row, so the operator can see the expected shape rather than an empty grid.
 func ImportTemplate() ([]byte, error) {
-	f := excelize.NewFile()
-	defer func() { _ = f.Close() }()
-
-	const sheet = "Barang"
-	if _, err := f.NewSheet(sheet); err != nil {
-		return nil, err
-	}
-	f.SetActiveSheet(1)
-	f.DeleteSheet("Sheet1")
-
-	for col, header := range ProductExportColumns {
-		cell, err := excelize.CoordinatesToCellName(col+1, 1)
-		if err != nil {
-			return nil, err
-		}
-		if err := f.SetCellValue(sheet, cell, header); err != nil {
-			return nil, err
-		}
-	}
 	example := []any{
 		1, "BRG-001", "Ocha 500ml", "Minuman", "Botol",
 		4000, 8000, 24, 5, StatusAktif, "8991234567890", "Air mineral dalam botol",
 	}
-	for col, v := range example {
-		cell, err := excelize.CoordinatesToCellName(col+1, 2)
-		if err != nil {
-			return nil, err
-		}
-		if err := f.SetCellValue(sheet, cell, v); err != nil {
-			return nil, err
-		}
-	}
-
-	var buf bytes.Buffer
-	if err := f.Write(&buf); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return writeSheet("Barang", ProductExportColumns, [][]any{example}, false)
 }
 
 // RowError is one rejected import row (§10.2).
@@ -282,19 +280,19 @@ func (s *productService) ImportProducts(
 			continue
 		}
 		if r.sellPrice < 0 {
-			report.fail(r.row, ColSellPrice, "harus angka bulat", itoa64(r.sellPrice))
+			report.fail(r.row, ColSellPrice, "harus angka bulat", strconv.FormatInt(r.sellPrice, 10))
 			continue
 		}
 		if r.buyPrice < 0 {
-			report.fail(r.row, ColBuyPrice, "harus angka bulat", itoa64(r.buyPrice))
+			report.fail(r.row, ColBuyPrice, "harus angka bulat", strconv.FormatInt(r.buyPrice, 10))
 			continue
 		}
 		if r.stock < 0 {
-			report.fail(r.row, ColStock, "tidak boleh negatif", itoa64(int64(r.stock)))
+			report.fail(r.row, ColStock, "tidak boleh negatif", strconv.Itoa(r.stock))
 			continue
 		}
 		if r.minStock < 0 {
-			report.fail(r.row, ColMinStock, "tidak boleh negatif", itoa64(int64(r.minStock)))
+			report.fail(r.row, ColMinStock, "tidak boleh negatif", strconv.Itoa(r.minStock))
 			continue
 		}
 		if r.code != "" {
@@ -540,11 +538,23 @@ func parseProductSheet(data []byte, fileName string) ([]parsedRow, error) {
 }
 
 func parseProductCSV(data []byte) ([]parsedRow, error) {
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	if len(lines) == 0 {
+	r := csv.NewReader(strings.NewReader(string(data)))
+	// Ragged rows were tolerated before and stay tolerated: a row missing trailing columns
+	// imports as empty fields rather than failing the whole file.
+	r.FieldsPerRecord = -1
+	// Operators hand-edit these files, so a stray quote must not reject an otherwise
+	// readable row.
+	r.LazyQuotes = true
+
+	header, err := r.Read()
+	if err == io.EOF {
 		return nil, domain.NewValidation("file is empty", domain.FieldError{Field: "file", Message: "no rows"})
 	}
-	header := strings.Split(lines[0], ",")
+	if err != nil {
+		return nil, domain.NewValidation("file is not readable CSV",
+			domain.FieldError{Field: "file", Message: err.Error()})
+	}
+
 	idx := map[string]int{}
 	for i, h := range header {
 		idx[normaliseHeader(h)] = i
@@ -554,20 +564,30 @@ func parseProductCSV(data []byte) ([]parsedRow, error) {
 			domain.FieldError{Field: ColName, Message: "header \"Nama Barang\" is required"})
 	}
 
-	out := make([]parsedRow, 0, len(lines)-1)
-	for i, line := range lines[1:] {
-		if strings.TrimSpace(line) == "" {
+	var out []parsedRow
+	for {
+		cells, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, domain.NewValidation("file is not readable CSV",
+				domain.FieldError{Field: "file", Message: err.Error()})
+		}
+		if len(cells) == 1 && strings.TrimSpace(cells[0]) == "" {
 			continue
 		}
-		cells := strings.Split(line, ",")
+		// Line, not record: a quoted field may span lines, and RowError must point at the
+		// line the operator can actually see.
+		line, _ := r.FieldPos(0)
 		get := func(name string) string {
 			j, ok := idx[normaliseHeader(name)]
 			if !ok || j >= len(cells) {
 				return ""
 			}
-			return strings.TrimSpace(strings.Trim(cells[j], `"`))
+			return strings.TrimSpace(cells[j])
 		}
-		p := parsedRow{row: i + 2, isActive: true}
+		p := parsedRow{row: line, isActive: true}
 		p.code = NormaliseCode(get(ColCode))
 		p.name = get(ColName)
 		p.category = get(ColCategory)

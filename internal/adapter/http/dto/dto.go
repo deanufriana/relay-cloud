@@ -107,7 +107,6 @@ type StoreResponse struct {
 	LogoURL         string    `json:"logoUrl"`
 	Timezone        string    `json:"timezone"`
 	Currency        string    `json:"currency"`
-	TaxEnabled      bool      `json:"taxEnabled"`
 	TaxRate         string    `json:"taxRate"`
 	PriceRounding   int64     `json:"priceRounding"`
 	InvoiceFormat   string    `json:"invoiceFormat"`

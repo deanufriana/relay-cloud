@@ -14,7 +14,7 @@ import (
 )
 
 // Migrator applies the embedded SQL migrations on boot so the binary is a
-// single-artifact deploy (PRD §3).
+// single-artefact deploy (PRD §3).
 type Migrator struct {
 	m *migrate.Migrate
 }

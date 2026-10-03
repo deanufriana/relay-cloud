@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -22,10 +21,9 @@ import (
 // (§7.8).
 type Claims struct {
 	jwt.RegisteredClaims
-	StoreID   string      `json:"sid,omitempty"`
-	Role      domain.Role `json:"role,omitempty"`
-	Purpose   string      `json:"purpose,omitempty"` // "access" | "reset"
-	UserAgent string      `json:"ua,omitempty"`
+	StoreID string      `json:"sid,omitempty"`
+	Role    domain.Role `json:"role,omitempty"`
+	Purpose string      `json:"purpose,omitempty"` // "access" | "reset"
 }
 
 // TokenIssuer creates and verifies the auth tokens. Both the access token (stateless
@@ -50,9 +48,6 @@ func NewTokenIssuer(secret, issuer string, accessTTL, resetTTL time.Duration, bc
 		now:        func() time.Time { return time.Now().UTC() },
 	}
 }
-
-// AccessTTL exposes the configured lifetime for the expiresIn field.
-func (t *TokenIssuer) AccessTTL() time.Duration { return t.accessTTL }
 
 // HashPassword produces a bcrypt hash at the configured cost (§11.2).
 func (t *TokenIssuer) HashPassword(plain string) (string, error) {
@@ -182,9 +177,6 @@ func HashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
-
-// ErrTokenInvalid is returned for any unusable credential.
-var ErrTokenInvalid = errors.New("token invalid")
 
 // normaliseHandle lowercases and trims a login handle.
 func normaliseHandle(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

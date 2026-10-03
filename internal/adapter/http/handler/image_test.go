@@ -1,10 +1,28 @@
 package handler
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+// MAX_PER_PAGE used to be a config field that no handler read, while every list endpoint
+// hardcoded 100 instead: setting the env var changed nothing. The cap now comes from the
+// handler's configured maxPerPage, so this pins that the value is actually plumbed through
+// rather than ignored.
+func TestProductFilterUsesConfiguredMaxPerPage(t *testing.T) {
+	for _, maxPerPage := range []int{100, 7} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/products?perPage=500", nil)
+
+		f := productFilterFrom(c, maxPerPage)
+		require.Equal(t, maxPerPage, f.PerPage,
+			"perPage must clamp to the configured max, not a hardcoded one")
+	}
+}
 
 // Uploads are validated by MAGIC BYTES, never by the client's Content-Type (§11.2). These
 // vectors pin the sniffers, because a regression here is how a text file gets stored as an

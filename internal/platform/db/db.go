@@ -138,7 +138,7 @@ func InTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 	return nil
 }
 
-// RetryTx retries fn on serialization failure (40001) and deadlock (40P01) up to
+// RetryTx retries fn on serialisation failure (40001) and deadlock (40P01) up to
 // three times with jittered backoff, as mandated by §5.5.2. The retry wraps the
 // usecase, not the repository method.
 func RetryTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {

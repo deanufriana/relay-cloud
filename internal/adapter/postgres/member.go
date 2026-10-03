@@ -59,7 +59,7 @@ func (r *memberRepo) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain
 	}
 	out := make([]domain.Membership, 0, len(rows))
 	for _, row := range rows {
-		bp, convErr := numericToBP(row.TaxRate)
+		bp, convErr := numericToBPErr(row.TaxRate)
 		if convErr != nil {
 			return nil, convErr
 		}

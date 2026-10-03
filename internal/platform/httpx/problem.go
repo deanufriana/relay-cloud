@@ -204,30 +204,10 @@ func Fail(c *gin.Context, err error) {
 
 // codeToSlug turns SCREAMING_SNAKE into a kebab slug for the problem `type` URI:
 // VALIDATION_ERROR -> validation-error.
+//
+// Every Code constant is pure [A-Z_] — no digits, lowercase or camel humps — so a plain
+// replace of the separator is the whole job. If a code ever grows a digit or a lowercase
+// run, this needs the word-boundary logic back rather than silently mis-slugging.
 func codeToSlug(code string) string {
-	var b strings.Builder
-	prevDash := false
-	for i := 0; i < len(code); i++ {
-		ch := code[i]
-		switch {
-		case ch >= 'A' && ch <= 'Z':
-			// A dash goes BEFORE the capital only when it starts a new word, i.e. when
-			// the previous character was not already part of this word.
-			if i > 0 && !prevDash && (code[i-1] == '_' || (code[i-1] >= 'a' && code[i-1] <= 'z') ||
-				(code[i-1] >= '0' && code[i-1] <= '9')) {
-				b.WriteByte('-')
-				prevDash = true
-			}
-			b.WriteByte(ch + ('a' - 'A'))
-		case ch == '_':
-			// Word separator: emit exactly one dash, whatever follows.
-			if i+1 < len(code) {
-				b.WriteByte('-')
-				prevDash = true
-			}
-		default:
-			b.WriteByte(ch)
-		}
-	}
-	return b.String()
+	return strings.ToLower(strings.ReplaceAll(code, "_", "-"))
 }
