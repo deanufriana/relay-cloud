@@ -49,14 +49,13 @@ These fail CI or corrupt money. They are not style preferences.
    `math.Round`, never banker's rounding. `101 × 50% = 51` and `1 × 50% = 1` are pinned
    because they break under half-even.
 
-5. **The layering rule is not lint-enforced.** No `depguard` in `.golangci.yml`. Nothing stops
-   you importing `internal/adapter` from `internal/usecase`, or `pgx` into a handler, and it
-   will still compile. Check yourself:
-   ```sh
-   grep -rn "internal/adapter" internal/usecase/ internal/domain/ internal/repository/
-   grep -rn "jackc/pgx" internal/adapter/http/ internal/usecase/
-   ```
-   Both must be empty. No `*gin.Context` and no `net/http` type ever reaches a usecase.
+5. **The layering rule is enforced by `internal/architecture/layering_test.go`.** No `*gin.Context`
+   and no `net/http` or `pgx` type may reach a usecase; `domain`/`usecase`/`repository` may not
+   import `internal/adapter` at all. `make test` runs it, and it fails on both a bad import and a
+   `deny` that no longer matches the code. If you add a layer, add its rule there — a lint
+   exclusion will not cover you, because there is deliberately no `depguard` in `.golangci.yml`
+   (its rules were tried and never fired on the pinned golangci-lint, so this test is the real
+   guard).
 
 6. **An audit-log failure must not roll back an operation that already took money.** Callers
    deliberately discard it (`_ = audit(...)`) — see `usecase/auth.go`, `usecase/stock.go`.

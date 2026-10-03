@@ -22,20 +22,20 @@ const MinPasswordLength = 8
 const MaxPasswordLength = 72
 
 // ValidatePassword enforces §11.2 and the bcrypt 72-byte rule.
+//
+// The two rules are mutually exclusive, so at most one FieldError is ever produced. The
+// message must carry the rule itself, not a summary: Register and CreateUser flatten this
+// with err.Error() into a parent ValidationError, and a summary ("invalid password") throws
+// away the constraint the client needs to fix the field. Unwrap still yields ErrValidation,
+// so the endpoints that return this error directly stay 400 with the field detail attached.
 func ValidatePassword(pw string) error {
-	var fields []domain.FieldError
-	if len(pw) < MinPasswordLength {
-		fields = append(fields, domain.FieldError{
-			Field: "password", Message: fmt.Sprintf("must be at least %d characters", MinPasswordLength),
-		})
-	}
-	if len(pw) > MaxPasswordLength {
-		fields = append(fields, domain.FieldError{
-			Field: "password", Message: fmt.Sprintf("must be at most %d bytes", MaxPasswordLength),
-		})
-	}
-	if len(fields) > 0 {
-		return domain.NewValidation("invalid password", fields...)
+	switch {
+	case len(pw) < MinPasswordLength:
+		msg := fmt.Sprintf("must be at least %d characters", MinPasswordLength)
+		return domain.NewValidation(msg, domain.FieldError{Field: "password", Message: msg})
+	case len(pw) > MaxPasswordLength:
+		msg := fmt.Sprintf("must be at most %d bytes", MaxPasswordLength)
+		return domain.NewValidation(msg, domain.FieldError{Field: "password", Message: msg})
 	}
 	return nil
 }

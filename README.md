@@ -132,9 +132,6 @@ These are not conventions; each has a test that fails when it is broken.
 - **The money pipeline is pure and shared.** `money.Price` implements §6.1's ten steps in
   order with no database, no clock and no float, so Phase 6 can replay it for an offline sale
   and cannot drift. `buildCheckoutPlan` wraps it and is unit-tested directly.
-- **Tax is re-derived after rounding, not re-rounded.** `total == subtotal - discount + tax`
-  holds to the rupiah even with `price_rounding` set, so a printed receipt always adds up.
-  Rounding is skipped below one step and never lands under the pre-tax amount.
 - **`business_date` is the store's calendar, not the device's.** A sale at 23:30 WIB belongs
   to that day even though it is already tomorrow in UTC, and a tablet set to the wrong
   timezone cannot move a store's daily totals.

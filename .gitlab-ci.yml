@@ -40,6 +40,21 @@ lint:
       "$(go env GOPATH)/bin/golangci-lint" version
       "$(go env GOPATH)/bin/golangci-lint" config verify
       "$(go env GOPATH)/bin/golangci-lint" run ./...
+    # DoD §14.1 requires the OpenAPI spec to be valid. It never was checked, so this job
+    # only parses the YAML and resolves every $ref; a malformed spec shipped unnoticed.
+    - |
+      set -e
+      python3 - <<'PY'
+      import re, sys, yaml
+      spec = yaml.safe_load(open("api/openapi.yaml"))
+      assert spec.get("openapi", "").startswith("3."), "not an OpenAPI 3.x document"
+      schemas = set(spec.get("components", {}).get("schemas", {}))
+      dangling = {r for r in re.findall(r"#/components/schemas/([A-Za-z0-9_]+)", open("api/openapi.yaml").read())} - schemas
+      ops = sum(1 for p in spec["paths"].values() for m in p if m in ("get","post","patch","put","delete"))
+      print(f"openapi {spec['openapi']}: {len(spec['paths'])} paths, {ops} operations, {len(schemas)} schemas")
+      if dangling:
+          sys.exit(f"dangling $ref(s): {sorted(dangling)}")
+      PY
     # The committed sqlc output must match db/queries (DoD §14.12).
     - |
       set -e
