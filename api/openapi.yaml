@@ -141,6 +141,38 @@ paths:
               schema:
                 type: string
 
+  /:
+    get:
+      tags: [Health]
+      summary: Service name and version.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: The running build.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RootResponse"
+
+  /openapi.yaml:
+    get:
+      tags: [Health]
+      summary: This document, served verbatim.
+      description: |
+        Served from the working directory or the image. A missing file is not fatal — the
+        API starts and only this route disappears, so a deployment that strips the spec
+        still serves traffic.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+
   /auth/register:
     post:
       tags: [Auth]
@@ -2572,6 +2604,14 @@ components:
       type: object
       properties:
         status: { type: string }
+
+    RootResponse:
+      type: object
+      properties:
+        service: { type: string }
+        version: { type: string }
+        docs: { type: string }
+        api: { type: string }
 
     # ------------------------------------------------------------------ auth
     Role:
