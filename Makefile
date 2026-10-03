@@ -79,6 +79,12 @@ lint:
 		echo "golangci-lint not installed; skipping (go vet ran)"; \
 	fi
 
+## hooks: install the pre-commit gate (run once after cloning)
+hooks:
+	@git config core.hooksPath .githooks
+	@chmod +x .githooks/pre-commit 2>/dev/null || true
+	@echo "pre-commit gate installed. Bypass with: git commit --no-verify"
+
 ## fmt: gofmt every package
 fmt:
 	gofmt -w cmd internal db
@@ -100,4 +106,4 @@ clean:
 	rm -rf $(BIN) coverage.out
 
 .PHONY: help generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
-        test test-integration test-all cover lint fmt tidy docker-up docker-down clean
+        test test-integration test-all cover lint fmt hooks tidy docker-up docker-down clean

@@ -116,6 +116,14 @@ PRD §14 is the contract; the mechanical path is:
 
 ## Environment
 
+Run `make hooks` once after cloning. It sets `core.hooksPath` to `.githooks`, whose
+`pre-commit` runs gofmt, `go vet`, `go test -short` and golangci-lint — ~2s, and the same
+checks CI runs. `core.hooksPath` is per-clone git config and cannot be committed, which is why
+it needs one command rather than arriving with the repo. Bypass with `git commit --no-verify`;
+the hook never rewrites your files, so a rejection leaves your edits intact. Note that
+`make lint` *does* silently skip golangci-lint when it is absent — the hook deliberately does
+not, because a gate that quietly does nothing is how the CI lint job went unrun for a year.
+
 Defaults come from the Makefile, so bare `make` works:
 `DATABASE_URL=postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`,
 `JWT_SECRET=dev-only-secret-change-me-please-32-chars`. `DATABASE_URL` and `JWT_SECRET` are

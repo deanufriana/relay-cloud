@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+#
+# Pre-commit gate. Enable it once per clone with `make hooks`, which points
+# core.hooksPath here — git cannot commit a hook into .git/hooks, so this file is
+# the committed copy and that config line is the only per-machine step.
+#
+# Everything below is what CI runs anyway, minus the slow parts. Kept to a few
+# seconds because a gate that is slow enough to bypass is not a gate.
+#
+# Bypass in an emergency with `git commit --no-verify`. Nothing here rewrites your
+# files: gofmt reports rather than -w, so a rejected commit leaves your edits
+# exactly as they were.
+
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+red() { printf '\033[31m%s\033[0m\n' "$1"; }
+dim() { printf '\033[2m%s\033[0m\n' "$1"; }
+indent() { sed 's/^/  /'; }
+
+if ! command -v go >/dev/null 2>&1; then
+    red "go is not on PATH; cannot verify this commit."
+    echo "Install Go (see README), or re-run with --no-verify."
+    exit 1
+fi
+
+fail=0
+
+# ---------------------------------------------------------------- gofmt ----
+# gofmt -l lists unformatted files and exits 0 either way, so the size of the
+# output is the signal. `make fmt` is the fix.
+fmt_out=$(gofmt -l cmd internal db)
+if [ -n "$fmt_out" ]; then
+    red "gofmt needed in:"
+    echo "$fmt_out" | indent
+    echo "  fix with: make fmt"
+    fail=1
+fi
+
+# gofmt is a parser and reports a syntax error on stderr while still exiting 0, so a
+# file that cannot parse must be surfaced here; otherwise it surfaces as a puzzling
+# vet failure instead.
+parse_err=$(gofmt -e cmd internal db 2>&1 >/dev/null)
+if [ -n "$parse_err" ]; then
+    red "these files do not parse:"
+    echo "$parse_err" | indent
+    fail=1
+fi
+
+# ----------------------------------------------------------------- vet ----
+# Out is captured before checking the status: in a pipeline $? is the last
+# command's, so `go vet ./... | sed ...` would report success no matter what vet
+# decided. Same reason the exit code is taken immediately after each run.
+out=$(go vet ./... 2>&1); rc=$?
+if [ "$rc" -ne 0 ]; then
+    red "go vet:"
+    echo "$out" | indent
+    fail=1
+fi
+
+# ---------------------------------------------------------------- test ----
+# -short keeps it database-free; testcontainers belongs to make test-integration.
+out=$(go test ./... -short 2>&1); rc=$?
+if [ "$rc" -ne 0 ]; then
+    red "go test -short:"
+    # Drop the per-package ok/? noise and keep the failures.
+    echo "$out" | grep -vE '^(ok|\?)' | indent
+    fail=1
+fi
+
+# --------------------------------------------------------- golangci-lint ----
+# Reported, never silently skipped. A gate that quietly does nothing is how the CI
+# lint job went unrun for a year before this was pinned.
+if command -v golangci-lint >/dev/null 2>&1; then
+    out=$(golangci-lint run ./... 2>&1); rc=$?
+    if [ "$rc" -ne 0 ]; then
+        red "golangci-lint:"
+        echo "$out" | indent
+        fail=1
+    fi
+else
+    dim "note: golangci-lint is not installed, so that check did not run."
+    dim "      CI still runs it (pinned to $(grep -oE 'GOLANGCI_LINT_VERSION: *\"[^\"]+\"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1))."
+fi
+
+if [ "$fail" -ne 0 ]; then
+    red ""
+    red "commit blocked. Fix the above, or use --no-verify if you are certain."
+    exit 1
+fi
+
+dim "pre-commit ok: gofmt, go vet, go test -short$(command -v golangci-lint >/dev/null 2>&1 && echo ", golangci-lint")"
+exit 0
