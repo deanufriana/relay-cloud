@@ -1,93 +1,198 @@
-# server
+# server — SenjaPOS backend
 
+Go + PostgreSQL backend for the POS system. The full specification lives in
+[`PRD-BACKEND.md`](PRD-BACKEND.md); the HTTP contract lives in [`api/openapi.yaml`](api/openapi.yaml)
+and is served at `GET /openapi.yaml`.
 
+## Status
 
-## Getting started
+Phases 0–2 of §13 are implemented: scaffold, schema, contract, auth + tenancy, and master
+data.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Area | State |
+| ---- | ----- |
+| Schema (23 tables, migrations up/down, embedded) | done |
+| sqlc queries + generated code | done |
+| Auth: register, login, refresh rotation, logout, me, password flows | done |
+| Stores, store profile, invoice-template guards | done |
+| Users and store memberships, RBAC | done |
+| Health, readiness, metrics, signed media | done |
+| Categories and units CRUD (§9.4) | done |
+| Products CRUD, low stock, delete, stock ledger (§9.5) | done |
+| Stock adjust through the ledger, with idempotency (§9.5) | done |
+| XLSX/CSV export and per-row import report (§10.1, §10.2) | done |
+| Product image upload with magic-byte validation | done (deviation) |
+| Checkout: §6.1 money pipeline, one transaction, locked products (§6.1) | done |
+| `GET`/`PATCH /settings` — the tax and printer setup screen (§9.9) | done |
+| Tax reduced to one knob; rounding expressed as a discount | done (deviation) |
+| Business-date resolution with store-timezone bucketing and clamping (§6.5) | done |
+| Void and partial/full refund, both posting to today (§6.2) | done |
+| Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
+| Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
+| OpenAPI contract covering every §9 endpoint | done (later endpoints marked `x-implementation: phase-N`) |
+| **Customers (§9.6)** | **not built** — 4 endpoints, no phase-2/3 exit criterion |
+| Expenses, Z-report, reports, sync | not started (phases 4–6) |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Running it
 
-## Add your files
+```bash
+cp .env.example .env          # then edit JWT_SECRET
+docker compose up --build     # postgres 16 + api on :8080
+make seed                     # demo store, four users, two terminals
+```
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Local Go, no Docker:
+
+```bash
+createdb senjapos             # any PostgreSQL 16+
+export DATABASE_URL=postgres://localhost/senjapos
+make migrate-up
+make seed
+make run
+```
+
+Log in:
+
+```bash
+curl -s localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"senja.owner","password":"senja1234"}'
+```
+
+Seeded accounts are `senja.owner`, `senja.admin`, `senja.kasir`, `senja.kasir2`, all with
+password `senja1234`.
+
+## Layout
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/pos-system3031735/server.git
-git branch -M main
-git push -uf origin main
+cmd/api        wiring, embedded migrations, graceful shutdown
+cmd/migrate    explicit up/down/version
+cmd/seed       demo data (never transactions: sales must go through checkout)
+api/           openapi.yaml, the contract
+db/migrations  0001_init.up.sql / .down.sql
+db/queries     sqlc queries, one file per domain
+internal/
+  adapter/http Gin router, hand-written middleware, DTOs, problem+json
+  adapter/postgres sqlc-backed repositories
+  domain       entities, error sentinels, RBAC. No http, no pgx
+  usecase      business logic. No http types
+  repository   interfaces consumed by usecases
+  platform/    db, logger, storage, httpx
+  pkg/         money, invoice, validation
 ```
 
-## Integrate with your tools
+Dependencies point one way: `http handler → usecase → repository interface → postgres → PostgreSQL`.
 
-* [Set up project integrations](https://gitlab.com/pos-system3031735/server/-/settings/integrations)
+## Commands
 
-## Collaborate with your team
+| Target | What it does |
+| ------ | ------------ |
+| `make generate` | regenerate sqlc code (committed by design) |
+| `make verify-sqlc` | fail if the committed sqlc output is stale |
+| `make migrate-up` / `migrate-down` / `migrate-status` | migrations |
+| `make run` | start the API |
+| `make seed` | demo store and users |
+| `make test` | unit tests, no database |
+| `make test-integration` | repository and HTTP tests against a real PostgreSQL |
+| `make lint` | `go vet` + golangci-lint |
+| `make build` | binaries into `./bin` |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Rules the code enforces
 
-## Test and Deploy
+These are not conventions; each has a test that fails when it is broken.
 
-Use the built-in continuous integration in GitLab.
+- **Money is integer rupiah.** `internal/pkg/money` is the only place money arithmetic
+  happens, rounding is half-up, and the §5.1 vectors are table-driven — including
+  `101 × 50% = 51` and `1 × 50% = 1`, the cases that break under half-even rounding.
+  `tax_rate` is carried as basis points and rendered as an exact `numeric(5,4)` string, so
+  no float ever enters a money path.
+- **Tenancy is in the signature.** `internal/repository/tenant_test.go` enumerates every
+  repository method and fails if a store-scoped one has no declared store scope, or if a
+  declaration no longer matches the code.
+- **Invoices come from a template.** The reset period is derived from the template, never
+  stored, and a template change that would re-render issued numbers differently is refused
+  with `409 INVOICE_FORMAT_CONFLICT`.
+- **Audit entries hold diffs.** Never full row snapshots.
+- **Uploads are signed and sandboxed.** Media is served behind a short-lived HMAC URL,
+  because `<img src>` cannot send an `Authorization` header. SVG is served as an attachment
+  with `Content-Security-Policy: sandbox`, so an uploaded logo cannot execute on the API
+  origin.
+- **One writer of `products.stock`.** `StockRepo.ApplyStockChange` is the only code that
+  writes the column, and it writes the same projected value into
+  `stock_movements.stock_after` and `products.stock` so the two cannot drift. `ProductRepo`
+  has no stock setter at all, so a bare update cannot be added by accident, and PATCH
+  rejects a `stock` field with a 400 naming it.
+- **The ledger invariant is tested.** `TestStockInvariantUnderRandomOperations` runs 60
+  deterministic pseudo-random operations across 8 products and asserts
+  `products.stock == SUM(qty_delta)` for each.
+- **Checkout is one transaction, and the lock is inside it.** `TxnRepo.Checkout` takes a
+  *pure pricing function* rather than a pre-computed price. It locks the products ascending,
+  runs the function against the locked rows, then writes. A caller that priced first would
+  have read price and stock outside the transaction, so any edit or sale committing in
+  between would be silently written over.
+- **The money pipeline is pure and shared.** `money.Price` implements §6.1's ten steps in
+  order with no database, no clock and no float, so Phase 6 can replay it for an offline sale
+  and cannot drift. `buildCheckoutPlan` wraps it and is unit-tested directly.
+- **Tax is re-derived after rounding, not re-rounded.** `total == subtotal - discount + tax`
+  holds to the rupiah even with `price_rounding` set, so a printed receipt always adds up.
+  Rounding is skipped below one step and never lands under the pre-tax amount.
+- **`business_date` is the store's calendar, not the device's.** A sale at 23:30 WIB belongs
+  to that day even though it is already tomorrow in UTC, and a tablet set to the wrong
+  timezone cannot move a store's daily totals.
+- **Tax has one knob and rounding is a discount.** `tax_rate = 0` is the only way to charge no
+  tax, and `rounding_discount` is subtracted after tax so the tax figure on a receipt is the
+  real tax. The receipt identity
+  `total == subtotal - discountAmount + taxAmount - roundingDiscount` is asserted across a
+  sweep of 1,800 combinations.
+- **A 5xx says what went wrong in the log.** The access log records the cause and a panic
+  records its stack; the response stays masked. Without this, an unattributable
+  `cannot scan []uint8` cost hours.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## Deviations from PRD-BACKEND.md
 
-***
+Agreed before implementation, and each one is visible in the code:
 
-# Editing this README
+| # | PRD | What this repo does | Why |
+| - | --- | ------------------- | --- |
+| 1 | §5.5.1 clamps oversold stock to 0 | allows negative stock | the clamp breaks the §5.5 invariant that §11.5 tests; §5.5, §7.7 and §15.1 all say allow negative |
+| 2 | `transactions` has no `device_id` | column added | §6.7's Z-report filters by it, so without it the variance is uncomputable |
+| 3 | 22 tables | 23, adding `transaction_refunds` | §6.2 needs a per-refund record; without one, partial refunds and `adjustments[]` cannot exist |
+| 4 | `cash_sessions.device_id` nullable | `NOT NULL` | the `UNIQUE (store_id, device_id) WHERE status='open'` index is a no-op with NULLs |
+| 5 | §6.5 rejects business dates older than 90 days | 365 days | a 90-day hard reject silently caps offline duration, contradicting the §7.12 / §15.3 "no protocol cap" decision |
+| 6 | §9.11 says invoice blocks are `1–500` | 100–5000, default 1000 | §7.3 and the table CHECK constraint both say 100–5000 |
+| 7 | §7.4.1 offers three cursor-safety mechanisms | one time-based grace window (`SYNC_FEED_GRACE`, 60s) | the `server_seq <= since + lag` form is dimensionally wrong, and a lag in sequence numbers is not a lag |
+| 8 | `GET /settings` returns four groups | five, adding `offline` | §5.4 defines `offline.*` keys but §9.9 omits them from the response |
+| 9 | §9.13 / §9.14 list `page=` for shifts and audit logs | keyset pagination | §8.4 states offset pagination on an append-only, time-ordered table is a correctness bug |
+| 10 | §9.5 checkout accepts `tax_enabled?` | ignored; the store's setting wins | a client could otherwise turn off tax on its own sale |
+| 11 | §9 has no media endpoint | `GET /media/*path`, signed | §5.4 stores relative keys but defines no way to fetch them, and `<img>` cannot send a bearer token |
+| 12 | §14.12 commits oapi-codegen output | hand-written handlers, spec validated in CI | 99 operations of generated server stubs is ceremony with no benefit while the handler shapes are still moving |
+| 13 | §5.1 lists `RoundTo(1249, 100) = 1000` | 1200 | the normative formula in the same section gives 1200, and half-up agrees; the table entry is a typo |
+| 14 | §9 defines no product-image endpoint | `POST /products/:id/image` added | §1.1 lists image upload as a required capability and products carry `image_url`; without the route the UI cannot photograph a product |
+| 15 | §8.5.1 implies idempotency records are found by `(key, endpoint)` | also scoped by `store_id` | `(key, endpoint)` is globally unique, so a tenant presenting another tenant's key would have received that tenant's stored response body |
+| 16 | §6.1 step 4 answers 409 for an over-cap discount, but §8.3 has no matching code | 409 with code `BIZ_RULE_VIOLATION` | the status follows §6.1 and the code follows §8.3; §8.3 lists `BIZ_RULE_VIOLATION` as a 422, so the status and the code disagree in the PRD itself |
+| 17 | §6.1 step 8 rounds the total with no floor | rounding is skipped below one step, and never lands under the pre-tax amount | rounding a 60-rupiah sale to 100 charges 33 extra and distorts the tax from 7 to 40; rounding a 145-rupiah sale down to 100 undercharges by 45 |
+| 18 | §9.7 offers `format=json\|html\|pdf` on the receipt | json and html served; pdf returns `501 NOT_IMPLEMENTED` | §3 defers server-side PDF to v1.1; returning a 200 with a broken file would be worse than saying so |
+| 19 | §6.1 step 8 rounds the total and re-derives tax from it | tax is exact; the round-down is an explicit `rounding_discount` line | re-deriving tax means the tax figure is fitted to the total, which distorts it (a 60-rupiah sale charged 100 turned 7 rupiah of tax into 40). Modelling rounding as a discount leaves the tax exact and the receipt identity trivial |
+| 20 | §5.4 has `tax_enabled` and `tax_rate` | `tax_rate` only; `0` means no tax | two knobs for one decision is how a store ends up believing tax is off while charging it. Dropped the column in migration `0002` |
+| 21 | §9.1 specifies a forgot-password flow | `501 NOT_IMPLEMENTED` | §3's stack has no SMTP. A cheerful 202 that silently discards the token tells a locked-out cashier a mail is on its way. `auth/dev/reset-link` remains outside production |
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Two more PRD gaps worth naming, resolved rather than ignored:
 
-## Suggestions for a good README
+- **§9 says "Permission matrix in §9.10"** but §9.10 is Reports. The matrix was derived from
+  the Auth column of every endpoint table and is pinned in `internal/domain/auth_test.go`.
+- **§5.1's `RoundTo` vectors** contradict its own formula; see row 13.
+- **§10.1 pins the product export to `BarangStock.tsx` but says nothing about the transaction
+  export.** The columns in `internal/usecase/txnexport.go` are this repo's choice; they are
+  one row per line item, with the header money repeated, because a sheet that drops line
+  items cannot be reconciled against the stock ledger.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Not built yet
 
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+- **Customers (§9.6)** — four endpoints, schema already present. Not in phase 2's or 3's exit
+  criteria, and checkout already accepts a `customerId` and snapshots its name, so the gap
+  is only the CRUD screen's own data source.
+- **Offline sync (§7)** — scoped down on purpose. The plan is an outbox push plus a full
+  catalogue-and-settings snapshot on reconnect. The `server_seq` delta feed, the cursor-safety
+  grace windows, invoice-block commit/reclaim, and the conflict-feed endpoint are NOT being
+  built: they exist for two-way collaboration between devices, which a single-writer cashier
+  terminal does not do.
+- **Phase 4**: expenses (§9.8), cash sessions and the Z-report (§6.7), reports (§9.10).

@@ -1,0 +1,197 @@
+package usecase
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
+
+	"gitlab.com/pos-system3031735/server/internal/domain"
+)
+
+// Claims are the JWT payload (§11.2). sid and role let a POS terminal keep working
+// through a network drop, because signature verification needs no server round trip
+// (§7.8).
+type Claims struct {
+	jwt.RegisteredClaims
+	StoreID   string      `json:"sid,omitempty"`
+	Role      domain.Role `json:"role,omitempty"`
+	Purpose   string      `json:"purpose,omitempty"` // "access" | "reset"
+	UserAgent string      `json:"ua,omitempty"`
+}
+
+// TokenIssuer creates and verifies the auth tokens. Both the access token (stateless
+// JWT) and the refresh token (opaque, hashed at rest) are minted here.
+type TokenIssuer struct {
+	secret     []byte
+	issuer     string
+	accessTTL  time.Duration
+	resetTTL   time.Duration
+	bcryptCost int
+	now        func() time.Time
+}
+
+// NewTokenIssuer builds the issuer from config.
+func NewTokenIssuer(secret, issuer string, accessTTL, resetTTL time.Duration, bcryptCost int) *TokenIssuer {
+	return &TokenIssuer{
+		secret:     []byte(secret),
+		issuer:     issuer,
+		accessTTL:  accessTTL,
+		resetTTL:   resetTTL,
+		bcryptCost: bcryptCost,
+		now:        func() time.Time { return time.Now().UTC() },
+	}
+}
+
+// AccessTTL exposes the configured lifetime for the expiresIn field.
+func (t *TokenIssuer) AccessTTL() time.Duration { return t.accessTTL }
+
+// HashPassword produces a bcrypt hash at the configured cost (§11.2).
+func (t *TokenIssuer) HashPassword(plain string) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(plain), t.bcryptCost)
+	if err != nil {
+		return "", fmt.Errorf("hash password: %w", err)
+	}
+	return string(h), nil
+}
+
+// VerifyPassword reports whether plain matches hash.
+func (t *TokenIssuer) VerifyPassword(hash, plain string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(plain)) == nil
+}
+
+// DummyVerify burns roughly the same time as a real comparison. §9.1 requires it so a
+// missing account and a wrong password are indistinguishable by timing.
+func (t *TokenIssuer) DummyVerify() {
+	// A precomputed bcrypt hash of a value nobody can supply.
+	const decoy = "$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+	_ = bcrypt.CompareHashAndPassword([]byte(decoy), []byte("timing-equaliser"))
+}
+
+// IssueAccessToken mints a signed access token.
+func (t *TokenIssuer) IssueAccessToken(userID uuid.UUID, storeID uuid.UUID, role domain.Role) (string, time.Time, error) {
+	now := t.now()
+	exp := now.Add(t.accessTTL)
+	claims := Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    t.issuer,
+			Subject:   userID.String(),
+			ID:        uuid.Must(uuid.NewV7()).String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
+			ExpiresAt: jwt.NewNumericDate(exp),
+		},
+		StoreID: storeOrEmpty(storeID),
+		Role:    role,
+		Purpose: "access",
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("sign access token: %w", err)
+	}
+	return signed, exp, nil
+}
+
+// ParseAccessToken verifies signature, algorithm and expiry, and returns the claims.
+func (t *TokenIssuer) ParseAccessToken(raw string) (*Claims, error) {
+	claims := &Claims{}
+	_, err := jwt.ParseWithClaims(raw, claims, t.keyFunc,
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(t.issuer),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", domain.ErrUnauthenticated, err.Error())
+	}
+	if claims.Purpose != "access" {
+		return nil, domain.ErrUnauthenticated
+	}
+	if _, err := uuid.Parse(claims.Subject); err != nil {
+		return nil, domain.ErrUnauthenticated
+	}
+	return claims, nil
+}
+
+// IssueResetToken mints the signed 30-minute token used by /auth/reset-password (§9.1).
+func (t *TokenIssuer) IssueResetToken(userID uuid.UUID) (string, error) {
+	now := t.now()
+	claims := Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    t.issuer,
+			Subject:   userID.String(),
+			ID:        uuid.Must(uuid.NewV7()).String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(t.resetTTL)),
+		},
+		Purpose: "reset",
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+}
+
+// ParseResetToken verifies a reset token and returns the user it belongs to.
+func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, error) {
+	claims := &Claims{}
+	_, err := jwt.ParseWithClaims(raw, claims, t.keyFunc,
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(t.issuer),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: reset token rejected", domain.ErrUnauthenticated)
+	}
+	if claims.Purpose != "reset" {
+		return uuid.Nil, domain.ErrUnauthenticated
+	}
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil, domain.ErrUnauthenticated
+	}
+	return id, nil
+}
+
+// keyFunc pins the algorithm. Without this an attacker could present an "alg: none"
+// token or an RS256 token using the public key as an HMAC secret.
+func (t *TokenIssuer) keyFunc(token *jwt.Token) (any, error) {
+	if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+		return nil, fmt.Errorf("unexpected signing method %v", token.Header["alg"])
+	}
+	return t.secret, nil
+}
+
+// NewOpaqueToken returns a fresh 32-byte random token and its SHA-256 hash. Only the
+// hash is stored; the raw value is returned to the client exactly once (§5.4).
+func NewOpaqueToken() (raw, hash string, err error) {
+	buf := make([]byte, 32)
+	if _, err = rand.Read(buf); err != nil {
+		return "", "", fmt.Errorf("read random: %w", err)
+	}
+	raw = base64.RawURLEncoding.EncodeToString(buf)
+	return raw, HashToken(raw), nil
+}
+
+// HashToken is the one-way function used for refresh tokens and offline credentials.
+func HashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+// ErrTokenInvalid is returned for any unusable credential.
+var ErrTokenInvalid = errors.New("token invalid")
+
+// normaliseHandle lowercases and trims a login handle.
+func normaliseHandle(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+func storeOrEmpty(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
+}

@@ -1,0 +1,74 @@
+# Local development stack (PRD §3). `docker compose up` brings up Postgres 16 and the API.
+#
+# MinIO is deliberately NOT started. v1 defaults to STORAGE_DRIVER=local because running
+# an object store for one 2 MB logo and ~300 product photos is real operator overhead for
+# no benefit at this scale (§5.4). Start it only when testing the s3 driver:
+#   docker compose --profile s3 up
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: pos
+      POSTGRES_DB: senjapos
+      # Deterministic collation so ORDER BY matches what the reports assume.
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos -d senjapos"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      args:
+        VERSION: ${APP_VERSION:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_VERSION: ${APP_VERSION:-dev}
+      PORT: "8080"
+      DATABASE_URL: postgres://pos:pos@postgres:5432/senjapos?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-32-chars}
+      MIGRATE_ON_BOOT: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /app/data/media
+    ports:
+      - "8080:8080"
+    volumes:
+      - media:/app/data/media
+    healthcheck:
+      test: ["CMD", "/app/migrate", "-action", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: only for exercising STORAGE_DRIVER=s3, which v1 does not implement.
+  minio:
+    image: minio/minio:latest
+    profiles: ["s3"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio:/data
+
+volumes:
+  pgdata:
+  media:
+  minio:

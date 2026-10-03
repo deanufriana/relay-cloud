@@ -1,0 +1,3583 @@
+openapi: 3.1.0
+
+info:
+  title: SenjaPOS Backend API
+  version: 1.0.0
+  summary: Point-of-sale backend for small retail and F&B stores in Indonesia.
+  description: |
+    Contract for the Go + PostgreSQL backend described in `PRD-BACKEND.md`.
+
+    ## Naming asymmetry (deliberate, §8)
+
+    Request bodies are accepted in **snake_case or lowerCamelCase**; responses are
+    always **lowerCamelCase**. The existing TypeScript DTOs in the SPA are camelCase
+    (`minStock`, `sellPrice`, `invoiceNo`), so switching them would be a large and
+    pointless frontend diff. A normalising middleware rewrites snake_case keys to
+    camelCase before binding; it never touches values.
+
+    ## Money (§5.1)
+
+    All amounts are **whole rupiah integers** as JSON numbers (`12000`), never formatted
+    strings. `12000` is Rp 12.000; formatting is a frontend concern. `taxRate` is emitted
+    as an exact decimal string (`"0.1100"`) matching the `numeric(5,4)` column, so no
+    float ever enters a money path.
+
+    ## Authentication (§7.8, §11.2)
+
+    `Authorization: Bearer <jwt>`. Access tokens last 24h so a full offline shift works
+    without a network round trip; refresh tokens last 30 days, rotate on use and are
+    stored hashed. Terminals additionally hold a 365-day, device-bound credential that is
+    accepted **only** on `/sync/*`.
+
+    ## Errors
+
+    Every failure is `application/problem+json` (§8.2). The `code` field is the stable
+    machine-readable contract; clients should branch on `code`, never on `status`.
+
+    ## Pagination (§8.4)
+
+    Collections return `{ data: [...], meta: {...} }`. Small, slow-changing resources use
+    offset pagination with `meta.total`; append-only time-ordered resources
+    (`/transactions`, `/audit-logs`, `/cash-sessions`, `/sync/conflicts`) use **keyset**
+    pagination with `meta.hasMore` and an opaque `meta.nextCursor`, and never report a
+    total.
+
+    ## Idempotency (§8.5)
+
+    Mutations accept `Idempotency-Key`. Replaying the same key with the same body returns
+    the original response plus `Idempotency-Replayed: true`; replaying it with a
+    different body is `409 IDEMPOTENCY_KEY_REUSED`. This is **separate** from the per-op
+    `op_id` used by `/sync/push`, and the two key spaces must never be shared.
+
+  license:
+    name: Proprietary
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development
+  - url: https://api.senja.store/api/v1
+    description: Production
+
+tags:
+  - name: Health
+    description: Liveness, readiness and the contract itself (§9.12)
+  - name: Auth
+    description: Login, tokens, password management (§9.1)
+  - name: Stores
+    description: Tenants and store profile (§9.2)
+  - name: Users
+    description: Global identities and per-store memberships (§9.3)
+  - name: Categories
+    description: Product categories and units (§9.4)
+  - name: Products
+    description: Catalogue, stock and import/export (§9.5)
+  - name: Customers
+    description: Customer records (§9.6)
+  - name: Transactions
+    description: Checkout, void, refund and receipts (§9.7)
+  - name: Expenses
+    description: Expenses, categories and receipts (§9.8)
+  - name: Settings
+    description: Store configuration (§9.9)
+  - name: Reports
+    description: Dashboard, profit and inventory aggregation (§9.10)
+  - name: Sync
+    description: Offline-first replication and invoice blocks (§9.11, §7)
+  - name: CashSessions
+    description: Shift control and the Z-report (§9.13)
+  - name: AuditLogs
+    description: Change history (§9.14)
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ------------------------------------------------------------- health (§9.12)
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Liveness probe. No dependency checks.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /readyz:
+    get:
+      tags: [Health]
+      summary: Readiness probe. Pings Postgres.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: Ready to serve.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        "503":
+          description: Database unreachable. Safe to retry.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /metrics:
+    get:
+      tags: [Health]
+      summary: Prometheus metrics.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: Metrics in Prometheus text exposition format.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a store and its owner in one transaction (first-run bootstrap).
+      description: |
+        Also seeds categories, units, expense categories and settings defaults in the
+        same transaction (§9.2).
+
+        By default this route is open **only while the database has zero stores**, so a
+        fresh deployment can bootstrap and a live one cannot be joined by strangers. Set
+        `ALLOW_REGISTRATION` to change that.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Created. Returns the same body as login.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Exchange credentials for an access/refresh pair.
+      description: |
+        Accepts either `username` or `email`. Rate limited to 5/min/IP. A wrong handle and
+        a wrong password are indistinguishable in both body and timing: a dummy bcrypt
+        comparison runs when the account does not exist.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate a refresh token.
+      description: Revokes the presented token and issues a new pair.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Rotated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/logout:
+    post:
+      x-implementation: done
+      tags: [Auth]
+      summary: Revoke the presented refresh token. Idempotent.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+      responses:
+        "204":
+          description: Revoked (or already revoked).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: The caller's profile plus every membership and its role.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset.
+      description: |
+        **Not implemented in v1.** There is no mail transport in the mandated stack (§3),
+        so a reset token has nowhere to go. This answers `501` rather than a cheerful `202`,
+        because telling a locked-out cashier that a mail is on its way is worse than saying
+        nothing is.
+
+        Recovery until SMTP exists: `POST /auth/dev/reset-link` outside production, or an
+        admin resetting a member's password.
+      security: []
+      x-implementation: not-implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "501":
+          description: No mail transport is configured.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Consume a reset token.
+      description: Revokes every existing session of that user.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/change-password:
+    post:
+      x-implementation: done
+      tags: [Auth]
+      summary: Change the caller's own password.
+      description: Revokes all other refresh tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: Password updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ------------------------------------------------------------ stores (§9.2)
+  /stores:
+    get:
+      tags: [Stores]
+      summary: List the stores the caller is a member of, with the role in each.
+      parameters:
+        - name: scope
+          in: query
+          description: "`all` lists every store and requires super admin."
+          schema:
+            type: string
+            enum: [all]
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Stores]
+      summary: Create a store. Super admin only.
+      description: Seeds the catalogue and settings defaults in the same transaction.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStoreRequest"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Store"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /stores/{id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPath"
+    get:
+      tags: [Stores]
+      summary: Read a store the caller belongs to.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Store"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Stores]
+      summary: Update store profile, tax, rounding or invoice template.
+      description: |
+        Changing `invoiceFormat` is guarded (§6.6): the template is validated, and a change
+        that would re-render already-issued invoice numbers differently is rejected with
+        `409 INVOICE_FORMAT_CONFLICT`. That guard exists because a colliding
+        `invoice_no` trips the unique index in production.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStoreRequest"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Store"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /stores/{id}/logo:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPath"
+    post:
+      tags: [Stores]
+      summary: Upload the store logo.
+      description: |
+        Multipart, at most 2 MB, `image/jpeg | image/png | image/svg+xml` validated by
+        **magic bytes** rather than the client's Content-Type. The database stores a
+        relative key; a fetchable URL is produced at read time.
+      x-implementation: planned
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Uploaded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logoUrl:
+                    type: string
+                    description: Signed, short-lived media URL.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /stores/{id}/invoice-format/preview:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPath"
+    post:
+      tags: [Stores]
+      summary: Render a candidate invoice template before saving it.
+      description: Renders with sequence 42 so the operator sees real output (§6.6).
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format:
+                  type: string
+                  examples: ["INV-{YYYYMMDD}-{seq:4}"]
+      responses:
+        "200":
+          description: Rendered sample.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  format:
+                    type: string
+                  sample:
+                    type: string
+                    examples: ["INV-20261003-0042"]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # ------------------------------------------------------------- users (§9.3)
+  /users:
+    get:
+      tags: [Users]
+      summary: List the members of the caller's store. Offset paginated.
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { $ref: "#/components/schemas/Role" }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, inactive] }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Member" }
+                  meta: { $ref: "#/components/schemas/OffsetMeta" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Users]
+      summary: Create a user and make them a member of this store.
+      description: |
+        `username` is unique **globally** (§5.4), so a collision is a genuine `409` the
+        operator must resolve; prefer a store-qualified handle such as `kasir@senja`.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/UserIdPath"
+    get:
+      tags: [Users]
+      summary: Read a user. Self, or owner/admin of a shared store.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Users]
+      summary: Update a profile.
+      description: |
+        Self-service may change name, email and phone only. Role, status and password are
+        admin-only, and `password` is rejected outright here: use the reset endpoint so
+        sessions are revoked.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [Users]
+      summary: Soft-delete a user.
+      description: |
+        Refuses with `409 STATE_CONFLICT` when the target is the last active **owner** of
+        the store, which would leave the store unadministrable.
+      x-implementation: done
+      responses:
+        "204":
+          description: Deleted.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /users/{id}/reset-password:
+    parameters:
+      - $ref: "#/components/parameters/UserIdPath"
+    post:
+      tags: [Users]
+      summary: Admin sets a new password. Revokes that user's sessions.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 72
+      responses:
+        "204":
+          description: Updated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /users/{id}/memberships:
+    parameters:
+      - $ref: "#/components/parameters/UserIdPath"
+    post:
+      tags: [Users]
+      summary: Add a user to the caller's store with a role.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MembershipRequest"
+      responses:
+        "204":
+          description: Added.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /users/{id}/memberships/{storeId}:
+    parameters:
+      - $ref: "#/components/parameters/UserIdPath"
+      - name: storeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Users]
+      summary: Change a role, or activate/deactivate a member.
+      description: Refuses to demote or deactivate the last active owner.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MembershipRequest"
+      responses:
+        "204":
+          description: Updated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Users]
+      summary: Revoke a user's access to one store.
+      x-implementation: done
+      responses:
+        "204":
+          description: Removed.
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # -------------------------------------------------- categories & units (§9.4)
+  /categories:
+    get:
+      tags: [Categories]
+      summary: List categories. Offset paginated.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryListResponse" }
+    post:
+      tags: [Categories]
+      summary: Create a category. Slug is derived from the name with a collision suffix.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryRequest"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Categories]
+      summary: Rename a category.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Categories]
+      summary: Soft-delete a category.
+      description: |
+        `409 STATE_CONFLICT` when products still reference it. Soft delete only, so
+        historical receipts and reports keep working.
+      x-implementation: done
+      responses:
+        "204":
+          description: Deleted.
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /units:
+    get:
+      tags: [Categories]
+      summary: List units.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UnitListResponse" }
+    post:
+      tags: [Categories]
+      summary: Create a unit.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Unit" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /units/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Categories]
+      summary: Rename a unit.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Unit" }
+    delete:
+      tags: [Categories]
+      summary: Soft-delete a unit.
+      x-implementation: done
+      responses:
+        "204":
+          description: Deleted.
+
+  # -------------------------------------------------------- products (§9.5)
+  /products:
+    get:
+      tags: [Products]
+      summary: List products with filters. Offset paginated.
+      parameters:
+        - name: search
+          in: query
+          description: Trigram match on name and code; an exact barcode match wins.
+          schema: { type: string }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+        - name: lowStock
+          in: query
+          description: Only items where `stock < min_stock`.
+          schema: { type: boolean }
+        - name: sort
+          in: query
+          description: Allow-listed per resource; ignored with a cursor.
+          schema: { type: string, examples: ["name", "-createdAt", "stock"] }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductListResponse" }
+    post:
+      tags: [Products]
+      summary: Create a product.
+      description: |
+        When `code` is omitted the server generates `BRG-%03d` and retries on a unique
+        violation up to 5 times, because two cashiers creating a product simultaneously
+        would otherwise see a spurious 409. When `code` is supplied a collision is a
+        genuine `409 DUPLICATE` and is never retried.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductRequest" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /products/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Products]
+      summary: Read a product.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Products]
+      summary: Update a product.
+      description: |
+        `stock` is **not** accepted here: `400 VALIDATION_ERROR` with `field: "stock"`.
+        Use the stock-adjust endpoint, which writes the movement ledger.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Products]
+      summary: Soft-delete a product.
+      description: |
+        Always a soft delete, even when the product appears in transactions, so historical
+        receipts and profit stay correct; line items carry their own snapshots.
+      x-implementation: done
+      responses:
+        "200":
+          description: Soft-deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  softDeleted: { type: boolean, examples: [true] }
+
+  /products/{id}/stock-adjust:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Products]
+      summary: Adjust or count stock.
+      description: |
+        The only way to change stock directly. Writes a `stock_movements` row so
+        `products.stock` always equals the sum of the ledger. `note` is required. Requires
+        `Idempotency-Key`. Unlike an offline sale, this cannot drive stock negative: nobody's
+        money has changed hands, so the server refuses instead.
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, note]
+              properties:
+                type:
+                  type: string
+                  enum: [adjustment, opname, initial]
+                targetQty: { type: integer, minimum: 0 }
+                delta: { type: integer }
+                note: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Adjusted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /products/low-stock:
+    get:
+      tags: [Products]
+      summary: Products where `stock < min_stock`.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductListResponse" }
+
+  /products/{id}/image:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Products]
+      summary: Upload a product image.
+      description: |
+        Not listed in §9, but image upload is a required capability (§1.1) and products
+        carry an `image_url`, so this route exists as a documented deviation.
+
+        The content type is decided by **magic bytes**, never by the client's
+        `Content-Type`. SVG is refused: it can carry script and would be served from the API
+        origin. The stored value is a RELATIVE key; the response carries a short-lived
+        signed URL, because an `<img src>` cannot send an `Authorization` header.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Uploaded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imageUrl: { type: string, description: Signed, short-lived media URL. }
+                  key: { type: string, description: Relative storage key. }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /products/{id}/movements:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: limit
+        in: query
+        schema: { type: integer, default: 50, maximum: 500 }
+    get:
+      tags: [Products]
+      summary: The append-only stock ledger for one product.
+      description: |
+        Every stock change writes a row here. The sum of `qtyDelta` always equals
+        `products.stock` — including when negative after an offline oversell, which is what
+        makes an oversell recoverable rather than merely detectable.
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/StockMovement" }
+
+  /products/export:
+    get:
+      tags: [Products]
+      summary: Export the filtered catalogue as XLSX or CSV.
+      description: |
+        Columns are fixed by §10.1 so the existing UI can read the file back: `No`,
+        `Kode Barang`, `Nama Barang`, `Kategori`, `Satuan`, `Harga Beli`, `Harga Jual`,
+        `Stok`, `Minimum Stok`, `Status`, `Barcode`, `Deskripsi`. Prices are written as
+        numbers, not text, so an operator's own SUM still works.
+      x-implementation: done
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [xlsx, csv] }
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string }
+
+  /products/import:
+    post:
+      tags: [Products]
+      summary: Import products from a spreadsheet.
+      description: |
+        Every row is validated first, then valid rows are inserted in ONE transaction.
+        Unknown category or unit names are created. Initial stock writes a
+        `stock_movements` row of type `initial`, never a bare `stock` update. Requires
+        `Idempotency-Key`.
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Per-row import report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /products/import-template:
+    get:
+      tags: [Products]
+      summary: Download the import template.
+      x-implementation: done
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  # ------------------------------------------------------- customers (§9.6)
+  /customers:
+    get:
+      tags: [Customers]
+      summary: List customers. Offset paginated.
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerListResponse" }
+    post:
+      tags: [Customers]
+      summary: Create a customer.
+      x-implementation: phase-2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerRequest" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+
+  /customers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Customers]
+      summary: Read a customer.
+      x-implementation: phase-2
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+    patch:
+      tags: [Customers]
+      summary: Update a customer.
+      x-implementation: phase-2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+    delete:
+      tags: [Customers]
+      summary: Soft-delete a customer.
+      x-implementation: phase-2
+      responses:
+        "204":
+          description: Deleted.
+
+  # --------------------------------------------------- transactions (§9.7)
+  /transactions/checkout:
+    post:
+      tags: [Transactions]
+      summary: Record a sale.
+      description: |
+        The client sends **intent only**; the server computes all money, in this exact
+        order (§6.1):
+
+        1. `subtotal = Σ price × qty`
+        2. `discount_amount` = percent → half-up of `subtotal × value / 100`, fixed →
+           `min(value, subtotal)`
+        3. `after_discount = subtotal − discount_amount`
+        4. `tax_amount` = half-up of `after_discount × tax_rate`
+        5. `total = after_discount + tax_amount`
+        6. with rounding enabled, `total` is rounded and `tax_amount` is recomputed as
+           `total − after_discount` so the identity stays exact
+
+        Requires `Idempotency-Key`; a replay returns the original 201 and does not
+        decrement stock twice. A client-supplied `price` that no longer matches is
+        `409 PRICE_CHANGED` carrying `currentPrice`.
+      x-implementation: complete
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "201":
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: List transactions. Keyset paginated.
+      description: |
+        Offset pagination on an append-only, time-ordered table is a correctness bug: a
+        sale inserted while the user is on page 2 shifts every row and duplicates or
+        hides entries. This endpoint therefore takes `cursor` + `limit` and reports no
+        total (§8.4).
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - name: status
+          in: query
+          schema: { type: string, enum: [paid, voided, refunded, partial_refund] }
+        - name: paymentMethod
+          in: query
+          schema: { type: string, enum: [cash, qris] }
+        - name: invoice
+          in: query
+          schema: { type: string }
+        - name: customerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: cashierId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      x-implementation: complete
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionCursorListResponse" }
+
+  /transactions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Transactions]
+      summary: Read a transaction with items, refunds and stock movements.
+      x-implementation: complete
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionDetail" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /transactions/{id}/void:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Transactions]
+      summary: Void a sale and restore its stock.
+      description: |
+        Allowed only for `status = "paid"`, and only by owner/admin or by the original
+        cashier within the same business day. The stock restoration posts to **today's**
+        business date and never rewrites the original row, so historical reports stay
+        immutable (§6.2). Requires `Idempotency-Key`.
+      x-implementation: complete
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        "200":
+          description: Voided.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /transactions/{id}/refund:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Transactions]
+      summary: Refund all or part of a sale.
+      description: |
+        Omit `items` for a full refund. Partial refunds move `status` to
+        `partial_refund` and are tracked per item with `refundedQty`, so a repeated
+        refund of the same quantity is rejected rather than double-refunded.
+      x-implementation: complete
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1 }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [itemId, qty]
+                    properties:
+                      itemId: { type: string, format: uuid }
+                      qty: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Refunded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /transactions/{id}/receipt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: format
+        in: query
+        required: true
+        schema: { type: string, enum: [json, html, pdf] }
+    get:
+      tags: [Transactions]
+      summary: Receipt data or a print-optimised HTML page.
+      description: |
+        `json` feeds the SPA template; `html` is a print-optimised page honouring
+        `settings.printer.paper_size`; `pdf` returns `501` in v1 because PDF layout is
+        deferred (§3).
+      x-implementation: complete
+      responses:
+        "200":
+          description: Receipt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionDetail" }
+            text/html:
+              schema: { type: string }
+        "501":
+          description: "`pdf` is not implemented in v1."
+
+  /transactions/export:
+    get:
+      tags: [Transactions]
+      summary: Export the filtered transaction list.
+      x-implementation: complete
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [xlsx, csv] }
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string }
+
+  # -------------------------------------------------------- expenses (§9.8)
+  /expenses:
+    get:
+      tags: [Expenses]
+      summary: List expenses. Defaults to the current month.
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: search
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      x-implementation: phase-4
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExpenseListResponse" }
+    post:
+      tags: [Expenses]
+      summary: Record an expense.
+      description: |
+        `spentOn` is required, may not be in the future, and may be back-dated up to 90
+        days. `paidFrom` matters: a `cash` expense leaves the physical drawer and is
+        subtracted from the Z-report's expected balance (§6.7).
+      x-implementation: phase-4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExpenseRequest" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
+  /expenses/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Expenses]
+      summary: Read an expense.
+      x-implementation: phase-4
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+    patch:
+      tags: [Expenses]
+      summary: Update an expense.
+      x-implementation: phase-4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExpenseRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+    delete:
+      tags: [Expenses]
+      summary: Soft-delete an expense.
+      x-implementation: phase-4
+      responses:
+        "204":
+          description: Deleted.
+
+  /expenses/{id}/receipt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Expenses]
+      summary: Attach a receipt image. At most 2 MB, validated by magic bytes.
+      x-implementation: phase-4
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Attached.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Expense" }
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /expenses/import:
+    post:
+      tags: [Expenses]
+      summary: Import expenses from a spreadsheet.
+      x-implementation: phase-4
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Per-row import report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportReport" }
+
+  /expenses/export:
+    get:
+      tags: [Expenses]
+      summary: Export the filtered expense list.
+      x-implementation: phase-4
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [xlsx, csv] }
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /expenses/import-template:
+    get:
+      tags: [Expenses]
+      summary: Download the expense import template.
+      x-implementation: phase-4
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /expense-categories:
+    get:
+      tags: [Expenses]
+      summary: List expense categories.
+      x-implementation: phase-4
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExpenseCategoryListResponse" }
+    post:
+      tags: [Expenses]
+      summary: Create an expense category.
+      x-implementation: phase-4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SlugRequest" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExpenseCategory" }
+
+  /expense-categories/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Expenses]
+      summary: Rename an expense category.
+      x-implementation: phase-4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SlugRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExpenseCategory" }
+    delete:
+      tags: [Expenses]
+      summary: Soft-delete an expense category.
+      x-implementation: phase-4
+      responses:
+        "204":
+          description: Deleted.
+
+  # -------------------------------------------------------- settings (§9.9)
+  /settings:
+    get:
+      tags: [Settings]
+      summary: Read every setting group.
+      description: |
+        Composes the `stores` columns and the `settings` rows into one response. The
+        stores row is the single source of truth for tax, rounding, invoice format and
+        store identity; `settings` holds only what has no hot-path column, so there is no
+        denormalised copy to drift (§5.4).
+      x-implementation: phase-7
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsResponse" }
+    patch:
+      tags: [Settings]
+      summary: Partial update per group.
+      description: |
+        Writes for stores-owned keys go straight to the `stores` columns in the same
+        transaction. Changing `invoiceFormat` triggers the §6.6 preview and
+        shape-compatibility guards.
+      x-implementation: phase-7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsUpdateRequest" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsResponse" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # -------------------------------------------------------- reports (§9.10)
+  /reports/dashboard:
+    get:
+      tags: [Reports]
+      summary: Everything the dashboard needs in one call.
+      x-implementation: phase-5
+      parameters:
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+
+  /reports/sales-trend:
+    get:
+      tags: [Reports]
+      summary: Daily revenue, expense and transaction count, gap-filled.
+      description: |
+        Returns one row per day **including days with no data**, so the chart has no
+        holes. Every figure is server-computed; the frontend currently hardcodes them.
+      x-implementation: phase-5
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90], default: 7 }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TrendPoint" }
+
+  /reports/profit:
+    get:
+      tags: [Reports]
+      summary: Profit for a period, COGS-aware.
+      description: |
+        `grossProfit = (revenue − taxTotal) − cogs` where `cogs = Σ buy_price × qty` over
+        non-voided items. Ignoring cost of goods makes a store selling at cost look
+        profitable, which is the defect the frontend has today. `netProfit` may be
+        negative and is never clamped.
+      x-implementation: phase-5
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfitReport" }
+
+  /reports/payment-breakdown:
+    get:
+      tags: [Reports]
+      summary: Amount and count per payment method, reported separately.
+      x-implementation: phase-5
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PaymentBreakdownRow" }
+
+  /reports/expense-breakdown:
+    get:
+      tags: [Reports]
+      summary: Amount and percentage per expense category.
+      x-implementation: phase-5
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ExpenseBreakdownRow" }
+
+  /reports/top-products:
+    get:
+      tags: [Reports]
+      summary: Best sellers by quantity, revenue and profit.
+      x-implementation: phase-5
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10, maximum: 100 }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TopProductRow" }
+
+  /reports/cashier-performance:
+    get:
+      tags: [Reports]
+      summary: Per-cashier totals. Owner/admin only.
+      x-implementation: phase-5
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CashierPerformanceRow" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /reports/inventory-value:
+    get:
+      tags: [Reports]
+      summary: Stock value at cost and at retail, with a per-category split.
+      x-implementation: phase-5
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryValue" }
+
+  /reports/inventory-alerts:
+    get:
+      tags: [Reports]
+      summary: Low stock, out of stock, and offline oversell reconciliation.
+      description: |
+        `oversold[]` surfaces products whose stock went negative through offline sync.
+        Without this screen the reconciliation data would be write-only.
+      x-implementation: phase-5
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryAlerts" }
+
+  /reports/export:
+    get:
+      tags: [Reports]
+      summary: Export a report as XLSX or CSV.
+      x-implementation: phase-5
+      parameters:
+        - name: type
+          in: query
+          required: true
+          schema: { type: string, enum: [profit, sales, expenses, inventory] }
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [xlsx, csv] }
+      responses:
+        "200":
+          description: File download.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string }
+
+  # ------------------------------------------------------------ sync (§9.11)
+  /sync/devices/register:
+    post:
+      tags: [Sync]
+      summary: Register this terminal, idempotently by `(store, name)`.
+      description: |
+        Also returns a 365-day, device-bound `offlineCredential`. Without it a terminal
+        offline for more than 30 days would get 401 on every sync and be bricked until an
+        owner physically re-authenticated it.
+      x-implementation: phase-6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                platform: { type: string, enum: [web, android, ios, desktop] }
+                appVersion: { type: string }
+      responses:
+        "201":
+          description: Registered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceRegistration" }
+
+  /sync/status:
+    get:
+      tags: [Sync]
+      summary: Server time and latest sequence, for the terminal's clock check.
+      x-implementation: phase-6
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serverTime: { type: string, format: date-time }
+                  latestSeq: { type: integer, format: int64 }
+                  serverVersion: { type: string }
+                  maintenance: { type: boolean }
+
+  /sync/push:
+    post:
+      tags: [Sync]
+      summary: Apply a batch of offline operations.
+      description: |
+        Ops are processed **in order**, each in its own savepoint; one bad op does not
+        abort the batch. Deduplication is by `op_id` **inside the handler**, never through
+        the `idempotency_keys` table: `/sync/push` is one endpoint, so reusing an op id as
+        the `Idempotency-Key` header would match a stored row and return the first batch's
+        entire response.
+
+        A retried push MUST use a fresh `Idempotency-Key` per HTTP attempt while keeping
+        every `op_id` stable; already-applied ops then come back `duplicate` and are not
+        applied twice.
+      x-implementation: phase-6
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SyncPushRequest" }
+      responses:
+        "200":
+          description: Per-op results, echoing input order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncPushResponse" }
+        "503":
+          description: Transient failure; the client retries the whole batch.
+
+  /sync/changes:
+    get:
+      tags: [Sync]
+      summary: Pull replicated changes after a cursor.
+      description: |
+        The returned `cursor` is the **max server_seq actually returned**, never the
+        global max, so a device cannot skip rows. Rows newer than the server's grace
+        window (`SYNC_FEED_GRACE`, default 60s) are withheld: `nextval()` fires at INSERT
+        but the row becomes visible only at COMMIT, so a long transaction with a lower
+        sequence can commit after a device has already advanced past it. Without this
+        lag, that row is lost permanently and silently.
+      x-implementation: phase-6
+      parameters:
+        - name: since
+          in: query
+          schema: { type: integer, format: int64, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 500, maximum: 1000 }
+        - name: full
+          in: query
+          description: Full reconciliation pass; re-reads every replicated table in pages.
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncChangesResponse" }
+
+  /sync/invoice-blocks:
+    post:
+      tags: [Sync]
+      summary: Allocate a block of invoice numbers to this terminal.
+      description: |
+        Sequential invoice numbers cannot be generated independently by two offline
+        devices, so the server allocates them in blocks and two devices can therefore
+        never hold the same number. Default block 1000, permitted 100–5000. Top up when
+        remaining supply drops below **20 %**, not when it runs out.
+      x-implementation: phase-6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId]
+              properties:
+                deviceId: { type: string, format: uuid }
+                count: { type: integer, minimum: 100, maximum: 5000, default: 1000 }
+      responses:
+        "201":
+          description: Allocated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NumberBlock" }
+
+  /sync/invoice-blocks/{id}/commit:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Sync]
+      summary: Report how many numbers were used, so the tail can be reclaimed.
+      x-implementation: phase-6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [used]
+              properties:
+                used: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Committed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NumberBlock" }
+
+  /sync/devices:
+    get:
+      tags: [Sync]
+      summary: Terminals with staleness and remaining invoice supply. Owner console.
+      x-implementation: phase-6
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceListResponse" }
+
+  /sync/devices/{id}/block:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Sync]
+      summary: "Owner kill switch: force a terminal online-only."
+      x-implementation: phase-6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Blocked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+
+  /sync/devices/{id}/unblock:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Sync]
+      summary: Clear the kill switch.
+      x-implementation: phase-6
+      responses:
+        "200":
+          description: Unblocked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+
+  /sync/conflicts:
+    get:
+      tags: [Sync]
+      summary: Conflict inbox for the owner console. Keyset paginated.
+      x-implementation: phase-6
+      parameters:
+        - name: resolved
+          in: query
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConflictCursorListResponse" }
+
+  /sync/conflicts/{id}/resolve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Sync]
+      summary: Resolve a conflict, optionally writing the chosen payload back.
+      x-implementation: phase-6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution: { type: string, enum: [keep_server, keep_local, manual] }
+                payload: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Resolved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncConflict" }
+
+  # ---------------------------------------------------- cash sessions (§9.13)
+  /cash-sessions/current:
+    get:
+      tags: [CashSessions]
+      summary: The open session for this terminal.
+      description: |
+        One open session per **terminal**, so Kasir 1 and Kasir 2 can run concurrent
+        shifts. The lookup is scoped by `X-Device-Id`; when that header is absent and more
+        than one session is open the answer is `409 STATE_CONFLICT` listing them, because
+        guessing would hand the caller the wrong drawer.
+      x-implementation: completeb
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashSession" }
+        "404":
+          description: No open session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /cash-sessions:
+    get:
+      tags: [CashSessions]
+      summary: Shift history including variance. Keyset paginated. Owner/admin.
+      x-implementation: completeb
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashSessionCursorListResponse" }
+    post:
+      tags: [CashSessions]
+      summary: Open a shift.
+      description: |
+        `409 STATE_CONFLICT` when this terminal already has an open session. The session
+        records a `server_seq` watermark so the closing `expected_cash` brackets exactly
+        the transactions this shift saw, rather than a wall-clock window that a late
+        offline sale would corrupt.
+      x-implementation: phase-4b
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId]
+              properties:
+                deviceId: { type: string, format: uuid }
+                openingFloat: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "201":
+          description: Opened.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashSession" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /cash-sessions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [CashSessions]
+      summary: Read a shift, with live `expectedCash` while it is open.
+      x-implementation: phase-4b
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashSession" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /cash-sessions/{id}/close:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [CashSessions]
+      summary: Close a shift and record the variance.
+      description: |
+        `variance = countedCash − expectedCash`, where expected cash is the opening float
+        plus net cash sales on this terminal inside the sequence bracket, minus cash
+        refunds and minus expenses paid `from: "cash"`. This is the primary anti-theft
+        control, which is why it is in v1. Idempotent: a second close returns the stored
+        result.
+      x-implementation: phase-4b
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [countedCash]
+              properties:
+                countedCash: { type: integer, minimum: 0 }
+                countedQris: { type: integer, minimum: 0 }
+                note: { type: string }
+      responses:
+        "200":
+          description: Closed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CashSession" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # ----------------------------------------------------- audit logs (§9.14)
+  /audit-logs:
+    get:
+      tags: [AuditLogs]
+      summary: Change history. Keyset paginated. No UI in v1.
+      x-implementation: phase-4b
+      parameters:
+        - name: entityType
+          in: query
+          schema: { type: string }
+        - name: entityId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: actorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: action
+          in: query
+          schema: { type: string, examples: ["transaction.void", "product.update"] }
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditCursorListResponse" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /audit-logs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [AuditLogs]
+      summary: One entry with its field-level diff.
+      x-implementation: phase-4b
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLog" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        HS256 JWT with claims `sub`, `sid`, `role`, `jti`, `iat`, `exp`. Terminals on
+        `/sync/*` may instead present their long-lived `offlineCredential`.
+
+  parameters:
+    StoreIdPath:
+      name: id
+      in: path
+      required: true
+      description: Store id.
+      schema: { type: string, format: uuid }
+    UserIdPath:
+      name: id
+      in: path
+      required: true
+      description: User id.
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated uuid. Replay with the same body returns the original response and
+        `Idempotency-Replayed: true`; replay with a different body is
+        `409 IDEMPOTENCY_KEY_REUSED`.
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: perPage
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque keyset cursor from `meta.nextCursor`.
+      schema: { type: string }
+    From:
+      name: from
+      in: query
+      description: Inclusive start date, store timezone, applied to `business_date`.
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      description: Inclusive end date. `from` must not be after `to`.
+      schema: { type: string, format: date }
+
+  responses:
+    BadRequest:
+      description: Validation failed; `errors[]` lists the offending fields.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            validation:
+              value:
+                type: https://api.senja.store/problems/validation-error
+                title: Validation failed
+                status: 400
+                code: VALIDATION_ERROR
+                detail: invalid request body
+                instance: /api/v1/users
+                errors:
+                  - field: email
+                    message: must be a valid email address
+                requestId: 0198f0a2-1c3d-7a10-9f21-2f6a1d0b4c55
+    Unauthorized:
+      description: Missing, invalid or expired credentials.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            invalidCredentials:
+              value:
+                type: https://api.senja.store/problems/invalid-credentials
+                title: Invalid credentials
+                status: 401
+                code: INVALID_CREDENTIALS
+                detail: invalid credentials
+                instance: /api/v1/auth/login
+    Forbidden:
+      description: Authenticated but lacking the role, or not a member of the store.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            storeAccessDenied:
+              value:
+                type: https://api.senja.store/problems/store-access-denied
+                title: Store access denied
+                status: 403
+                code: STORE_ACCESS_DENIED
+                detail: store access denied
+    NotFound:
+      description: |
+        Absent, soft-deleted, or outside the caller's stores. The last case deliberately
+        returns 404 rather than 403 so the API cannot be used to enumerate tenants.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: State conflict, duplicate key, insufficient stock or changed price.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            insufficientStock:
+              value:
+                type: https://api.senja.store/problems/insufficient-stock
+                title: Insufficient stock
+                status: 409
+                code: INSUFFICIENT_STOCK
+                detail: Stok tidak mencukupi untuk 2 produk.
+                instance: /api/v1/transactions/checkout
+                items:
+                  - productId: 0198f0a2-1c3d-7a10-9f21-2f6a1d0b4c01
+                    name: Ocha 500ml
+                    requested: 5
+                    available: 3
+            priceChanged:
+              value:
+                type: https://api.senja.store/problems/price-changed
+                title: Price changed
+                status: 409
+                code: PRICE_CHANGED
+                detail: Harga produk berubah.
+                productId: 0198f0a2-1c3d-7a10-9f21-2f6a1d0b4c01
+                productName: Ocha 500ml
+                sentPrice: 8000
+                currentPrice: 8500
+    Unprocessable:
+      description: Cash tendered is short, product inactive, or a business rule rejected it.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            insufficientPayment:
+              value:
+                type: https://api.senja.store/problems/insufficient-payment
+                title: Insufficient payment
+                status: 422
+                code: INSUFFICIENT_PAYMENT
+                detail: insufficient payment
+    PayloadTooLarge:
+      description: Upload above the configured limit (images 2 MB, spreadsheets 10 MB).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    UnsupportedMediaType:
+      description: Not an accepted image or spreadsheet.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    RateLimited:
+      description: Too many requests; `Retry-After` is set.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    # ------------------------------------------------------------- envelope
+    Problem:
+      type: object
+      description: RFC 9457 problem document (§8.2).
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          description: Stable machine-readable code; branch on this, not on `status`.
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - INVALID_CREDENTIALS
+            - FORBIDDEN
+            - STORE_ACCESS_DENIED
+            - NOT_FOUND
+            - DUPLICATE
+            - INSUFFICIENT_STOCK
+            - PRICE_CHANGED
+            - IDEMPOTENCY_KEY_REUSED
+            - STATE_CONFLICT
+            - INVOICE_FORMAT_CONFLICT
+            - PAYLOAD_TOO_LARGE
+            - UNSUPPORTED_MEDIA_TYPE
+            - INSUFFICIENT_PAYMENT
+            - PRODUCT_INACTIVE
+            - BUSINESS_DATE_OUT_OF_RANGE
+            - BIZ_RULE_VIOLATION
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+            - SERVICE_UNAVAILABLE
+        detail: { type: string }
+        instance: { type: string }
+        requestId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    OffsetMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    CursorMeta:
+      type: object
+      description: Keyset pagination; no total, because COUNT on an append-only feed is itself a problem.
+      properties:
+        hasMore: { type: boolean }
+        nextCursor: { type: string }
+
+    MessageResponse:
+      type: object
+      properties:
+        message: { type: string }
+
+    HealthResponse:
+      type: object
+      properties:
+        status: { type: string }
+        service: { type: string }
+        version: { type: string }
+        env: { type: string }
+        uptime: { type: string }
+
+    ReadinessResponse:
+      type: object
+      properties:
+        status: { type: string }
+
+    # ------------------------------------------------------------------ auth
+    Role:
+      type: string
+      enum: [owner, admin, kasir]
+
+    RegisterRequest:
+      type: object
+      required: [store, owner]
+      properties:
+        store:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+            address: { type: string }
+            phone: { type: string }
+            whatsapp: { type: string }
+            npwp: { type: string }
+            timezone: { type: string, default: Asia/Jakarta }
+        owner:
+          type: object
+          required: [username, email, fullName, password]
+          properties:
+            username: { type: string }
+            email: { type: string, format: email }
+            fullName: { type: string }
+            password: { type: string, minLength: 8, maxLength: 72 }
+
+    LoginRequest:
+      type: object
+      required: [password]
+      properties:
+        username:
+          type: string
+          description: Either `username` or `email` may be supplied.
+        email: { type: string, format: email }
+        password: { type: string }
+        deviceId: { type: string, format: uuid }
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken: { type: string }
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token: { type: string }
+        newPassword: { type: string, minLength: 8, maxLength: 72 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 8, maxLength: 72 }
+
+    AuthResult:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken:
+          type: string
+          description: Opaque; returned once. Stored server-side as a SHA-256 hash.
+        expiresIn: { type: integer, description: Seconds until the access token expires. }
+        refreshExpiresIn: { type: integer }
+        user: { $ref: "#/components/schemas/User" }
+        stores:
+          type: array
+          items: { $ref: "#/components/schemas/AuthStore" }
+
+    AuthStore:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        timezone: { type: string }
+        currency: { type: string, examples: [IDR] }
+
+    MeResponse:
+      type: object
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        memberships:
+          type: array
+          items: { $ref: "#/components/schemas/Membership" }
+
+    Membership:
+      type: object
+      properties:
+        storeId: { type: string, format: uuid }
+        storeName: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { type: string, enum: [active, inactive] }
+        timezone: { type: string }
+        currency: { type: string }
+        taxRate: { type: string, examples: ["0.1100"] }
+        priceRounding: { type: integer }
+        invoiceFormat: { type: string }
+
+    User:
+      type: object
+      description: There is no `password` field anywhere in the API (§12.6).
+      required: [id, username, email, fullName, status]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: string }
+        avatarUrl: { type: string }
+        isSuperAdmin: { type: boolean }
+        status: { type: string, enum: [active, inactive] }
+        lastLoginAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    Member:
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          properties:
+            membershipId: { type: string, format: uuid }
+            role: { $ref: "#/components/schemas/Role" }
+            memberStatus: { type: string, enum: [active, inactive] }
+
+    CreateUserRequest:
+      type: object
+      required: [username, email, fullName, password]
+      properties:
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        phone: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { type: string, enum: [active, inactive] }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: string }
+        status: { type: string, enum: [active, inactive] }
+
+    MembershipRequest:
+      type: object
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+        status: { type: string, enum: [active, inactive] }
+
+    # ---------------------------------------------------------------- stores
+    Store:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        logoUrl: { type: string }
+        timezone: { type: string }
+        currency: { type: string, examples: [IDR] }
+        taxRate:
+          type: string
+          description: Exact numeric(5,4) literal, e.g. "0.1100". A string, not a float.
+          examples: ["0.1100"]
+        priceRounding: { type: integer, enum: [0, 10, 50, 100, 1000] }
+        invoiceFormat: { type: string, examples: ["INV-{YYYYMMDD}-{seq:4}"] }
+        invoiceSeqWidth: { type: integer, minimum: 1, maximum: 10 }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    StoreWithRole:
+      allOf:
+        - $ref: "#/components/schemas/Store"
+        - type: object
+          properties:
+            role: { $ref: "#/components/schemas/Role" }
+            memberStatus: { type: string }
+
+    StoreListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/StoreWithRole" }
+
+    CreateStoreRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        timezone: { type: string, default: Asia/Jakarta }
+
+    UpdateStoreRequest:
+      type: object
+      properties:
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        logoUrl: { type: string }
+        timezone: { type: string }
+        taxRate: { type: string, examples: ["0.1100"] }
+        priceRounding: { type: integer, enum: [0, 10, 50, 100, 1000] }
+        invoiceFormat: { type: string }
+        invoiceSeqWidth: { type: integer, minimum: 1, maximum: 10 }
+        isActive: { type: boolean }
+
+    # ------------------------------------------------------------- catalogue
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        isActive: { type: boolean }
+        serverSeq: { type: integer, format: int64 }
+
+    CategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+
+    CategoryListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Category" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
+
+    Unit:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        serverSeq: { type: integer, format: int64 }
+
+    UnitListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Unit" }
+
+    SlugRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+
+    ExpenseCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        isActive: { type: boolean }
+
+    ExpenseCategoryListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/ExpenseCategory" }
+
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        barcode: { type: string }
+        name: { type: string }
+        categoryId: { type: string, format: uuid }
+        unitId: { type: string, format: uuid }
+        buyPrice: { type: integer, format: int64 }
+        sellPrice: { type: integer, format: int64 }
+        stock:
+          type: integer
+          description: |
+            Cached projection of the movement ledger. May be negative after an offline
+            oversell; that is deliberate, so stock always equals the ledger.
+        minStock: { type: integer }
+        isActive: { type: boolean }
+        isLowStock:
+          type: boolean
+          description: Server-computed as `stock < min_stock`.
+        imageUrl: { type: string }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ProductRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Omit to have the server generate `BRG-%03d`.
+        barcode: { type: string }
+        name: { type: string }
+        categoryId: { type: string, format: uuid }
+        unitId: { type: string, format: uuid }
+        buyPrice: { type: integer, minimum: 0 }
+        sellPrice: { type: integer, minimum: 0 }
+        minStock: { type: integer, minimum: 0 }
+        isActive: { type: boolean }
+        imageUrl: { type: string }
+        description: { type: string }
+        openingStock:
+          type: integer
+          minimum: 0
+          description: |
+            Write the first ledger row of type `initial`. Accepted on create only; the
+            counter itself is never set directly.
+        stock:
+          type: integer
+          description: |
+            Rejected with `400 VALIDATION_ERROR` and `field: "stock"`, so the mistake is
+            explicit rather than a silently ignored value. Use `openingStock` on create or
+            the stock-adjust endpoint afterwards.
+
+    StockMovement:
+      type: object
+      description: One append-only ledger row. The ledger is commutative, which is why offline sync is safe.
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        type:
+          type: string
+          enum: [sale, sale_return, purchase, adjustment, opname, initial, void_restore]
+        qtyDelta:
+          type: integer
+          description: Signed. Negative means stock out.
+        stockAfter: { type: integer }
+        refType: { type: string }
+        note: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    ProductListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email }
+        address: { type: string }
+        note: { type: string }
+
+    CustomerRequest:
+      type: object
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email }
+        address: { type: string }
+        note: { type: string }
+
+    CustomerListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Customer" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
+
+    # ---------------------------------------------------------------- sales
+    CheckoutRequest:
+      type: object
+      required: [items, paymentMethod, paidAmount]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [productId, qty]
+            properties:
+              productId: { type: string, format: uuid }
+              qty: { type: integer, minimum: 1 }
+              price:
+                type: integer
+                description: |
+                  Optional. If present it must equal the current `sell_price`, otherwise
+                  `409 PRICE_CHANGED` with `currentPrice`.
+        discountType: { type: string, enum: [percent, fixed], default: percent }
+        discountValue: { type: integer, minimum: 0, default: 0 }
+        customerId: { type: string, format: uuid }
+        paymentMethod: { type: string, enum: [cash, qris] }
+        paidAmount:
+          type: integer
+          description: "Ignored for `qris`: the server forces it to the total."
+        note: { type: string }
+        clientCreatedAt:
+          type: string
+          format: date-time
+          description: |
+            Device clock, untrusted. `businessDate` is derived from it in the store
+            timezone and clamped to a 365-day window.
+
+    TransactionItem:
+      type: object
+      description: |
+        Carries its own snapshots of code, name, price and buy price, so reprinting a
+        six-month-old receipt and recomputing last month's profit cannot be corrupted by
+        today's catalogue (§12.3).
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productCode: { type: string }
+        productName: { type: string }
+        price: { type: integer, format: int64 }
+        buyPrice: { type: integer, format: int64 }
+        qty: { type: integer }
+        lineTotal: { type: integer, format: int64 }
+        refundedQty: { type: integer }
+
+    Transaction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        invoiceNo: { type: string }
+        storeId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid, nullable: true }
+        customerName: { type: string }
+        cashierId: { type: string, format: uuid }
+        cashierName: { type: string }
+        subtotal: { type: integer, format: int64 }
+        discountType: { type: string, enum: [percent, fixed] }
+        discountValue: { type: integer, format: int64 }
+        discountAmount: { type: integer, format: int64 }
+        taxRate: { type: string, examples: ["0.1100"] }
+        taxAmount: { type: integer, format: int64 }
+        total: { type: integer, format: int64 }
+        paidAmount: { type: integer, format: int64 }
+        changeAmount: { type: integer, format: int64 }
+        paymentMethod: { type: string, enum: [cash, qris] }
+        status: { type: string, enum: [paid, voided, refunded, partial_refund] }
+        note: { type: string }
+        businessDate:
+          type: string
+          format: date
+          description: When the sale happened, in the store timezone. Every report buckets on this.
+        isSyncedOffline: { type: boolean }
+        syncWarning:
+          type: string
+          description: e.g. `oversell`, `qris_offline_unverified`, `product_deleted`.
+        createdAt: { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TransactionItem" }
+
+    TransactionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Transaction"
+        - type: object
+          properties:
+            payments:
+              type: array
+              description: Empty in v1; the payments table arrives with dynamic QRIS in v1.1.
+              items: { type: object }
+            adjustments:
+              type: array
+              description: |
+                Refunds and voids, each with its own business date. The adjustment posts to
+                the day it happened and never rewrites the original row, so a report for
+                3 October does not change because someone voided a sale on 8 October.
+              items: { $ref: "#/components/schemas/TransactionAdjustment" }
+
+    TransactionAdjustment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [void, refund] }
+        atBusinessDate: { type: string, format: date }
+        amount: { type: integer, format: int64 }
+        reason: { type: string }
+        actor: { type: string }
+
+    TransactionListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Transaction" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
+
+    TransactionCursorListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Transaction" }
+        meta: { $ref: "#/components/schemas/CursorMeta" }
+
+    # ------------------------------------------------------------- expenses
+    Expense:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        description: { type: string }
+        amount: { type: integer, format: int64 }
+        spentOn: { type: string, format: date }
+        paidFrom:
+          type: string
+          enum: [cash, qris, transfer, external]
+          description: |
+            Whether this leaves the physical drawer. A `cash` expense is subtracted from
+            the Z-report's expected balance; without this the variance is meaningless by
+            lunchtime.
+        receiptImageUrl: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ExpenseRequest:
+      type: object
+      required: [description, amount, spentOn]
+      properties:
+        categoryId: { type: string, format: uuid }
+        description: { type: string }
+        amount: { type: integer, minimum: 1 }
+        spentOn: { type: string, format: date }
+        paidFrom: { type: string, enum: [cash, qris, transfer, external], default: external }
+
+    ExpenseListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Expense" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
+
+    ImportReport:
+      type: object
+      properties:
+        total: { type: integer }
+        success: { type: integer }
+        failed: { type: integer }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row: { type: integer }
+              field: { type: string }
+              message: { type: string }
+              value: { type: string }
+
+    # ------------------------------------------------------------- settings
+    SettingsResponse:
+      type: object
+      description: |
+        The response keeps the four UI groups the settings screen expects, plus `offline`
+        for the staleness policy. Store identity, tax, rounding and invoice format come
+        from the `stores` row and are composed in, not duplicated.
+      properties:
+        store:
+          type: object
+          properties:
+            name: { type: string }
+            address: { type: string }
+            phone: { type: string }
+            whatsapp: { type: string }
+            npwp: { type: string }
+            logoUrl: { type: string }
+            timezone: { type: string }
+            currency: { type: string }
+        tax:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            rate: { type: string, examples: ["0.1100"] }
+            maxDiscount:
+              type: integer
+              nullable: true
+              description: Rupiah cap on a single discount. Null means no cap.
+            discountType: { type: string, enum: [percent, fixed] }
+        receipt:
+          type: object
+          properties:
+            autoPrint: { type: boolean }
+            footerNote: { type: string }
+        printer:
+          type: object
+          properties:
+            paperSize: { type: string, enum: [thermal-58, thermal-80, thermal-88] }
+            margin: { type: integer }
+        offline:
+          type: object
+          properties:
+            maxOfflineDays:
+              type: integer
+              description: 0 means no limit.
+            staleAfterHours: { type: integer }
+            onExceed: { type: string, enum: [warn, block] }
+
+    SettingsUpdateRequest:
+      type: object
+      properties:
+        store:
+          type: object
+          additionalProperties: true
+        tax:
+          type: object
+          additionalProperties: true
+        receipt:
+          type: object
+          additionalProperties: true
+        printer:
+          type: object
+          additionalProperties: true
+        offline:
+          type: object
+          additionalProperties: true
+
+    # -------------------------------------------------------------- reports
+    Dashboard:
+      type: object
+      properties:
+        summaryCards:
+          type: object
+          properties:
+            todaySales: { type: integer, format: int64 }
+            todaySalesCount: { type: integer }
+            todayItemsSold: { type: integer }
+            avgTransaction: { type: integer, format: int64 }
+            salesTrendPct: { type: number }
+        revenue: { type: integer, format: int64 }
+        netProfit: { type: integer, format: int64 }
+        itemsSold: { type: integer }
+        expenses: { type: integer, format: int64 }
+        recentTransactions:
+          type: array
+          items: { $ref: "#/components/schemas/Transaction" }
+        lowStockItems:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+
+    TrendPoint:
+      type: object
+      description: One row per day, including days with no data, so charts have no gaps.
+      properties:
+        date: { type: string, format: date }
+        revenue: { type: integer, format: int64 }
+        expense: { type: integer, format: int64 }
+        transactionCount: { type: integer }
+
+    ProfitReport:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        generatedAt: { type: string, format: date-time }
+        revenue: { type: integer, format: int64 }
+        discountTotal: { type: integer, format: int64 }
+        taxTotal: { type: integer, format: int64 }
+        cogs:
+          type: integer
+          format: int64
+          description: Σ buy_price × qty over non-voided items.
+        grossProfit: { type: integer, format: int64 }
+        opex: { type: integer, format: int64 }
+        netProfit:
+          type: integer
+          format: int64
+          description: May be negative and is never clamped.
+        transactionCount: { type: integer }
+        itemsSold: { type: integer }
+        avgTransaction: { type: integer, format: int64 }
+
+    PaymentBreakdownRow:
+      type: object
+      description: Amount and count reported separately; conflating them is a known defect.
+      properties:
+        method: { type: string, enum: [cash, qris] }
+        amount: { type: integer, format: int64 }
+        count: { type: integer }
+        percentage: { type: number }
+
+    ExpenseBreakdownRow:
+      type: object
+      properties:
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        amount: { type: integer, format: int64 }
+        percentage: { type: number }
+
+    TopProductRow:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        qty: { type: integer }
+        revenue: { type: integer, format: int64 }
+        profit: { type: integer, format: int64 }
+
+    CashierPerformanceRow:
+      type: object
+      properties:
+        cashierId: { type: string, format: uuid }
+        name: { type: string }
+        transactionCount: { type: integer }
+        revenue: { type: integer, format: int64 }
+        avgTransaction: { type: integer, format: int64 }
+
+    InventoryValue:
+      type: object
+      properties:
+        totalItems: { type: integer }
+        totalValueAtCost: { type: integer, format: int64 }
+        totalValueAtRetail: { type: integer, format: int64 }
+        byCategory:
+          type: array
+          items:
+            type: object
+            properties:
+              categoryId: { type: string, format: uuid }
+              categoryName: { type: string }
+              totalItems: { type: integer }
+              valueAtCost: { type: integer, format: int64 }
+              valueAtRetail: { type: integer, format: int64 }
+
+    InventoryAlerts:
+      type: object
+      properties:
+        lowStock:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        outOfStock:
+          type: array
+          items: { $ref: "#/components/schemas/Product" }
+        oversold:
+          type: array
+          items:
+            type: object
+            description: A sale drove stock negative; the ledger makes it recoverable, never preventable.
+            properties:
+              productId: { type: string, format: uuid }
+              name: { type: string }
+              stock: { type: integer }
+              transactionCount: { type: integer }
+
+    # ----------------------------------------------------------------- sync
+    Device:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        platform: { type: string, enum: [web, android, ios, desktop] }
+        appVersion: { type: string }
+        lastSyncAt: { type: string, format: date-time }
+        syncBlocked:
+          type: boolean
+          description: Owner kill switch; the terminal may not open new sales until unblocked.
+        blockedReason: { type: string }
+        stale: { type: boolean }
+        pendingCount: { type: integer }
+        invoiceBlockRemaining: { type: integer }
+
+    DeviceListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Device" }
+
+    DeviceRegistration:
+      type: object
+      properties:
+        deviceId: { type: string, format: uuid }
+        offlineCredential:
+          type: string
+          description: |
+            365-day, device-bound, `/sync/*` only. Returned on creation; the server keeps
+            only a SHA-256 hash.
+        offlineExpiresAt: { type: string, format: date-time }
+
+    SyncOp:
+      type: object
+      required: [opId, type, entity, id]
+      properties:
+        opId:
+          type: string
+          format: uuid
+          description: |
+            Client-generated UUIDv7 and the **only** dedup key for this op. Never send it
+            as the `Idempotency-Key` header: the two key spaces must not be shared.
+        type:
+          type: string
+          enum:
+            [
+              "product.create",
+              "product.update",
+              "product.delete",
+              "category.create",
+              "category.update",
+              "category.delete",
+              "unit.create",
+              "unit.delete",
+              "expense.create",
+              "expense.update",
+              "expense.delete",
+              "transaction.create",
+            ]
+        entity: { type: string, examples: [product] }
+        id:
+          type: string
+          format: uuid
+          description: Client-generated UUIDv7 for the entity (§7.2).
+        clientCreatedAt: { type: string, format: date-time }
+        payload: { type: object, additionalProperties: true }
+
+    SyncPushRequest:
+      type: object
+      required: [ops]
+      properties:
+        deviceId: { type: string, format: uuid }
+        ops:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/SyncOp" }
+
+    SyncPushResponse:
+      type: object
+      description: Results echo input order.
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              opId: { type: string, format: uuid }
+              status:
+                type: string
+                enum: [applied, duplicate, conflict, rejected]
+              serverSeq: { type: integer, format: int64 }
+              data: { type: object, additionalProperties: true }
+              reason:
+                type: string
+                enum: [stale_update, deleted_remotely, oversell, validation]
+              remote: { type: object, additionalProperties: true }
+              conflictId: { type: string, format: uuid }
+              code: { type: string }
+              message: { type: string }
+        cursor: { type: integer, format: int64 }
+
+    SyncChangesResponse:
+      type: object
+      properties:
+        changes:
+          type: object
+          description: |
+            Replicated tables only. `stock_movements` is NOT replicated: a device derives
+            local stock from `products.stock` plus its own pending outbox.
+          properties:
+            products:
+              type: array
+              items: { $ref: "#/components/schemas/Product" }
+            categories:
+              type: array
+              items: { $ref: "#/components/schemas/Category" }
+            units:
+              type: array
+              items: { $ref: "#/components/schemas/Unit" }
+            expenseCategories:
+              type: array
+              items: { $ref: "#/components/schemas/ExpenseCategory" }
+            expenses:
+              type: array
+              items: { $ref: "#/components/schemas/Expense" }
+            transactions:
+              type: array
+              items: { $ref: "#/components/schemas/Transaction" }
+        cursor:
+          type: integer
+          format: int64
+          description: Max `server_seq` actually returned, never the global max.
+        hasMore: { type: boolean }
+
+    NumberBlock:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        periodKey:
+          type: string
+          description: Derived from the template, never stored separately (§6.6).
+          examples: ["2026-10", "all"]
+        prefix: { type: string, examples: [INV] }
+        startNo: { type: integer, format: int64 }
+        endNo: { type: integer, format: int64 }
+        blockSize: { type: integer }
+        usedCount: { type: integer, format: int64 }
+
+    SyncConflict:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        reason: { type: string }
+        localPayload: { type: object, additionalProperties: true }
+        remotePayload: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time }
+
+    ConflictCursorListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/SyncConflict" }
+        meta: { $ref: "#/components/schemas/CursorMeta" }
+
+    # -------------------------------------------------------- cash sessions
+    CashSession:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        storeId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        openedBy: { type: string, format: uuid }
+        openedAt: { type: string, format: date-time }
+        openingFloat: { type: integer, format: int64 }
+        closedBy: { type: string, format: uuid }
+        closedAt: { type: string, format: date-time }
+        countedCash: { type: integer, format: int64 }
+        countedQris: { type: integer, format: int64 }
+        expectedCash: { type: integer, format: int64 }
+        expectedQris: { type: integer, format: int64 }
+        variance:
+          type: integer
+          format: int64
+          description: countedCash − expectedCash. Negative means the drawer is short.
+        status: { type: string, enum: [open, closed] }
+        note: { type: string }
+
+    CashSessionCursorListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/CashSession" }
+        meta: { $ref: "#/components/schemas/CursorMeta" }
+
+    # ----------------------------------------------------------- audit logs
+    AuditLog:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        action: { type: string, examples: ["transaction.void", "product.price_change"] }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        beforeData:
+          type: object
+          additionalProperties: true
+          description: Field-level DIFF, never a full row snapshot.
+        afterData: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+
+    AuditCursorListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/AuditLog" }
+        meta: { $ref: "#/components/schemas/CursorMeta" }

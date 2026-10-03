@@ -1,0 +1,22 @@
+# Build output
+/bin/
+/coverage.out
+
+# Local environment and secrets. .env.example is committed; .env never is.
+.env
+.env.*
+!.env.example
+
+# LocalDisk storage root
+/data/
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Go
+*.test
+*.out
+/vendor/

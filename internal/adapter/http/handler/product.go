@@ -1,0 +1,388 @@
+package handler
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
+	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
+	"gitlab.com/pos-system3031735/server/internal/domain"
+	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
+	"gitlab.com/pos-system3031735/server/internal/usecase"
+)
+
+// ProductHandler serves §9.5.
+type ProductHandler struct {
+	products usecase.ProductUsecase
+	stock    usecase.StockUsecase
+	idem     *usecase.IdempotencyGuard
+	maxExcel int64
+}
+
+// NewProductHandler builds the handler.
+func NewProductHandler(
+	products usecase.ProductUsecase, stock usecase.StockUsecase, idem *usecase.IdempotencyGuard, maxExcel int64,
+) *ProductHandler {
+	return &ProductHandler{products: products, stock: stock, idem: idem, maxExcel: maxExcel}
+}
+
+// productFilterFrom builds the §9.5 query from the request.
+func productFilterFrom(c *gin.Context) domain.ProductFilter {
+	page := httpx.ParsePage(c, 100)
+	f := domain.ProductFilter{
+		Sort:    c.Query("sort"),
+		Page:    page.Page,
+		PerPage: page.PerPage,
+	}
+	if s := strings.TrimSpace(c.Query("search")); s != "" {
+		f.Search = &s
+	}
+	if v := c.Query("categoryId"); v != "" {
+		if id, err := uuid.Parse(v); err == nil {
+			f.CategoryID = &id
+		}
+	}
+	if v := c.Query("isActive"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			f.IsActive = &b
+		}
+	}
+	if v := c.Query("lowStock"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			f.LowStock = &b
+		}
+	}
+	return f
+}
+
+// List handles GET /products.
+func (h *ProductHandler) List(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	page, err := h.products.List(ctx, middleware.MustActor(c), productFilterFrom(c))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dto.ProductListResponse{
+		Data: dto.ProductsFrom(page.Items),
+		Meta: httpx.Meta{
+			Page: page.Page, PerPage: page.PerPage,
+			Total: page.Total, TotalPages: page.TotalPages,
+		},
+	})
+}
+
+// LowStock handles GET /products/low-stock.
+func (h *ProductHandler) LowStock(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	limit := limitParam(c, 100)
+	items, err := h.products.LowStock(ctx, middleware.MustActor(c), limit)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: dto.ProductsFrom(items)})
+}
+
+// Get handles GET /products/:id.
+func (h *ProductHandler) Get(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	p, err := h.products.Get(ctx, middleware.MustActor(c), id)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, dto.ProductFrom(p))
+}
+
+// Create handles POST /products.
+func (h *ProductHandler) Create(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var in dto.ProductRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	// §9.5: stock is never accepted here either. Opening stock goes through the ledger.
+	if in.Stock != nil {
+		httpx.Fail(c, domain.NewValidation("stock must be set through the stock ledger",
+			domain.FieldError{
+				Field:   "stock",
+				Message: "use POST /products/{id}/stock-adjust or openingStock",
+			}))
+		return
+	}
+
+	created, err := h.products.Create(ctx, middleware.MustActor(c), domain.NewProductInput{
+		ID: in.ID, Code: in.Code, Barcode: in.Barcode, Name: in.Name,
+		CategoryID: in.CategoryID, UnitID: in.UnitID,
+		BuyPrice: in.BuyPrice, SellPrice: in.SellPrice, MinStock: in.MinStock,
+		IsActive: in.IsActive, ImageURL: in.ImageURL, Description: in.Description,
+		OpeningStock: in.OpeningStock,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, dto.ProductFrom(created))
+}
+
+// Update handles PATCH /products/:id.
+func (h *ProductHandler) Update(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	var in dto.UpdateProductRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	// §9.5 mandates a 400 naming the field, so the mistake is explicit rather than a
+	// silently ignored value.
+	if in.Stock != nil {
+		httpx.Fail(c, domain.NewValidation("stock cannot be set here",
+			domain.FieldError{
+				Field:   "stock",
+				Message: "use POST /products/{id}/stock-adjust",
+			}))
+		return
+	}
+
+	patch := domain.ProductPatch{
+		Code: in.Code, Barcode: in.Barcode, Name: in.Name,
+		BuyPrice: in.BuyPrice, SellPrice: in.SellPrice, MinStock: in.MinStock,
+		IsActive: in.IsActive, ImageURL: in.ImageURL, Description: in.Description,
+		ClearFields: domain.CategoryClear{
+			Category: in.CategoryID != nil,
+			Unit:     in.UnitID != nil,
+		},
+	}
+	// A JSON null clears the reference; any other value sets it. The pointer alone cannot
+	// express that difference, which is why ClearFields exists.
+	if in.CategoryID != nil {
+		id := *in.CategoryID
+		patch.CategoryID = &id
+	}
+	if in.UnitID != nil {
+		id := *in.UnitID
+		patch.UnitID = &id
+	}
+
+	updated, err := h.products.Update(ctx, middleware.MustActor(c), id, patch)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, dto.ProductFrom(updated))
+}
+
+// Delete handles DELETE /products/:id. Always a soft delete (§6.3).
+func (h *ProductHandler) Delete(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	softDeleted, err := h.products.Delete(ctx, middleware.MustActor(c), id)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, dto.SoftDeleteResponse{
+		SoftDeleted: softDeleted,
+		Note:        "produk dihapus secara soft; riwayat transaksi tetap utuh",
+	})
+}
+
+// StockAdjust handles POST /products/:id/stock-adjust. Requires Idempotency-Key (§9.5).
+func (h *ProductHandler) StockAdjust(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	var in dto.StockAdjustRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+
+	actor := middleware.MustActor(c)
+	endpoint := "POST /products/{id}/stock-adjust"
+	key := c.GetHeader(httpx.HeaderIdempotency)
+
+	outcome, err := h.idem.Do(ctx, usecase.Request{
+		StoreID:  actor.StoreID,
+		Endpoint: endpoint,
+		Key:      key,
+		Body:     map[string]any{"productId": id.String(), "type": in.Type, "targetQty": in.TargetQty, "delta": in.Delta, "note": in.Note},
+	}, func(ctx context.Context) (int, any, error) {
+		p, err := h.stock.Adjust(ctx, actor, id, domain.StockAdjustInput{
+			Type:      domain.MovementType(in.Type),
+			TargetQty: in.TargetQty,
+			Delta:     in.Delta,
+			Note:      in.Note,
+		})
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, dto.ProductFrom(p), nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	h.writeOutcome(c, outcome)
+}
+
+// Movements handles GET /products/:id/movements: the ledger for one product.
+func (h *ProductHandler) Movements(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	items, err := h.stock.Movements(ctx, middleware.MustActor(c), id, limitParam(c, 50))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, httpx.Envelope[dto.StockMovementResponse]{
+		Data: dto.MovementsFrom(items),
+	})
+}
+
+// Export handles GET /products/export?format=xlsx|csv, honouring the active filters.
+func (h *ProductHandler) Export(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	format := usecase.ExportFormat(c.Query("format"))
+	if format != usecase.FormatXLSX && format != usecase.FormatCSV {
+		httpx.Fail(c, domain.NewValidation("unsupported export format",
+			domain.FieldError{Field: "format", Message: "must be xlsx or csv"}))
+		return
+	}
+
+	data, contentType, err := h.products.ExportBytes(ctx, middleware.MustActor(c), productFilterFrom(c), format)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	filename := "barang." + string(format)
+	h.download(c, contentType, filename, data)
+}
+
+// ImportTemplate handles GET /products/import-template.
+func (h *ProductHandler) ImportTemplate(c *gin.Context) {
+	data, err := usecase.ImportTemplate()
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	h.download(c,
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		"template-import-barang.xlsx", data)
+}
+
+// Import handles POST /products/import. Idempotent via the Idempotency-Key header (§9.5).
+func (h *ProductHandler) Import(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		httpx.Fail(c, domain.NewValidation("file is required",
+			domain.FieldError{Field: "file", Message: "multipart field \"file\" is required"}))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	if header.Size > h.maxExcel {
+		httpx.Fail(c, domain.ErrPayloadTooLarge)
+		return
+	}
+	name := strings.ToLower(header.Filename)
+	if !strings.HasSuffix(name, ".xlsx") && !strings.HasSuffix(name, ".xls") &&
+		!strings.HasSuffix(name, ".csv") {
+		httpx.Fail(c, domain.ErrUnsupportedMediaType)
+		return
+	}
+
+	data, err := io.ReadAll(io.LimitReader(file, h.maxExcel))
+	if err != nil {
+		httpx.Fail(c, domain.NewValidation("file could not be read",
+			domain.FieldError{Field: "file", Message: err.Error()}))
+		return
+	}
+
+	actor := middleware.MustActor(c)
+	key := c.GetHeader(httpx.HeaderIdempotency)
+
+	// A spreadsheet has no struct to canonicalise, so the hash is over the raw bytes.
+	outcome, err := h.idem.Do(ctx, usecase.Request{
+		StoreID:  actor.StoreID,
+		Endpoint: "POST /products/import",
+		Key:      key,
+		Body:     nil,
+		HashBody: usecase.HashBody(data),
+	}, func(ctx context.Context) (int, any, error) {
+		report, err := h.products.ImportProducts(ctx, actor, data, header.Filename)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, report, nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	h.writeOutcome(c, outcome)
+}
+
+// writeOutcome emits either a fresh response or the stored one, flagging the replay.
+func (h *ProductHandler) writeOutcome(c *gin.Context, outcome usecase.Outcome) {
+	if outcome.Replayed {
+		c.Header(httpx.HeaderIdemReplayed, "true")
+	}
+	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
+}
+
+func (h *ProductHandler) download(c *gin.Context, contentType, filename string, data []byte) {
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
+	c.Data(http.StatusOK, contentType, data)
+}
+
+func limitParam(c *gin.Context, def int) int {
+	raw := c.Query("limit")
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return def
+	}
+	if n > 500 {
+		n = 500
+	}
+	return n
+}

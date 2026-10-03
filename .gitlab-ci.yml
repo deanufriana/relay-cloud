@@ -1,0 +1,67 @@
+# Backend pipeline. Mirrors the exit criteria in PRD §13 and §11.4.
+
+stages: [lint, test, build]
+
+variables:
+  GO_VERSION: "1.27"
+  GOTOOLCHAIN: local
+  CGO_ENABLED: "0"
+  # Tests that need a database get their own throwaway Postgres; nothing here needs
+  # credentials or a shared environment.
+  POSTGRES_IMAGE: "postgres:16-alpine"
+
+default:
+  image: golang:${GO_VERSION}
+  interruptible: true
+
+lint:
+  stage: lint
+  script:
+    - go vet ./...
+    - gofmt -l cmd internal db | tee /tmp/fmt.out
+    - test ! -s /tmp/fmt.out || { echo "gofmt needed:"; cat /tmp/fmt.out; exit 1; }
+    - |
+      if command -v golangci-lint >/dev/null 2>&1; then
+        golangci-lint run ./...
+      else
+        echo "golangci-lint not present in the image; go vet and gofmt ran"
+      fi
+    # The committed sqlc output must match db/queries (DoD §14.12).
+    - |
+      go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+      $(go env GOPATH)/bin/sqlc generate
+      git diff --exit-code -- internal/adapter/postgres/dbgen
+
+unit:
+  stage: test
+  script:
+    - go test ./... -short -count=1
+
+integration:
+  stage: test
+  # Integration tests need Docker; GitLab runners provide it for the docker executor.
+  tags: [docker]
+  script:
+    - go test ./... -tags=integration -count=1 -timeout=20m
+
+build:
+  stage: build
+  script:
+    - mkdir -p bin
+    - CGO_ENABLED=0 go build -trimpath -o bin/api ./cmd/api
+    - CGO_ENABLED=0 go build -trimpath -o bin/migrate ./cmd/migrate
+    - CGO_ENABLED=0 go build -trimpath -o bin/seed ./cmd/seed
+  artifacts:
+    paths: [bin/]
+    expire_in: 1 week
+
+container:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - docker build -t senjapos-api:${CI_COMMIT_SHORT_SHA} .
+    - docker run --rm senjapos-api:${CI_COMMIT_SHORT_SHA} /app/api --help || true

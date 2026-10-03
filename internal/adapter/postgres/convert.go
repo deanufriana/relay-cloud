@@ -1,0 +1,410 @@
+package postgres
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
+	"gitlab.com/pos-system3031735/server/internal/domain"
+	"gitlab.com/pos-system3031735/server/internal/pkg/money"
+)
+
+// toDBErr translates driver errors into domain sentinels. This is the ONLY place that
+// knows about pgconn error codes (PRD §4.1: repositories reject on integrity
+// violations, they do not contain business rules).
+func toDBErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505": // unique_violation
+			return &domain.DuplicateError{
+				Field:   constraintField(pgErr.ConstraintName),
+				Value:   "",
+				Message: fmt.Sprintf("duplicate value for %s", pgErr.ConstraintName),
+			}
+		case "23503": // foreign_key_violation
+			return domain.ErrNotFound
+		case "23514": // check_violation
+			return domain.NewValidation("check constraint violated",
+				domain.FieldError{Field: constraintField(pgErr.ConstraintName), Message: pgErr.ConstraintName})
+		case "40001", "40P01": // serialization failure / deadlock: retryable, see db.RetryTx
+			return err
+		}
+	}
+	return err
+}
+
+// constraintField turns a Postgres constraint name into the API's field name.
+func constraintField(name string) string {
+	switch {
+	case name == "":
+		return ""
+	case strings.HasSuffix(name, "_key"), strings.HasSuffix(name, "_idx"):
+		return strings.TrimSuffix(strings.TrimSuffix(name, "_key"), "_idx")
+	default:
+		return name
+	}
+}
+
+// ---------------------------------------------------------------- conversions --
+
+func toUUID(u uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: u, Valid: true}
+}
+
+// uuidOrNil maps a zero uuid to SQL NULL.
+func uuidOrNil(u uuid.UUID) pgtype.UUID {
+	if u == uuid.Nil {
+		return pgtype.UUID{}
+	}
+	return toUUID(u)
+}
+
+func fromUUID(p pgtype.UUID) (uuid.UUID, error) {
+	if !p.Valid {
+		return uuid.Nil, domain.ErrNotFound
+	}
+	return uuid.UUID(p.Bytes), nil
+}
+
+func mustUUID(p pgtype.UUID) uuid.UUID {
+	if !p.Valid {
+		return uuid.Nil
+	}
+	return uuid.UUID(p.Bytes)
+}
+
+func uuidPtr(p pgtype.UUID) *uuid.UUID {
+	if !p.Valid {
+		return nil
+	}
+	u := uuid.UUID(p.Bytes)
+	return &u
+}
+
+func textOrNil(s *string) pgtype.Text {
+	if s == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *s, Valid: true}
+}
+
+func boolOrNil(b *bool) pgtype.Bool {
+	if b == nil {
+		return pgtype.Bool{}
+	}
+	return pgtype.Bool{Bool: *b, Valid: true}
+}
+
+// int32OrNil maps an optional int64 onto a SQL integer, which is what every count and width
+// column in this schema uses.
+func int32OrNil(v *int64) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+func intOrNil(v *int) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+func int64OrNil(v *int64) pgtype.Int8 {
+	if v == nil {
+		return pgtype.Int8{}
+	}
+	return pgtype.Int8{Int64: *v, Valid: true}
+}
+
+func int64ToInt4(v *int64) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+func roleOrNil(r *domain.Role) pgtype.Text {
+	if r == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: string(*r), Valid: true}
+}
+
+func toTimestamptz(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
+}
+
+func tsOrNil(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return toTimestamptz(*t)
+}
+
+func tsPtr(p pgtype.Timestamptz) *time.Time {
+	if !p.Valid {
+		return nil
+	}
+	t := p.Time.UTC()
+	return &t
+}
+
+// numericToBP converts stores.tax_rate (numeric(5,4)) into basis points without ever
+// touching a float. Postgres renders numeric as exact text, and money.ParseRateBP is the
+// single tested parser for it.
+func numericToBP(n pgtype.Numeric) (int64, error) {
+	if !n.Valid || n.NaN || n.Int == nil {
+		return 0, nil
+	}
+	v, err := n.Value()
+	if err != nil {
+		return 0, fmt.Errorf("read tax rate: %w", err)
+	}
+	s := strings.TrimSpace(fmt.Sprint(v))
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		// Trim redundant trailing zeros so an unconstrained numeric rendering such as
+		// "0.11000000000000000000" still parses as 4 decimals.
+		s = strings.TrimRight(s, "0")
+		if strings.HasSuffix(s, ".") {
+			s += "0"
+		}
+	}
+	return money.ParseRateBP(s)
+}
+
+// bpToNumeric renders basis points for INSERT ... tax_rate casts.
+func bpToNumeric(bp int64) string { return money.FormatRateBP(bp) }
+
+// ------------------------------------------------------------------- mappers --
+
+func storeFrom(r dbgenStore) (domain.Store, error) {
+	bp, err := numericToBP(r.TaxRate)
+	if err != nil {
+		return domain.Store{}, err
+	}
+	return domain.Store{
+		ID:              mustUUID(r.ID),
+		Name:            r.Name,
+		Address:         r.Address,
+		Phone:           r.Phone,
+		Whatsapp:        r.Whatsapp,
+		NPWP:            r.Npwp,
+		LogoURL:         r.LogoUrl,
+		Timezone:        r.Timezone,
+		Currency:        r.Currency,
+		TaxRateBP:       bp,
+		PriceRounding:   int64(r.PriceRounding),
+		InvoiceFormat:   r.InvoiceFormat,
+		InvoiceSeqWidth: int(r.InvoiceSeqWidth),
+		IsActive:        r.IsActive,
+		CreatedAt:       r.CreatedAt.Time.UTC(),
+		UpdatedAt:       r.UpdatedAt.Time.UTC(),
+	}, nil
+}
+
+func userFrom(r dbgenUser) domain.User {
+	return domain.User{
+		ID:           mustUUID(r.ID),
+		Username:     r.Username,
+		Email:        r.Email,
+		FullName:     r.FullName,
+		PasswordHash: r.PasswordHash,
+		Phone:        r.Phone,
+		AvatarURL:    r.AvatarUrl,
+		IsSuperAdmin: r.IsSuperAdmin,
+		Status:       r.Status,
+		LastLoginAt:  tsPtr(r.LastLoginAt),
+		CreatedAt:    r.CreatedAt.Time.UTC(),
+		UpdatedAt:    r.UpdatedAt.Time.UTC(),
+	}
+}
+
+func memberFrom(r dbgenMember) domain.StoreMember {
+	return domain.StoreMember{
+		ID:        mustUUID(r.ID),
+		StoreID:   mustUUID(r.StoreID),
+		UserID:    mustUUID(r.UserID),
+		Role:      domain.Role(r.Role),
+		Status:    r.Status,
+		CreatedAt: r.CreatedAt.Time.UTC(),
+		UpdatedAt: r.UpdatedAt.Time.UTC(),
+	}
+}
+
+func deviceFrom(r dbgenDevice) domain.Device {
+	return domain.Device{
+		ID:            mustUUID(r.ID),
+		StoreID:       mustUUID(r.StoreID),
+		Name:          r.Name,
+		Platform:      r.Platform,
+		AppVersion:    r.AppVersion,
+		LastSyncAt:    tsPtr(r.LastSyncAt),
+		SyncBlocked:   r.SyncBlocked,
+		BlockedReason: r.BlockedReason,
+		CreatedAt:     r.CreatedAt.Time.UTC(),
+		UpdatedAt:     r.UpdatedAt.Time.UTC(),
+	}
+}
+
+func categoryFrom(r dbgenCategory) domain.Category {
+	return domain.Category{
+		ID:        mustUUID(r.ID),
+		StoreID:   mustUUID(r.StoreID),
+		Name:      r.Name,
+		Slug:      r.Slug,
+		IsActive:  r.IsActive,
+		ServerSeq: r.ServerSeq,
+		CreatedAt: r.CreatedAt.Time.UTC(),
+		UpdatedAt: r.UpdatedAt.Time.UTC(),
+	}
+}
+
+func unitFrom(r dbgenUnit) domain.Unit {
+	return domain.Unit{
+		ID:        mustUUID(r.ID),
+		StoreID:   mustUUID(r.StoreID),
+		Name:      r.Name,
+		ServerSeq: r.ServerSeq,
+		CreatedAt: r.CreatedAt.Time.UTC(),
+		UpdatedAt: r.UpdatedAt.Time.UTC(),
+	}
+}
+
+// uuidSlice maps a slice of ids to the pgtype form sqlc generates for `ANY($1::uuid[])`.
+func uuidSlice(ids []uuid.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, toUUID(id))
+	}
+	return out
+}
+
+// dateOrNil maps an optional time to a SQL date.
+func dateOrNil(t *time.Time) pgtype.Date {
+	if t == nil {
+		return pgtype.Date{}
+	}
+	return toDate(*t)
+}
+
+// toDate truncates to a calendar date in UTC. The caller has already converted the instant
+// into the store's timezone, so truncating here does not shift the day again.
+func toDate(t time.Time) pgtype.Date {
+	u := t.UTC()
+	return pgtype.Date{Time: time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+}
+
+// pgDate parses a YYYY-MM-DD string, used for report filters that arrive as text.
+func pgDate(s string) pgtype.Date {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return pgtype.Date{}
+	}
+	return toDate(t)
+}
+
+// auditJSON renders the fields worth keeping in an audit row. Deliberately narrow: §5.4 says
+// diffs, never full row snapshots, and a password or token must never appear.
+func auditJSON(txn domain.Transaction, invoice string) []byte {
+	payload := map[string]any{
+		"invoiceNo":      firstNonEmpty(invoice, txn.InvoiceNo),
+		"total":          txn.Total,
+		"paidAmount":     txn.PaidAmount,
+		"changeAmount":   txn.ChangeAmount,
+		"discountAmount": txn.DiscountAmount,
+		"taxAmount":      txn.TaxAmount,
+		"paymentMethod":  txn.PaymentMethod,
+		"status":         txn.Status,
+		"businessDate":   txn.BusinessDate.Format(time.DateOnly),
+	}
+	if len(txn.Items) > 0 {
+		items := make([]map[string]any, 0, len(txn.Items))
+		for _, it := range txn.Items {
+			items = append(items, map[string]any{
+				"productCode": it.ProductCode, "qty": it.Qty, "lineTotal": it.LineTotal,
+			})
+		}
+		payload["items"] = items
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func transactionFrom(row dbgen.Transaction) domain.Transaction {
+	bp, _ := numericToBP(row.TaxRate)
+	return domain.Transaction{
+		ID:               mustUUID(row.ID),
+		StoreID:          mustUUID(row.StoreID),
+		InvoiceNo:        row.InvoiceNo,
+		CustomerID:       uuidPtr(row.CustomerID),
+		CustomerName:     row.CustomerName,
+		CashierID:        mustUUID(row.CashierID),
+		CashierName:      row.CashierName,
+		DeviceID:         uuidPtr(row.DeviceID),
+		Subtotal:         row.Subtotal,
+		DiscountType:     row.DiscountType,
+		DiscountValue:    row.DiscountValue,
+		DiscountAmount:   row.DiscountAmount,
+		TaxRateBP:        bp,
+		TaxAmount:        row.TaxAmount,
+		RoundingDiscount: row.RoundingDiscount,
+		Total:            row.Total,
+		PaidAmount:       row.PaidAmount,
+		ChangeAmount:     row.ChangeAmount,
+		PaymentMethod:    row.PaymentMethod,
+		Status:           row.Status,
+		Note:             row.Note,
+		BusinessDate:     row.BusinessDate.Time.UTC(),
+		ClientCreatedAt:  tsPtr(row.ClientCreatedAt),
+		CreatedAt:        row.CreatedAt.Time.UTC(),
+		ServerSeq:        row.ServerSeq,
+		IsSyncedOffline:  row.IsSyncedOffline,
+		SyncWarning:      row.SyncWarning,
+	}
+}
+
+func transactionItemFrom(row dbgen.TransactionItem) domain.TransactionItem {
+	return domain.TransactionItem{
+		ID:            mustUUID(row.ID),
+		StoreID:       mustUUID(row.StoreID),
+		TransactionID: mustUUID(row.TransactionID),
+		ProductID:     uuidPtr(row.ProductID),
+		ProductCode:   row.ProductCode,
+		ProductName:   row.ProductName,
+		Price:         row.Price,
+		BuyPrice:      row.BuyPrice,
+		Qty:           int(row.Qty),
+		LineTotal:     row.LineTotal,
+		RefundedQty:   int(row.RefundedQty),
+		CreatedAt:     row.CreatedAt.Time.UTC(),
+	}
+}

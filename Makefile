@@ -1,0 +1,103 @@
+# senjapos backend — Go + PostgreSQL. See PRD-BACKEND.md for the contract.
+
+SHELL := /bin/bash
+BIN := $(CURDIR)/bin
+SQLC ?= $(shell command -v sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
+GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
+
+DATABASE_URL ?= postgres://pos:pos@localhost:5432/senjapos?sslmode=disable
+export DATABASE_URL
+export JWT_SECRET ?= dev-only-secret-change-me-please-32-chars
+
+.DEFAULT_GOAL := help
+
+## help: list the available targets
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## //' | column -t -s ':'
+
+## generate: regenerate sqlc code from db/queries + db/migrations
+generate:
+	@test -x "$(SQLC)" || { echo "sqlc not found at $(SQLC); install: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest"; exit 1; }
+	$(SQLC) generate
+	@echo "dbgen regenerated. sqlc output is committed by design (DoD §14.12)."
+
+## verify-sqlc: fail if the committed sqlc output is stale
+verify-sqlc:
+	@$(SQLC) generate && git diff --quiet -- internal/adapter/postgres/dbgen \
+		&& echo "sqlc output is up to date" \
+		|| { echo "sqlc output is STALE: run 'make generate' and commit"; exit 1; }
+
+## migrate-up: apply embedded migrations
+migrate-up:
+	go run ./cmd/migrate -action up
+
+## migrate-down: roll back one migration
+migrate-down:
+	go run ./cmd/migrate -action down
+
+## migrate-status: print the current schema version
+migrate-status:
+	go run ./cmd/migrate -action version
+
+## run: start the API with migrations on boot
+run:
+	go run ./cmd/api
+
+## seed: load the demo store, users and terminals (no transactions)
+seed:
+	go run ./cmd/seed
+
+## build: compile every binary into ./bin
+build:
+	mkdir -p $(BIN)
+	go build -trimpath -o $(BIN)/api ./cmd/api
+	go build -trimpath -o $(BIN)/migrate ./cmd/migrate
+	go build -trimpath -o $(BIN)/seed ./cmd/seed
+
+## test: unit tests only (no database needed)
+test:
+	go test ./... -short
+
+## test-integration: repository and HTTP tests against a real Postgres (testcontainers)
+test-integration:
+	go test ./... -tags=integration -count=1 -timeout=20m
+
+## test-all: unit plus integration
+test-all: test test-integration
+
+## cover: unit tests with a coverage summary
+cover:
+	go test ./... -short -coverprofile=coverage.out
+	go tool cover -func=coverage.out | tail -1
+
+## lint: golangci-lint plus go vet
+lint:
+	go vet ./...
+	@if [ -n "$(GOLANGCI_LINT)" ]; then \
+		$(GOLANGCI_LINT) run ./...; \
+	else \
+		echo "golangci-lint not installed; skipping (go vet ran)"; \
+	fi
+
+## fmt: gofmt every package
+fmt:
+	gofmt -w cmd internal db
+
+## tidy: prune go.mod
+tidy:
+	go mod tidy
+
+## docker-up: start postgres + api
+docker-up:
+	docker compose up --build -d
+
+## docker-down: stop the stack
+docker-down:
+	docker compose down
+
+## clean: remove build output
+clean:
+	rm -rf $(BIN) coverage.out
+
+.PHONY: help generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
+        test test-integration test-all cover lint fmt tidy docker-up docker-down clean

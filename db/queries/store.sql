@@ -1,0 +1,80 @@
+-- name: CountStores :one
+SELECT count(*) FROM stores WHERE deleted_at IS NULL;
+
+-- RETURNING * / SELECT * is deliberate: it makes sqlc emit the canonical table model
+-- (dbgen.Store), so the adapter needs one mapper instead of one per query.
+-- name: CreateStore :one
+INSERT INTO stores (
+  id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency,
+  tax_rate, price_rounding, invoice_format, invoice_seq_width
+) VALUES (
+  sqlc.arg('id')::uuid, sqlc.arg('name')::text, sqlc.arg('address')::text,
+  sqlc.arg('phone')::text, sqlc.arg('whatsapp')::text, sqlc.arg('npwp')::text,
+  sqlc.arg('logo_url')::text, sqlc.arg('timezone')::text, sqlc.arg('currency')::text,
+  sqlc.arg('tax_rate')::numeric, sqlc.arg('price_rounding')::integer,
+  sqlc.arg('invoice_format')::text, sqlc.arg('invoice_seq_width')::integer
+)
+RETURNING *;
+
+-- name: GetStore :one
+SELECT * FROM stores
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ListStoresForUser :many
+SELECT s.*, m.role, m.status AS member_status
+FROM store_members m
+JOIN stores s ON s.id = m.store_id
+WHERE m.user_id = $1 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
+ORDER BY s.name;
+
+-- name: ListAllStores :many
+SELECT * FROM stores
+WHERE deleted_at IS NULL
+ORDER BY created_at;
+
+-- name: UpdateStore :one
+UPDATE stores SET
+  name           = COALESCE(sqlc.narg('name'), name),
+  address        = COALESCE(sqlc.narg('address'), address),
+  phone          = COALESCE(sqlc.narg('phone'), phone),
+  whatsapp       = COALESCE(sqlc.narg('whatsapp'), whatsapp),
+  npwp           = COALESCE(sqlc.narg('npwp'), npwp),
+  logo_url       = COALESCE(sqlc.narg('logo_url'), logo_url),
+  timezone       = COALESCE(sqlc.narg('timezone'), timezone),
+  tax_rate       = COALESCE(sqlc.narg('tax_rate'), tax_rate),
+  price_rounding = COALESCE(sqlc.narg('price_rounding'), price_rounding),
+  invoice_format = COALESCE(sqlc.narg('invoice_format'), invoice_format),
+  invoice_seq_width = COALESCE(sqlc.narg('invoice_seq_width'), invoice_seq_width),
+  is_active      = COALESCE(sqlc.narg('is_active'), is_active),
+  updated_at     = now()
+WHERE id = sqlc.arg('store_id') AND deleted_at IS NULL
+RETURNING *;
+
+-- name: SoftDeleteStore :exec
+UPDATE stores SET deleted_at = now(), is_active = false, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: UpsertSetting :one
+INSERT INTO settings (id, store_id, group_name, key, value)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (store_id, group_name, key)
+DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+RETURNING id, store_id, group_name, key, value;
+
+-- §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
+-- checked for shape compatibility before it can produce a duplicate invoice_no.
+-- name: SampleInvoiceNos :many
+SELECT invoice_no
+FROM transactions
+WHERE store_id = sqlc.arg('store_id') AND deleted_at IS NULL
+ORDER BY created_at DESC
+LIMIT sqlc.arg('limit');
+
+-- name: ListSettings :many
+-- An EMPTY group_name means every group. GET /settings composes all of them into one document,
+-- and a query per group would be five round trips to build one response.
+SELECT * FROM settings
+WHERE store_id = sqlc.arg('store_id')
+  AND (sqlc.arg('group_name')::text = '' OR group_name = sqlc.arg('group_name')::text)
+  AND (sqlc.narg('key')::text IS NULL OR key = sqlc.narg('key')::text)
+ORDER BY group_name, key;
