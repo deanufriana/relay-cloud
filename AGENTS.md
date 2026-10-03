@@ -144,10 +144,11 @@ them as the intended design — they are leftovers, not seams someone will finis
   `domain.Actor`, not in the gin context.
 - **`httpx.SetGauge` + the `gauges` map** — exercised only by one test line. `gaugeFuncs`
   is the live path (`internal/app/app.go`).
-- **`storage.Storage` has one implementation** (LocalDisk). Its doc comment justifies the
-  seam by "switching STORAGE_DRIVER from local to s3 is a zero-migration change", but
-  `Validate` rejects `s3` at boot. The interface is still reasonable — keep it, but the
-  stated reason cannot happen.
+- **`storage.Storage` has one implementation** (LocalDisk). `Validate` rejects `s3` at boot, so
+  the interface is a seam with no second implementation yet. Keep it — the DB stores only a
+  relative key, so a driver really would be zero-migration — but the doc comment used to
+  claim "two implementations ship" and promise an `s3` driver that does not exist. Fixed;
+  if you add one, add `S3_BUCKET`/`S3_REGION` with it.
 
 Config fields that were env-tunable and read by nothing have been **deleted**, not wired:
 `MAX_SYNC_OPS`, `MAX_BUSINESS_DATE_AGE_DAYS`, `REPORT_RATE_LIMIT`, `SYNC_RATE_LIMIT`,

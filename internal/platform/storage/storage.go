@@ -10,8 +10,11 @@ import (
 	"io"
 )
 
-// Storage is the whole interface. Two implementations ship: LocalDisk (default) and
-// S3.
+// Storage is the whole interface. One implementation ships: LocalDisk, which is the
+// only driver config.Validate accepts. A second driver means adding S3_BUCKET and
+// S3_REGION alongside the code that reads them — the config comment in internal/config
+// says as much, and the switch really is zero-migration because only a relative key is
+// ever stored.
 type Storage interface {
 	// Put writes r at key, replacing any existing object.
 	Put(ctx context.Context, key string, r io.Reader) error
