@@ -14,14 +14,11 @@ import (
 	"time"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
+	"gitlab.com/pos-system3031735/server/internal/app"
 	"gitlab.com/pos-system3031735/server/internal/config"
 	"gitlab.com/pos-system3031735/server/internal/platform/db"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 	"gitlab.com/pos-system3031735/server/internal/platform/logger"
-	"gitlab.com/pos-system3031735/server/internal/platform/storage"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
 func main() {
@@ -74,55 +71,12 @@ func run() error {
 	}
 
 	// ---------------------------------------------------------- dependencies --
-	dbx := postgres.New(pool)
-	repos := dbx.Repository()
-
-	disk, err := storage.NewLocalDisk(storage.LocalOptions{
-		Root:        cfg.Storage.LocalDir,
-		SigningKey:  cfg.Storage.MediaSigningKey,
-		URLTTL:      cfg.Storage.MediaURLTTL,
-		MediaPrefix: "/media",
-	})
+	// app.Build is the single composition root; the integration harness calls it too, so a
+	// new service is wired once and both the server and the HTTP suite get it.
+	deps, dbx, err := app.Build(cfg, pool, started)
 	if err != nil {
-		return fmt.Errorf("storage: %w", err)
+		return fmt.Errorf("build dependencies: %w", err)
 	}
-
-	tokens := usecase.NewTokenIssuer(
-		cfg.Auth.JWTSecret, cfg.Auth.Issuer,
-		cfg.Auth.AccessTTL, cfg.Auth.ResetTTL, cfg.Auth.BcryptCost,
-	)
-
-	authSvc := usecase.NewAuthService(repos, dbx, tokens, usecase.AuthConfig{
-		AllowRegistration: cfg.Auth.AllowRegistration,
-		// Unset by default: /auth/register stays open only while the database has no
-		// stores, so a fresh deployment bootstraps and a live one accepts no strangers.
-		// An explicit ALLOW_REGISTRATION=false closes it outright.
-		AllowWhenNoStores: cfg.Auth.AllowRegistrationWhenNoStores,
-		RefreshTTL:        cfg.Auth.RefreshTTL,
-		CredentialTTL:     cfg.Sync.CredentialTTL,
-	})
-	storeSvc := usecase.NewStoreService(repos, dbx)
-	userSvc := usecase.NewUserService(repos, tokens)
-
-	// Phase 2: master data.
-	catalogueSvc := usecase.NewCatalogueService(repos)
-	productSvc := usecase.NewProductService(repos, dbx)
-	stockSvc := usecase.NewStockService(repos, dbx)
-	txnSvc := usecase.NewTxnService(repos)
-	settingsSvc := usecase.NewSettingsService(repos, dbx)
-	idem := usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL)
-
-	// ------------------------------------------------------------- telemetry --
-	metrics := httpx.NewMetrics()
-	metrics.RegisterGaugeFunc("db_pool_total_conns", func() float64 {
-		return float64(db.Stats(pool).TotalConns())
-	})
-	metrics.RegisterGaugeFunc("db_pool_acquired_conns", func() float64 {
-		return float64(db.Stats(pool).AcquiredConns())
-	})
-	metrics.RegisterGaugeFunc("db_pool_idle_conns", func() float64 {
-		return float64(db.Stats(pool).IdleConns())
-	})
 
 	// ---------------------------------------------------------- background --
 	if cfg.Jobs.Enabled {
@@ -130,27 +84,7 @@ func run() error {
 	}
 
 	// --------------------------------------------------------------- router --
-	engine := http.New(http.Deps{
-		Config:    cfg,
-		Auth:      authSvc,
-		Store:     storeSvc,
-		User:      userSvc,
-		Catalogue: catalogueSvc,
-		Product:   productSvc,
-		Stock:     stockSvc,
-		Txn:       txnSvc,
-		Settings:  settingsSvc,
-		Idem:      idem,
-		Member:    dbx.MemberRoleLookup(),
-		Health:    handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),
-		Metrics:   handler.NewMetricsHandler(metrics.Render),
-		Media:     handler.NewMediaHandler(disk),
-		Images:    handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
-		MetricsR:  metrics,
-		// Served from the working directory or the image; a missing file only disables
-		// /openapi.yaml.
-		OpenAPISpec: http.LocalSpecFile("api/openapi.yaml"),
-	})
+	engine := http.New(deps)
 
 	addr := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
 	log.Info("listening", slog.String("addr", addr), slog.String("base", cfg.Server.BasePath))

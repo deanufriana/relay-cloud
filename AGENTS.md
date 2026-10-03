@@ -106,10 +106,12 @@ PRD §14 is the contract; the mechanical path is:
    `internal/adapter/postgres/`, `store_id` scoped. **Update `tenant_test.go`.**
 3. Usecase method in `internal/usecase/` — domain errors only, no HTTP types.
 4. Handler + DTO in `internal/adapter/http/{handler,dto}/`. No `pgx`/`sqlc` import.
-5. Register in `api/openapi.yaml` **and** `router.go`.
-6. Wire it in `cmd/api/main.go`. **If you add a `Deps` field, also update
-   `internal/testsupport/integration/http_test.go:newHarness`** — it reproduces the whole
-   constructor sequence and will not compile otherwise.
+5. Register in `api/openapi.yaml` **and** `router.go`. The spec half is not optional:
+   `internal/architecture` builds the real router and fails if a registered route is
+   undocumented, so step 5 cannot be skipped silently.
+6. Wire it in **`internal/app/app.go`**, the single composition root. `cmd/api/main.go` and the
+   integration harness both call `app.Build`, so there is nothing to update twice — a new
+   service is constructed once and both callers get it.
 7. Audit row for any mutation; `Idempotency-Key` for POST/PATCH/DELETE.
 
 ## Environment
@@ -133,9 +135,7 @@ them as the intended design — they are leftovers, not seams someone will finis
 - **`httpx.CtxStoreID` / `CtxDeviceID` / `CtxIdempotencyKey`** — those values live on
   `domain.Actor`, not in the gin context.
 - **`httpx.SetGauge` + the `gauges` map** — exercised only by one test line. `gaugeFuncs`
-  is the live path (`cmd/api/main.go`).
-- **`invoice.PeriodAll`** — only referenced from `invoice_test.go`, and `PeriodKey`'s own
-  default branch returns the bare literal `"all"` instead of the constant.
+  is the live path (`internal/app/app.go`).
 - **`storage.Storage` has one implementation** (LocalDisk). Its doc comment justifies the
   seam by "switching STORAGE_DRIVER from local to s3 is a zero-migration change", but
   `Validate` rejects `s3` at boot. The interface is still reasonable — keep it, but the

@@ -140,7 +140,7 @@ func PeriodKey(format string, t time.Time) string {
 		return t.Format("06")
 	default:
 		// No date placeholder: the counter never resets.
-		return "all"
+		return PeriodAll
 	}
 }
 

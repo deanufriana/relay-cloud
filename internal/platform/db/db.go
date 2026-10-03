@@ -188,6 +188,3 @@ func Ping(ctx context.Context, pool *Pool) error {
 	defer cancel()
 	return pool.Ping(ctx)
 }
-
-// Stats exposes pool statistics for /metrics (§11.3).
-func Stats(pool *Pool) *pgxpool.Stat { return pool.Stat() }
