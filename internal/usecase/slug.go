@@ -2,7 +2,9 @@ package usecase
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -64,11 +66,7 @@ func FormatGeneratedCode(n int64) string {
 		n = 1
 	}
 	// %03d means at least three digits, and longer numbers grow rather than wrap.
-	digits := itoa64(n)
-	for len(digits) < 3 {
-		digits = "0" + digits
-	}
-	return "BRG-" + digits
+	return fmt.Sprintf("BRG-%03d", n)
 }
 
 // UniqueSlug appends a numeric suffix until the slug is not taken. §9.4 requires a
@@ -85,7 +83,7 @@ func UniqueSlug(base string, exists func(slug string) (bool, error)) (string, er
 		return base, nil
 	}
 	for i := 2; i < 1000; i++ {
-		candidate := base + "-" + itoa64(int64(i))
+		candidate := base + "-" + strconv.Itoa(i)
 		taken, err := exists(candidate)
 		if err != nil {
 			return "", err
@@ -95,23 +93,4 @@ func UniqueSlug(base string, exists func(slug string) (bool, error)) (string, er
 		}
 	}
 	return "", errors.New("could not derive a unique slug")
-}
-
-func itoa64(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	if neg {
-		return "-" + string(b)
-	}
-	return string(b)
 }

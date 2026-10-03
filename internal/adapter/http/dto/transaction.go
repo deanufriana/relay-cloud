@@ -5,7 +5,6 @@ import (
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/money"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 )
 
 // ------------------------------------------------------------ checkout --
@@ -119,12 +118,6 @@ type TransactionResponse struct {
 	Items []TransactionItemResponse `json:"items,omitempty"`
 	// Adjustments is populated by GET /transactions/:id and the receipt, not by the list.
 	Adjustments []TransactionAdjustmentResponse `json:"adjustments,omitempty"`
-}
-
-// TransactionCursorListResponse is the keyset-paginated list (§8.4).
-type TransactionCursorListResponse struct {
-	Data []TransactionResponse `json:"data"`
-	Meta httpx.Meta            `json:"meta"`
 }
 
 func TransactionFrom(t domain.Transaction) TransactionResponse {

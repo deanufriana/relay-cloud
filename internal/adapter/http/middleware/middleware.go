@@ -145,17 +145,6 @@ func UserKey(c *gin.Context) string {
 	return ""
 }
 
-// DeviceKey keys a limiter by terminal (§11.2: sync 120/min/device).
-func DeviceKey(c *gin.Context) string {
-	if v := c.GetHeader(httpx.HeaderDeviceID); v != "" {
-		return v
-	}
-	if actor, ok := Actor(c); ok && actor.DeviceID != nil {
-		return actor.DeviceID.String()
-	}
-	return ""
-}
-
 func itoa(n int) string {
 	if n < 1 {
 		n = 1
@@ -277,26 +266,6 @@ func RequireRole(min domain.Role) gin.HandlerFunc {
 			return
 		}
 		if !actor.Role.AtLeast(min) {
-			httpx.Fail(c, domain.ErrForbidden)
-			return
-		}
-		c.Next()
-	}
-}
-
-// RequireRoleAny allows an explicit set of roles.
-func RequireRoleAny(roles ...domain.Role) gin.HandlerFunc {
-	allowed := make(map[domain.Role]bool, len(roles))
-	for _, r := range roles {
-		allowed[r] = true
-	}
-	return func(c *gin.Context) {
-		actor, ok := Actor(c)
-		if !ok {
-			httpx.Fail(c, domain.ErrUnauthenticated)
-			return
-		}
-		if !allowed[actor.Role] {
 			httpx.Fail(c, domain.ErrForbidden)
 			return
 		}

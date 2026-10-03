@@ -20,22 +20,26 @@ import (
 
 // ProductHandler serves §9.5.
 type ProductHandler struct {
-	products usecase.ProductUsecase
-	stock    usecase.StockUsecase
-	idem     *usecase.IdempotencyGuard
-	maxExcel int64
+	products   usecase.ProductUsecase
+	stock      usecase.StockUsecase
+	idem       *usecase.IdempotencyGuard
+	maxExcel   int64
+	maxPerPage int
 }
 
 // NewProductHandler builds the handler.
 func NewProductHandler(
-	products usecase.ProductUsecase, stock usecase.StockUsecase, idem *usecase.IdempotencyGuard, maxExcel int64,
+	products usecase.ProductUsecase, stock usecase.StockUsecase, idem *usecase.IdempotencyGuard,
+	maxExcel int64, maxPerPage int,
 ) *ProductHandler {
-	return &ProductHandler{products: products, stock: stock, idem: idem, maxExcel: maxExcel}
+	return &ProductHandler{
+		products: products, stock: stock, idem: idem, maxExcel: maxExcel, maxPerPage: maxPerPage,
+	}
 }
 
 // productFilterFrom builds the §9.5 query from the request.
-func productFilterFrom(c *gin.Context) domain.ProductFilter {
-	page := httpx.ParsePage(c, 100)
+func productFilterFrom(c *gin.Context, maxPerPage int) domain.ProductFilter {
+	page := httpx.ParsePage(c, maxPerPage)
 	f := domain.ProductFilter{
 		Sort:    c.Query("sort"),
 		Page:    page.Page,
@@ -66,12 +70,12 @@ func productFilterFrom(c *gin.Context) domain.ProductFilter {
 func (h *ProductHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	page, err := h.products.List(ctx, middleware.MustActor(c), productFilterFrom(c))
+	page, err := h.products.List(ctx, middleware.MustActor(c), productFilterFrom(c, h.maxPerPage))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.ProductListResponse{
+	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{
 		Data: dto.ProductsFrom(page.Items),
 		Meta: httpx.Meta{
 			Page: page.Page, PerPage: page.PerPage,
@@ -284,7 +288,7 @@ func (h *ProductHandler) Export(c *gin.Context) {
 		return
 	}
 
-	data, contentType, err := h.products.ExportBytes(ctx, middleware.MustActor(c), productFilterFrom(c), format)
+	data, contentType, err := h.products.ExportBytes(ctx, middleware.MustActor(c), productFilterFrom(c, h.maxPerPage), format)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

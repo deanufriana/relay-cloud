@@ -17,14 +17,12 @@ import (
 	"github.com/google/uuid"
 
 	httpapi "gitlab.com/pos-system3031735/server/internal/adapter/http"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
+	"gitlab.com/pos-system3031735/server/internal/app"
 	"gitlab.com/pos-system3031735/server/internal/config"
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 	"gitlab.com/pos-system3031735/server/internal/platform/logger"
-	"gitlab.com/pos-system3031735/server/internal/platform/storage"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
 const testPassword = "senja1234"
@@ -60,7 +58,7 @@ func newHarness(t *testing.T) *harness {
 			// reason that has nothing to do with what they assert.
 			LoginRateLimit: 10000, LoginRateWindow: time.Minute,
 			RateWindow:        time.Minute,
-			CheckoutRateLimit: 10000, ReportRateLimit: 10000, SyncRateLimit: 10000,
+			CheckoutRateLimit: 10000,
 		},
 		Server: config.Server{BasePath: "/api/v1", Port: 8080, DualHealthRoutes: true},
 		Sync:   config.Sync{FeedGrace: 60 * time.Second, CredentialTTL: 8760 * time.Hour},
@@ -69,10 +67,9 @@ func newHarness(t *testing.T) *harness {
 			MediaSigningKey: "sign", MediaURLTTL: 10 * time.Minute,
 		},
 		Limits: config.Limits{
-			MaxPerPage: 100, MaxSyncOps: 200,
-			MaxBusinessDateAgeDays: 365,
-			MaxImageBytes:          2 << 20,
-			MaxExcelBytes:          10 << 20,
+			MaxPerPage:    100,
+			MaxImageBytes: 2 << 20,
+			MaxExcelBytes: 10 << 20,
 		},
 		CORS: config.CORS{AllowedOrigins: []string{"http://localhost:5173"}},
 		Jobs: config.Jobs{IdempotencyTTL: 168 * time.Hour, AuditRetention: 17520 * time.Hour},
@@ -83,48 +80,14 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	pool := openPool(t)
-	dbx := postgres.New(pool)
-	repos := dbx.Repository()
-	tokens := usecase.NewTokenIssuer(cfg.Auth.JWTSecret, cfg.Auth.Issuer,
-		cfg.Auth.AccessTTL, cfg.Auth.ResetTTL, cfg.Auth.BcryptCost)
 
-	authSvc := usecase.NewAuthService(repos, dbx, tokens, usecase.AuthConfig{
-		AllowRegistration: true,
-		AllowWhenNoStores: true,
-		RefreshTTL:        cfg.Auth.RefreshTTL,
-		CredentialTTL:     cfg.Sync.CredentialTTL,
-	})
-	storeSvc := usecase.NewStoreService(repos, dbx)
-	userSvc := usecase.NewUserService(repos, tokens)
-	catalogueSvc := usecase.NewCatalogueService(repos)
-	productSvc := usecase.NewProductService(repos, dbx)
-	stockSvc := usecase.NewStockService(repos, dbx)
-	txnSvc := usecase.NewTxnService(repos)
-	settingsSvc := usecase.NewSettingsService(repos, dbx)
-	idem := usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL)
-
-	disk, err := storage.NewLocalDisk(storage.LocalOptions{
-		Root:        t.TempDir(),
-		SigningKey:  "test-signing-key",
-		URLTTL:      10 * time.Minute,
-		MediaPrefix: "/media",
-	})
+	// The same composition root cmd/api uses, so a new service is wired once and this
+	// harness cannot drift from the server it is meant to exercise.
+	deps, dbx, err := app.Build(cfg, pool, time.Now())
 	if err != nil {
-		t.Fatalf("local disk: %v", err)
+		t.Fatalf("build dependencies: %v", err)
 	}
-
-	metrics := httpx.NewMetrics()
-	engine := httpapi.New(httpapi.Deps{
-		Config: cfg, Auth: authSvc, Store: storeSvc, User: userSvc,
-		Catalogue: catalogueSvc, Product: productSvc, Stock: stockSvc,
-		Txn: txnSvc, Settings: settingsSvc, Idem: idem,
-		Member:   dbx.MemberRoleLookup(),
-		Health:   handler.NewHealthHandler("test", "test", time.Now(), pool),
-		Metrics:  handler.NewMetricsHandler(metrics.Render),
-		Media:    handler.NewMediaHandler(disk),
-		Images:   handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
-		MetricsR: metrics,
-	})
+	engine := httpapi.New(deps)
 
 	srv := httptest.NewServer(engine)
 	t.Cleanup(srv.Close)
@@ -734,8 +697,11 @@ func TestSnakeCaseInputIsAccepted(t *testing.T) {
 	if body["invoiceSeqWidth"] != float64(6) {
 		t.Errorf("invoiceSeqWidth = %v, want 6 (snake_case was not mapped)", body["invoiceSeqWidth"])
 	}
-	if body["taxEnabled"] != false {
-		t.Errorf("taxEnabled = %v, want false", body["taxEnabled"])
+	// There is deliberately no taxEnabled field: §5.4 has tax_rate only and 0 is the sole
+	// way to charge no tax (deviation #20). A second knob is how a store ends up
+	// believing tax is off while charging it.
+	if _, ok := body["taxEnabled"]; ok {
+		t.Errorf("taxEnabled present in the store response, but tax is a single knob")
 	}
 }
 

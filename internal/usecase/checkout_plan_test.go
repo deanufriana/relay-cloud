@@ -328,8 +328,9 @@ func TestBuildCheckoutPlanZeroRateMeansNoTax(t *testing.T) {
 	require.Equal(t, int64(0), plan.Txn.TaxRateBP)
 }
 
-// §6.1 step 8: price_rounding rounds the total, and the tax is re-derived rather than rounded,
-// so the receipt still adds up.
+// §6.1 step 8 as amended by deviation #19: price_rounding rounds the total down and books the
+// difference as an explicit rounding_discount, so the receipt still adds up and the tax figure
+// is never fitted to the rounded total.
 func TestBuildCheckoutPlanAppliesRounding(t *testing.T) {
 	in := basePlan()
 	in.Items = []domain.CheckoutItem{wantItem(prodA, 1)}

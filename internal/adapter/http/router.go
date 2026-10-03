@@ -98,11 +98,13 @@ func New(d Deps) *gin.Engine {
 	hs := &handlerSet{
 		auth:      handler.NewAuthHandler(d.Auth),
 		store:     handler.NewStoreHandler(d.Store),
-		user:      handler.NewUserHandler(d.User),
-		catalogue: handler.NewCatalogueHandler(d.Catalogue),
-		product:   handler.NewProductHandler(d.Product, d.Stock, d.Idem, d.Config.Limits.MaxExcelBytes),
-		txn:       handler.NewTxnHandler(d.Txn, d.Idem),
-		settings:  handler.NewSettingsHandler(d.Settings),
+		user:      handler.NewUserHandler(d.User, d.Config.Limits.MaxPerPage),
+		catalogue: handler.NewCatalogueHandler(d.Catalogue, d.Config.Limits.MaxPerPage),
+		product: handler.NewProductHandler(
+			d.Product, d.Stock, d.Idem, d.Config.Limits.MaxExcelBytes, d.Config.Limits.MaxPerPage,
+		),
+		txn:      handler.NewTxnHandler(d.Txn, d.Idem),
+		settings: handler.NewSettingsHandler(d.Settings),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
@@ -305,8 +307,8 @@ func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		normalized := normalizeKeys(generic, 0, maxDepth)
-		out, err := json.Marshal(normalized)
+		normalised := normalizeKeys(generic, 0, maxDepth)
+		out, err := json.Marshal(normalised)
 		if err != nil {
 			httpx.Fail(c, domain.ErrValidation)
 			return

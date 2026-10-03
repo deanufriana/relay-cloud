@@ -140,7 +140,7 @@ func PeriodKey(format string, t time.Time) string {
 		return t.Format("06")
 	default:
 		// No date placeholder: the counter never resets.
-		return "all"
+		return PeriodAll
 	}
 }
 
@@ -148,13 +148,10 @@ func PeriodKey(format string, t time.Time) string {
 const PeriodAll = "all"
 
 // padSeq zero-pads without ever truncating, so a block that overruns its width
-// produces 10000 rather than a wrapped or shortened number.
+// produces 10000 rather than a wrapped or shortened number. %0*d has exactly that
+// property: a number wider than the width is printed in full.
 func padSeq(seq int64, width int) string {
-	s := strconv.FormatInt(seq, 10)
-	if len(s) >= width {
-		return s
-	}
-	return strings.Repeat("0", width-len(s)) + s
+	return fmt.Sprintf("%0*d", width, seq)
 }
 
 // walk invokes fn for every placeholder in order and returns the assembled string.

@@ -76,10 +76,8 @@ func (r *settingRepo) Upsert(ctx context.Context, storeID uuid.UUID, group, key 
 }
 
 func (r *settingRepo) UpsertMany(ctx context.Context, storeID uuid.UUID, rows []repository.SettingRow) error {
-	ids := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		id := uuid.Must(uuid.NewV7())
-		ids = append(ids, id)
 		if _, err := r.q.UpsertSetting(ctx, dbgen.UpsertSettingParams{
 			ID:        toUUID(id),
 			StoreID:   toUUID(storeID),

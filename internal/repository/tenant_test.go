@@ -295,7 +295,7 @@ func TestAuditEntryCarriesDiffs(t *testing.T) {
 			t.Errorf("AuditEntry must not carry %s", name)
 		}
 	}
-	var _ domain.Role = domain.RoleOwner
+	var _ = domain.RoleOwner
 }
 
 func containsAny(s string, subs ...string) bool {

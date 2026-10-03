@@ -14,11 +14,14 @@ import (
 
 // UserHandler serves §9.3.
 type UserHandler struct {
-	users usecase.UserUsecase
+	users      usecase.UserUsecase
+	maxPerPage int
 }
 
 // NewUserHandler builds the handler.
-func NewUserHandler(users usecase.UserUsecase) *UserHandler { return &UserHandler{users: users} }
+func NewUserHandler(users usecase.UserUsecase, maxPerPage int) *UserHandler {
+	return &UserHandler{users: users, maxPerPage: maxPerPage}
+}
 
 // List handles GET /users.
 func (h *UserHandler) List(c *gin.Context) {
@@ -29,7 +32,7 @@ func (h *UserHandler) List(c *gin.Context) {
 		Role:   c.Query("role"),
 		Status: c.Query("status"),
 	}
-	page := httpx.ParsePage(c, 100)
+	page := httpx.ParsePage(c, h.maxPerPage)
 
 	f := usecase.ListUsersFilter{Search: &q.Search, Page: page.Page, PerPage: page.PerPage}
 	if q.Role != "" {

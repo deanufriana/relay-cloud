@@ -61,8 +61,8 @@ func (s *stockService) Adjust(
 		return domain.Product{}, domain.NewValidation("invalid movement type",
 			domain.FieldError{Field: "type", Message: "must be adjustment, opname or initial"})
 	}
-	switch {
-	case in.Type == domain.MovementOpname:
+	switch in.Type {
+	case domain.MovementOpname:
 		if in.TargetQty == nil {
 			return domain.Product{}, domain.NewValidation("opname requires targetQty",
 				domain.FieldError{Field: "targetQty", Message: "is required for an opname"})
@@ -71,7 +71,7 @@ func (s *stockService) Adjust(
 			return domain.Product{}, domain.NewValidation("targetQty must not be negative",
 				domain.FieldError{Field: "targetQty", Message: "must be >= 0"})
 		}
-	case in.Type == domain.MovementAdjustment:
+	case domain.MovementAdjustment:
 		if in.Delta == nil {
 			return domain.Product{}, domain.NewValidation("adjustment requires delta",
 				domain.FieldError{Field: "delta", Message: "is required for an adjustment"})

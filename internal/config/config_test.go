@@ -42,9 +42,9 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	if cfg.Jobs.IdempotencyTTL != 168*time.Hour {
 		t.Errorf("idempotency TTL = %s, want 168h (§8.5.1)", cfg.Jobs.IdempotencyTTL)
 	}
-	if cfg.Limits.MaxBusinessDateAgeDays != 365 {
-		t.Errorf("business-date window = %d days, want 365", cfg.Limits.MaxBusinessDateAgeDays)
-	}
+	// The business-date window is deliberately NOT asserted here: it is a usecase
+	// constant, and MAX_BUSINESS_DATE_AGE_DAYS was removed from config because nothing
+	// read it. The live value is pinned in usecase/businessdate_test.go.
 	if len(cfg.CORS.AllowedOrigins) == 0 {
 		t.Error("CORS must default to the dev origin rather than allow everything")
 	}

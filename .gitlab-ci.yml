@@ -6,6 +6,15 @@ variables:
   GO_VERSION: "1.27"
   GOTOOLCHAIN: local
   CGO_ENABLED: "0"
+  # Pinned, not @latest, and both pins are load-bearing:
+  #  - GOLANGCI_LINT_VERSION must stay v2.x. A v1.x build cannot read Go 1.27 export
+  #    data and reports bogus typecheck errors; .golangci.yml is v2 schema.
+  #  - SQLC_VERSION must match the generator that produced the committed dbgen
+  #    (v1.31.1, stamped in every generated file). @latest can emit different SQL and
+  #    break the staleness check below on an unrelated bump. Bump it deliberately,
+  #    together with the regenerated dbgen.
+  GOLANGCI_LINT_VERSION: "v2.14.0"
+  SQLC_VERSION: "v1.31.1"
   # Tests that need a database get their own throwaway Postgres; nothing here needs
   # credentials or a shared environment.
   POSTGRES_IMAGE: "postgres:16-alpine"
@@ -14,22 +23,43 @@ default:
   image: golang:${GO_VERSION}
   interruptible: true
 
+# Every job re-downloads the module cache otherwise, and golangci-lint plus sqlc both
+# compile from source. Keyed on go.sum so a dependency change starts a fresh cache
+# instead of reusing entries from the old graph.
+cache:
+  key:
+    files: [go.sum]
+  paths:
+    - /go/pkg/mod
+    - /root/.cache/go-build
+
 lint:
   stage: lint
   script:
     - go vet ./...
     - gofmt -l cmd internal db | tee /tmp/fmt.out
     - test ! -s /tmp/fmt.out || { echo "gofmt needed:"; cat /tmp/fmt.out; exit 1; }
+    # golangci-lint is installed here rather than being skipped when absent. It used to be
+    # conditional on `command -v`, and the golang image never ships it, so this job had
+    # never actually linted anything. DoD §14.11 requires it clean, so a missing binary is
+    # now a failure rather than a skip.
     - |
-      if command -v golangci-lint >/dev/null 2>&1; then
-        golangci-lint run ./...
-      else
-        echo "golangci-lint not present in the image; go vet and gofmt ran"
-      fi
+      set -e
+      curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
+        | sh -s -- -b "$(go env GOPATH)/bin" "$GOLANGCI_LINT_VERSION"
+      "$(go env GOPATH)/bin/golangci-lint" version
+      "$(go env GOPATH)/bin/golangci-lint" config verify
+      "$(go env GOPATH)/bin/golangci-lint" run ./...
+    # DoD §14.1 requires the OpenAPI spec to be valid and to cover every registered route.
+    # That is enforced by internal/architecture under `make test`, not here: the golang
+    # image ships no PyYAML, so a python3-based check in this job dies on a missing module
+    # before it ever reads the spec.
     # The committed sqlc output must match db/queries (DoD §14.12).
     - |
-      go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
-      $(go env GOPATH)/bin/sqlc generate
+      set -e
+      go install "github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}"
+      "$(go env GOPATH)/bin/sqlc" version
+      "$(go env GOPATH)/bin/sqlc" generate
       git diff --exit-code -- internal/adapter/postgres/dbgen
 
 unit:

@@ -4,7 +4,6 @@ import (
 	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 )
 
 // -------------------------------------------------------------- catalogue --
@@ -28,23 +27,11 @@ type CategoryResponse struct {
 	ServerSeq int64     `json:"serverSeq"`
 }
 
-// CategoryListResponse is a paginated category list.
-type CategoryListResponse struct {
-	Data []CategoryResponse `json:"data"`
-	Meta httpx.Meta         `json:"meta"`
-}
-
 // UnitResponse is the unit projection.
 type UnitResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	ServerSeq int64     `json:"serverSeq"`
-}
-
-// UnitListResponse is a paginated unit list.
-type UnitListResponse struct {
-	Data []UnitResponse `json:"data"`
-	Meta httpx.Meta     `json:"meta"`
 }
 
 // ExpenseCategoryResponse is the expense category projection.
@@ -116,12 +103,6 @@ type ProductResponse struct {
 	Description  string     `json:"description"`
 	CreatedAt    string     `json:"createdAt"`
 	UpdatedAt    string     `json:"updatedAt"`
-}
-
-// ProductListResponse is a paginated product list.
-type ProductListResponse struct {
-	Data []ProductResponse `json:"data"`
-	Meta httpx.Meta        `json:"meta"`
 }
 
 // StockAdjustRequest is POST /products/:id/stock-adjust.

@@ -226,7 +226,7 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 		lower := strings.ToLower(strings.TrimSpace(*in.Email))
 		patch.Email = &lower
 	}
-	if in.FullName != nil && isSelf == false && !isAdmin {
+	if in.FullName != nil && !isSelf && !isAdmin {
 		return domain.User{}, domain.ErrForbidden
 	}
 

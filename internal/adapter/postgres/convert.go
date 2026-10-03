@@ -41,7 +41,7 @@ func toDBErr(err error) error {
 		case "23514": // check_violation
 			return domain.NewValidation("check constraint violated",
 				domain.FieldError{Field: constraintField(pgErr.ConstraintName), Message: pgErr.ConstraintName})
-		case "40001", "40P01": // serialization failure / deadlock: retryable, see db.RetryTx
+		case "40001", "40P01": // serialisation failure / deadlock: retryable, see db.RetryTx
 			return err
 		}
 	}
@@ -72,13 +72,6 @@ func uuidOrNil(u uuid.UUID) pgtype.UUID {
 		return pgtype.UUID{}
 	}
 	return toUUID(u)
-}
-
-func fromUUID(p pgtype.UUID) (uuid.UUID, error) {
-	if !p.Valid {
-		return uuid.Nil, domain.ErrNotFound
-	}
-	return uuid.UUID(p.Bytes), nil
 }
 
 func mustUUID(p pgtype.UUID) uuid.UUID {
@@ -133,12 +126,9 @@ func int64OrNil(v *int64) pgtype.Int8 {
 	return pgtype.Int8{Int64: *v, Valid: true}
 }
 
-func int64ToInt4(v *int64) pgtype.Int4 {
-	if v == nil {
-		return pgtype.Int4{}
-	}
-	return pgtype.Int4{Int32: int32(*v), Valid: true}
-}
+// int64ToInt4 was byte-identical to int32OrNil and called two lines away from it in
+// storeFrom. One name for one behaviour: this is now the alias.
+var int64ToInt4 = int32OrNil
 
 func roleOrNil(r *domain.Role) pgtype.Text {
 	if r == nil {
@@ -169,7 +159,17 @@ func tsPtr(p pgtype.Timestamptz) *time.Time {
 // numericToBP converts stores.tax_rate (numeric(5,4)) into basis points without ever
 // touching a float. Postgres renders numeric as exact text, and money.ParseRateBP is the
 // single tested parser for it.
-func numericToBP(n pgtype.Numeric) (int64, error) {
+//
+// An unparseable rate yields 0 rather than an error on the read paths, because a tax rate
+// that somehow failed to parse must not take down a whole list response. storeFrom is the
+// one caller that surfaces the error, and it calls numericToBPErr.
+func numericToBP(n pgtype.Numeric) int64 {
+	bp, _ := numericToBPErr(n)
+	return bp
+}
+
+// numericToBPErr is numericToBP for the single caller that must not swallow a bad rate.
+func numericToBPErr(n pgtype.Numeric) (int64, error) {
 	if !n.Valid || n.NaN || n.Int == nil {
 		return 0, nil
 	}
@@ -189,13 +189,10 @@ func numericToBP(n pgtype.Numeric) (int64, error) {
 	return money.ParseRateBP(s)
 }
 
-// bpToNumeric renders basis points for INSERT ... tax_rate casts.
-func bpToNumeric(bp int64) string { return money.FormatRateBP(bp) }
-
 // ------------------------------------------------------------------- mappers --
 
 func storeFrom(r dbgenStore) (domain.Store, error) {
-	bp, err := numericToBP(r.TaxRate)
+	bp, err := numericToBPErr(r.TaxRate)
 	if err != nil {
 		return domain.Store{}, err
 	}
@@ -360,7 +357,6 @@ func firstNonEmpty(values ...string) string {
 }
 
 func transactionFrom(row dbgen.Transaction) domain.Transaction {
-	bp, _ := numericToBP(row.TaxRate)
 	return domain.Transaction{
 		ID:               mustUUID(row.ID),
 		StoreID:          mustUUID(row.StoreID),
@@ -374,7 +370,7 @@ func transactionFrom(row dbgen.Transaction) domain.Transaction {
 		DiscountType:     row.DiscountType,
 		DiscountValue:    row.DiscountValue,
 		DiscountAmount:   row.DiscountAmount,
-		TaxRateBP:        bp,
+		TaxRateBP:        numericToBP(row.TaxRate),
 		TaxAmount:        row.TaxAmount,
 		RoundingDiscount: row.RoundingDiscount,
 		Total:            row.Total,

@@ -24,7 +24,6 @@ type Config struct {
 	Storage  Storage
 	Limits   Limits
 	Sync     Sync
-	Mail     Mail
 	CORS     CORS
 	Log      Log
 	Jobs     Jobs
@@ -64,8 +63,6 @@ type Auth struct {
 	LoginRateLimit    int           `env:"LOGIN_RATE_LIMIT" envDefault:"5"`
 	LoginRateWindow   time.Duration `env:"LOGIN_RATE_WINDOW" envDefault:"1m"`
 	CheckoutRateLimit int           `env:"CHECKOUT_RATE_LIMIT" envDefault:"600"`
-	ReportRateLimit   int           `env:"REPORT_RATE_LIMIT" envDefault:"60"`
-	SyncRateLimit     int           `env:"SYNC_RATE_LIMIT" envDefault:"120"`
 	RateWindow        time.Duration `env:"RATE_WINDOW" envDefault:"1m"`
 	// §9.1 registration is "first-run bootstrap", not a public signup page.
 	//
@@ -88,9 +85,9 @@ type Storage struct {
 	// local driver needs a short-lived HMAC query token (§9.2).
 	MediaSigningKey string        `env:"MEDIA_SIGNING_KEY"`
 	MediaURLTTL     time.Duration `env:"MEDIA_URL_TTL" envDefault:"10m"`
-	// S3 is documented but not implemented in v1; see Validate.
-	S3Bucket string `env:"S3_BUCKET"`
-	S3Region string `env:"S3_REGION"`
+	// S3 is deliberately absent. v1 ships local disk only and Validate rejects
+	// STORAGE_DRIVER=s3, so S3_BUCKET / S3_REGION could never have had an effect; add
+	// them with the driver that reads them, not before.
 }
 
 type Limits struct {
@@ -98,12 +95,6 @@ type Limits struct {
 	MaxExcelBytes int64 `env:"MAX_EXCEL_BYTES" envDefault:"10485760"` // 10 MB
 	// §8.4 offset pagination ceiling.
 	MaxPerPage int `env:"MAX_PER_PAGE" envDefault:"100"`
-	// §7.5 push batch ceiling.
-	MaxSyncOps int `env:"MAX_SYNC_OPS" envDefault:"200"`
-	// §5.4 business_date acceptance window. §6.5 specified 90 days, which silently
-	// capped offline duration and contradicted the §7.12 / §15.3 "no protocol cap"
-	// decision. 365 days is the real bound; invoice-block supply is the other one.
-	MaxBusinessDateAgeDays int `env:"MAX_BUSINESS_DATE_AGE_DAYS" envDefault:"365"`
 }
 
 type Sync struct {
@@ -119,16 +110,6 @@ type Sync struct {
 	BlockSizeMax int `env:"INVOICE_BLOCK_SIZE_MAX" envDefault:"5000"`
 	// §7.8 device credential: 365 days, not 30.
 	CredentialTTL time.Duration `env:"OFFLINE_CREDENTIAL_TTL" envDefault:"8760h"`
-}
-
-type Mail struct {
-	// Empty SMTP_HOST means no transport is configured. /auth/forgot-password then
-	// still returns 202 (no user enumeration) and the reset token is simply not
-	// delivered. Nothing else in the system depends on mail being configured.
-	SMTPHost      string `env:"SMTP_HOST"`
-	SMTPPort      int    `env:"SMTP_PORT" envDefault:"587"`
-	From          string `env:"MAIL_FROM" envDefault:"no-reply@senja.store"`
-	PublicBaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
 }
 
 type CORS struct {

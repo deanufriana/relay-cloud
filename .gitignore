@@ -10,6 +10,9 @@
 # LocalDisk storage root
 /data/
 
+# graphify knowledge graph output (regenerable from source)
+graphify-out/
+
 # Editor and OS noise
 .DS_Store
 .idea/

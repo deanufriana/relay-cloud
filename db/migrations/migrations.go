@@ -1,5 +1,5 @@
 // Package migrations embeds the SQL migration files so the binary can migrate itself
-// on boot (PRD §3, single-artifact deploy).
+// on boot (PRD §3, single-artefact deploy).
 package migrations
 
 import "embed"

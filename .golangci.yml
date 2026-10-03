@@ -1,80 +1,123 @@
-# golangci-lint configuration.
+# golangci-lint configuration — v2 schema.
 #
-# Written for golangci-lint v1.x config schema. Run with `make lint`; `go vet` runs too,
-# so a missing golangci-lint still leaves the build checked.
+# Migrated from the v1 schema with `golangci-lint migrate` (was committed as v1, which
+# no longer worked: see the toolchain note below).
+#
+# TOOLCHAIN NOTE: golangci-lint must be v2.x here. A v1.x build cannot read Go 1.27
+# export data and fails with "export data version 4 is greater than maximum supported"
+# on every stdlib import, then reports ~15 bogus typecheck errors such as
+# "undefined: excelize" on files that build and pass. That is a toolchain mismatch,
+# not a code problem. A v2 build rejects this file if the `version: "2"` key is missing.
+#
+# `run.timeout` was dropped: v2 disables the timeout by default.
+#
+# Run with `make lint`; `go vet` runs first regardless, so a missing or broken
+# golangci-lint still leaves the build checked.
 
-# NOTE: golangci-lint must be v2.x (or a v1.x new enough to read Go 1.27 export data).
-# Older builds fail with "export data version 4 is greater than maximum supported" on
-# every stdlib import, which is a toolchain mismatch, not a code problem. CI installs the
-# latest release; `make lint` still runs `go vet`, which always works.
+version: "2"
 
 run:
-  timeout: 10m
   tests: true
 
+# v2's default linter set is `standard` (errcheck, govet, ineffassign, staticcheck,
+# unused), so those are no longer listed under `enable` — they are on by default.
+# The names below are the additions on top of that set.
 linters:
-  disable-all: false
   enable:
-    - errcheck
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
     - bodyclose
+    - gocritic
     - misspell
-    - unconvert
     - nilerr
     - revive
-    - gocritic
-
-linters-settings:
-  revive:
+    - unconvert
+  settings:
+    gocritic:
+      disabled-checks:
+        - ifElseChain
+    misspell:
+      locale: UK
+    revive:
+      rules:
+        - name: function-length
+          disabled: true
+        - name: argument-limit
+          disabled: true
+        - name: line-length-limit
+          disabled: true
+        - name: cyclomatic
+          disabled: true
+        - name: cognitive-complexity
+          disabled: true
+        - name: function-result-limit
+          disabled: true
+        - name: add-constant
+          disabled: true
+        - name: flag-parameter
+          disabled: true
+  exclusions:
+    generated: lax
+    # v2 default exclusion presets.
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
     rules:
-      # Domain and repository interfaces legitimately have long parameter lists: the
-      # store-scoped signature IS the tenant-isolation boundary, not sloppiness.
-      - name: function-length
-        disabled: true
-      - name: argument-limit
-        disabled: true
-      - name: line-length-limit
-        disabled: true
-      - name: cyclomatic
-        disabled: true
-      - name: cognitive-complexity
-        disabled: true
-      - name: function-result-limit
-        disabled: true
-      - name: add-constant
-        disabled: true
-      - name: flag-parameter
-        disabled: true
-  gocritic:
-    disabled-checks:
-      - ifElseChain
-  misspell:
-    locale: UK
-
+      # Generated sqlc code is not ours to lint.
+      - linters:
+          - all
+        path: internal/adapter/postgres/dbgen/
+      - linters:
+          - all
+        path: db/migrations/
+      # Tests may be long and may assert loosely.
+      - linters:
+          - dupl
+          - errcheck
+          - funlen
+        path: _test\.go
+      # Exported symbols in internal packages still deserve doc comments, but a missing
+      # one on a tiny DTO field is noise.
+      - linters:
+          - revive
+        text: exported .* should have comment
+      # `text-align:center` in the HTML receipt is a CSS property value, not prose.
+      # "centre" is invalid CSS and would silently break the receipt layout.
+      - path: internal/adapter/http/handler/transaction\.go
+        linters:
+          - misspell
+        text: '`center` is a misspelling of `centre`'
+      # Indonesian domain vocabulary, not English prose. "Operasional" is an expense
+      # category in the seed data; correcting it would corrupt the domain.
+      - path: internal/domain/catalogue\.go
+        linters:
+          - misspell
+        text: '[Oo]perasional` is a misspelling of'
+      # Indonesian product name in slug test data ("Kopi / Teh" = coffee / tea).
+      - path: internal/usecase/slug_test\.go
+        linters:
+          - misspell
+        text: '[Tt]eh` is a misspelling of'
+      # The surrounding whitespace IS the assertion: TestNormaliseHandle checks that a
+      # padded handle trims to "senja.owner".
+      - path: internal/usecase/token_test\.go
+        linters:
+          - gocritic
+        text: suspicious whitespace
+    paths:
+      - internal/adapter/postgres/dbgen
+      - third_party$
+      - builtin$
+      - examples$
 issues:
-  exclude-dirs:
-    - internal/adapter/postgres/dbgen
+  # Report everything; do not truncate at the default 3-per-linter / 3-same caps.
   max-issues-per-linter: 0
   max-same-issues: 0
-  exclude-rules:
-    # Generated sqlc code is not ours to lint.
-    - path: internal/adapter/postgres/dbgen/
-      linters:
-        - all
-    - path: db/migrations/
-      linters:
-        - all
-    # Tests may be long and may assert loosely.
-    - path: _test\.go
-      linters:
-        - errcheck
-        - funlen
-        - dupl
-    # Exported symbols in internal packages still deserve doc comments, but a missing one
-    # on a tiny DTO field is noise.
-    - linters:
-        - revive
-      text: "exported .* should have comment"
+
+formatters:
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
