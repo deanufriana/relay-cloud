@@ -3045,6 +3045,29 @@ components:
           description: |
             Device clock, untrusted. `businessDate` is derived from it in the store
             timezone and clamped to a 365-day window.
+        deviceId: { type: string, format: uuid }
+        id:
+          type: string
+          format: uuid
+          description: |
+            Client-generated UUIDv7 for the transaction (§7.2). An offline terminal mints
+            this once, reuses it as its `Idempotency-Key`, and stores it as the sync key, so
+            the synced row and the offline row are one row. A retry must resend the same id.
+        offlineSync:
+          type: boolean
+          default: false
+          description: |
+            Marks a sale replayed out of a terminal's outbox. §7.7: it is applied even when
+            it oversells — refusing would discard a real sale, since the money changed hands
+            at the counter — and the row is written with `isSyncedOffline: true` plus
+            `syncWarning: "oversell"` so the owner can reconcile it. An online sale keeps the
+            stock guard and is refused with `409 INSUFFICIENT_STOCK`.
+
+            Honoured only when `clientCreatedAt` is also present: a genuine replay carries the
+            clock reading from when the sale happened, while a live sale has no reason to send
+            one. The flag is the client's claim and cannot be verified server-side, so this is
+            a plausibility gate and an audit trail, not a proof. Every honoured oversell is
+            reviewable; see `GET /reports/inventory-alerts`.
 
     TransactionItem:
       type: object

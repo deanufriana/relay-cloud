@@ -192,4 +192,12 @@ Two more PRD gaps worth naming, resolved rather than ignored:
   grace windows, invoice-block commit/reclaim, and the conflict-feed endpoint are NOT being
   built: they exist for two-way collaboration between devices, which a single-writer cashier
   terminal does not do.
+- **§7.7 oversell on replay, reachable early.** A terminal draining its outbox posts
+  `POST /transactions/checkout` with `offlineSync: true`. That sale is applied even when it
+  oversells — refusing it would discard a real sale, since the money changed hands at the
+  counter — and the row is written with `is_synced_offline` + `sync_warning = 'oversell'` so the
+  owner can reconcile it. An online sale keeps the stock guard. The flag is the client's claim
+  and cannot be verified server-side, so it is gated on `clientCreatedAt` being present and left
+  auditable rather than treated as proof; `MovementOfflineSync` already existed in the stock
+  writer and was unreachable, so this needed no new persistence.
 - **Phase 4**: expenses (§9.8), cash sessions and the Z-report (§6.7), reports (§9.10).

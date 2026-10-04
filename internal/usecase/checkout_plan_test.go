@@ -190,6 +190,77 @@ func TestBuildCheckoutPlanReportsEveryShortfall(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// §7.7: an offline replay is applied even when it oversells, because refusing it discards a
+// real sale. The cost is that stock goes negative, so the row must be flagged for the owner —
+// that is the whole trade, and it is only acceptable if the flag is actually written.
+func TestBuildCheckoutPlanAppliesOfflineOversell(t *testing.T) {
+	in := basePlan()
+	in.OfflineSync = true
+	in.Items = []domain.CheckoutItem{wantItem(prodA, 5)}
+	locked := []repository.LockedProduct{stocked(prodA, "Kopi", 4000, 8000, 3)}
+
+	plan, err := buildCheckoutPlan(in, locked)
+	require.NoError(t, err, "an offline sale that oversold must still be recorded")
+
+	require.Len(t, plan.Movements, 1)
+	require.Equal(t, domain.MovementOfflineSync, plan.Movements[0].Mode,
+		"the stock writer only tolerates negative stock in offline mode")
+	require.Equal(t, -5, plan.Movements[0].QtyDelta)
+
+	require.True(t, plan.Txn.IsSyncedOffline)
+	require.Equal(t, domain.SyncWarningOversell, plan.Txn.SyncWarning,
+		"the owner has to be able to find this, or the permissiveness is invisible")
+
+	// The money is untouched by the offline flag: same qty, same locked price, same total.
+	require.Equal(t, int64(40_000), plan.Txn.Subtotal)
+	require.Equal(t, 5, plan.Items[0].Qty)
+	require.Equal(t, int64(8000), plan.Items[0].Price)
+}
+
+// The flag must not turn into a blanket licence to sell stock that is not there: the online
+// path keeps its guard. This is the regression that would matter most, because it turns a
+// reconnect bug into unlimited overselling on a live till.
+func TestBuildCheckoutPlanOnlineOversellStillRejected(t *testing.T) {
+	in := basePlan()
+	in.Items = []domain.CheckoutItem{wantItem(prodA, 5)}
+	locked := []repository.LockedProduct{stocked(prodA, "Kopi", 4000, 8000, 3)}
+
+	_, err := buildCheckoutPlan(in, locked)
+
+	var stockErr *domain.StockError
+	require.ErrorAs(t, err, &stockErr, "an online sale must still be refused for insufficient stock")
+	require.Len(t, stockErr.Items, 1)
+}
+
+// A replay that stayed within stock is a normal sale recorded late. Labelling it "oversell"
+// would make the owner's review queue lie about what needs attention.
+func TestBuildCheckoutPlanOfflineWithinStockIsNotFlagged(t *testing.T) {
+	in := basePlan()
+	in.OfflineSync = true
+	in.Items = []domain.CheckoutItem{wantItem(prodA, 3)}
+	locked := []repository.LockedProduct{stocked(prodA, "Kopi", 4000, 8000, 3)}
+
+	plan, err := buildCheckoutPlan(in, locked)
+	require.NoError(t, err)
+	require.True(t, plan.Txn.IsSyncedOffline, "it still came from an outbox")
+	require.Empty(t, plan.Txn.SyncWarning, "nothing went wrong, so there is nothing to review")
+	require.Equal(t, domain.MovementOfflineSync, plan.Movements[0].Mode)
+}
+
+// The offline flag must not become a way to skip the other guards: a stale price and an
+// inactive product are both refused regardless, because neither is recoverable by the owner.
+func TestBuildCheckoutPlanOfflineKeepsOtherGuards(t *testing.T) {
+	stale := int64(7000)
+	in := basePlan()
+	in.OfflineSync = true
+	in.Items = []domain.CheckoutItem{{ProductID: prodA, Qty: 5, Price: &stale}}
+	locked := []repository.LockedProduct{stocked(prodA, "Kopi", 4000, 8000, 1)}
+
+	_, err := buildCheckoutPlan(in, locked)
+	var priceErr *domain.PriceChangedError
+	require.ErrorAs(t, err, &priceErr, "the offline path still refuses a stale client price")
+}
+
 func TestBuildCheckoutPlanRejectsUnsellableProducts(t *testing.T) {
 	cases := []struct {
 		name   string

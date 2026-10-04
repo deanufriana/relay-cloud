@@ -37,6 +37,10 @@ type CheckoutRequest struct {
 	// ID is the client-generated UUIDv7 for the transaction, so an offline terminal's id is
 	// already the sync key (§7.2).
 	ID *uuid.UUID `json:"id"`
+	// OfflineSync marks a sale replayed from a terminal's outbox. §7.7: it is applied even when
+	// it oversells, and the row is flagged is_synced_offline + sync_warning for the owner.
+	// Honoured only alongside clientCreatedAt; see the usecase for why that gate exists.
+	OfflineSync bool `json:"offlineSync"`
 }
 
 // VoidRequest is POST /transactions/:id/void.

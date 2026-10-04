@@ -98,6 +98,18 @@ func (s *txnService) Checkout(
 	// receipt printed today. Walk-in sales have no customer row to snapshot from.
 	const walkInName = "Pelanggan Umum"
 
+	// §7.7: a replayed offline sale is applied even when it oversells. Refusing it would throw
+	// away a real sale — the money changed hands at the counter hours or days earlier.
+	//
+	// offlineSync is the CLIENT's claim and cannot be verified here: the server has no way to
+	// see whether the device was offline. So it is gated on a plausibility signal rather than
+	// trusted bare — a genuine replay always carries the clock reading from when the sale
+	// happened, while a live sale on a connected till has no reason to send one — and every
+	// honoured oversell is written to the row (is_synced_offline + sync_warning) for the owner
+	// to review. Offline, prevention is not available; visibility is. When /sync/push lands the
+	// server sets this from the operation type instead of believing the client.
+	offlineSync := in.OfflineSync && in.ClientCreatedAt != nil
+
 	// Everything the pricing step needs, captured before the transaction opens. §6.1 reads
 	// the store's tax, rounding and discount cap from settings rather than from the client.
 	planIn := planInput{
@@ -119,6 +131,7 @@ func (s *txnService) Checkout(
 		TaxRateBP:       store.TaxRateBP,
 		RoundingStep:    store.PriceRounding,
 		MaxDiscount:     maxDiscount,
+		OfflineSync:     offlineSync,
 	}
 
 	// 4. the pure pricing function: locked products in, the complete sale shape out.

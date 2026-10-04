@@ -123,6 +123,10 @@ type CheckoutInput struct {
 	// ClientID is the client-generated UUIDv7 for the transaction itself, so an offline
 	// terminal's id is already the sync key (§7.2).
 	ClientID *uuid.UUID
+	// OfflineSync marks a sale replayed out of a device's outbox. §7.7: such a sale is applied
+	// even when it oversells, because the money already changed hands and refusing it discards a
+	// real sale. It is flagged on the row, not silently permitted.
+	OfflineSync bool
 }
 
 // VoidInput is POST /transactions/:id/void.

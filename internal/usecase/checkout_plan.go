@@ -45,6 +45,11 @@ type planInput struct {
 	TaxRateBP    int64
 	RoundingStep int64
 	MaxDiscount  int64
+
+	// OfflineSync is §7.7. It changes exactly two things: an oversell no longer fails the plan,
+	// and the movements carry MovementOfflineSync so the single stock writer allows negative
+	// stock and records the note. Every money figure is computed identically either way.
+	OfflineSync bool
 }
 
 // buildCheckoutPlan is §6.1 steps 4b through 4d: validate the basket against the locked
@@ -66,6 +71,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 	lines := make([]money.Line, 0, len(in.Items))
 	checkoutItems := make([]repository.CheckoutItem, 0, len(in.Items))
 	var shortfalls []domain.StockShortfall
+	var oversold bool
 
 	for _, item := range in.Items {
 		product, ok := byID[item.ProductID]
@@ -94,12 +100,15 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		}
 
 		if product.Stock < item.Qty {
-			shortfalls = append(shortfalls, domain.StockShortfall{
-				ProductID: product.ID.String(),
-				Name:      product.Name,
-				Requested: item.Qty,
-				Available: product.Stock,
-			})
+			oversold = true
+			if !in.OfflineSync {
+				shortfalls = append(shortfalls, domain.StockShortfall{
+					ProductID: product.ID.String(),
+					Name:      product.Name,
+					Requested: item.Qty,
+					Available: product.Stock,
+				})
+			}
 		}
 
 		sellPrice := product.SellPrice
@@ -142,6 +151,14 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		return repository.CheckoutPlan{}, translateMoneyError(err)
 	}
 
+	// A replayed offline sale keeps its own mode so the single stock writer tolerates the
+	// oversell and appends the note (§7.7). An online sale is unchanged and still refused, which
+	// is the whole point: only the path that is provably a replay loses the stock guard.
+	mode := domain.MovementOnline
+	if in.OfflineSync {
+		mode = domain.MovementOfflineSync
+	}
+
 	movements := make([]domain.Movement, 0, len(checkoutItems))
 	for _, item := range checkoutItems {
 		if item.ProductID == nil {
@@ -157,7 +174,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			Note:      "sale",
 			CreatedBy: &in.CashierID,
 			DeviceID:  in.DeviceID,
-			Mode:      domain.MovementOnline,
+			Mode:      mode,
 		})
 	}
 	// Ascending product id order, so the re-lock inside ApplyStockChange walks the rows in the
@@ -166,6 +183,14 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 	sort.Slice(movements, func(i, j int) bool {
 		return uuidLess(movements[i].ProductID, movements[j].ProductID)
 	})
+
+	// sync_warning is only meaningful when something actually went wrong: an offline replay
+	// that stayed within stock is a normal sale that happened to be recorded late, and labelling
+	// it "oversell" would make the owner's review queue lie.
+	syncWarning := ""
+	if in.OfflineSync && oversold {
+		syncWarning = domain.SyncWarningOversell
+	}
 
 	return repository.CheckoutPlan{
 		Txn: domain.Transaction{
@@ -191,6 +216,8 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			Note:             in.Note,
 			BusinessDate:     in.BusinessDate,
 			ClientCreatedAt:  in.ClientCreatedAt,
+			IsSyncedOffline:  in.OfflineSync,
+			SyncWarning:      syncWarning,
 		},
 		Items:     checkoutItems,
 		Movements: movements,
