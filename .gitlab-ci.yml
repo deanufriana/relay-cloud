@@ -69,8 +69,24 @@ unit:
 
 integration:
   stage: test
-  # Integration tests need Docker; GitLab runners provide it for the docker executor.
-  tags: [docker]
+  # A throwaway Postgres as a service, not a testcontainers container. `tags: [docker]`
+  # was here and it never matched a runner, so the job sat in pending forever: it was the
+  # only tagged job in this file, so every other job proves the project's runner has no
+  # `docker` tag. Requiring Docker-in-Docker (or a privileged runner) to obtain a database
+  # is the expensive way to ask for the cheap thing.
+  #
+  # internal/testsupport/integration honours TEST_DATABASE_URL and skips Docker when it is
+  # set, which is what this uses. The hostname is the service alias; the port is the real
+  # 5432, not a mapped one. Migrations and every test run against this instance, so it has
+  # to start clean — a CI service is new per job.
+  services:
+    - name: ${POSTGRES_IMAGE}
+      alias: postgres
+  variables:
+    TEST_DATABASE_URL: "postgres://pos:pos@postgres:5432/senjapos_test?sslmode=disable"
+    POSTGRES_USER: pos
+    POSTGRES_PASSWORD: pos
+    POSTGRES_DB: senjapos_test
   script:
     - go test ./... -tags=integration -count=1 -timeout=20m
 
