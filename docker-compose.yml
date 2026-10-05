@@ -9,9 +9,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: pos
-      POSTGRES_PASSWORD: pos
-      POSTGRES_DB: senjapos
+      POSTGRES_USER: ${POSTGRES_USER:-pos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-senjapos}
       # Deterministic collation so ORDER BY matches what the reports assume.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     ports:
@@ -19,7 +19,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pos -d senjapos"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pos} -d ${POSTGRES_DB:-senjapos}",
+        ]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -36,7 +40,7 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: ${APP_VERSION:-dev}
       PORT: "8080"
-      DATABASE_URL: postgres://pos:pos@postgres:5432/senjapos?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-32-chars}
       MIGRATE_ON_BOOT: "true"
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -49,26 +53,11 @@ services:
     volumes:
       - media:/app/data/media
     healthcheck:
-      test: ["CMD", "/app/migrate", "-action", "version"]
+      test: ["CMD", "/app/bin/migrate", "-action", "version"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Optional: only for exercising STORAGE_DRIVER=s3, which v1 does not implement.
-  minio:
-    image: minio/minio:latest
-    profiles: ["s3"]
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - minio:/data
-
 volumes:
   pgdata:
   media:
-  minio:

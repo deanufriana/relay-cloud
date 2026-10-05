@@ -124,16 +124,16 @@ the hook never rewrites your files, so a rejection leaves your edits intact. Not
 `make lint` *does* silently skip golangci-lint when it is absent — the hook deliberately does
 not, because a gate that quietly does nothing is how the CI lint job went unrun for a year.
 
-Defaults come from the Makefile, so bare `make` works:
-`DATABASE_URL=postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`,
-`JWT_SECRET=dev-only-secret-change-me-please-32-chars`. `DATABASE_URL` and `JWT_SECRET` are
-`envRequired` and validated (JWT ≥ 32 chars, `BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h
-so an offline shift survives).
+Config resolution is **shell export > `.env` > the Makefile `?=` defaults**. The binary
+parses `os.Environ()` only — there is no dotenv loader — so `cp .env.example .env` works
+*because the Makefile `-include`s it and `export`s every key*. Precedence: `DATABASE_URL`
+and `JWT_SECRET` default to `postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`
+and `dev-only-secret-change-me-please-32-chars`, which is why bare `make` works in a
+fresh clone with no `.env`. Both are `envRequired` and validated (JWT ≥ 32 chars,
+`BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h so an offline shift survives).
 
-This machine has **no Go, sqlc, or golangci-lint on `PATH`** and no Postgres. Go 1.27.1 was
-bootstrapped to `/tmp/opencode/go/bin` — a temp dir, so it does not survive a reboot. Install
-it properly before doing real work; `make generate` additionally needs
-`sqlc` on `PATH` or `$(HOME)/go/bin/sqlc`.
+Toolchain is installed: Go 1.27.1 (`/opt/homebrew/bin/go`), `sqlc` and `golangci-lint`
+in `$(HOME)/go/bin`. Local Postgres runs as role `deanufriana` (see `.env`).
 
 ## Known dead code
 

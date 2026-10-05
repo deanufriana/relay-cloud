@@ -24,12 +24,17 @@ FROM gcr.io/distroless/static-debian12:nonroot
 
 WORKDIR /app
 
-# The API contract is served at /openapi.yaml, so it ships in the image.
+# The API contract is served at /openapi.yaml, so it ships in the image. It MUST stay at
+# app/api/openapi.yaml: internal/app reads the spec from the relative path "api/openapi.yaml"
+# (see specFile), and WORKDIR is /app.
+#
+# The binaries therefore go in /app/bin, NOT /app/<name>. Copying the spec first creates the
+# /app/api DIRECTORY, so `COPY /out/api /app/api` then deposits the binary *inside* it as
+# /app/api/api and ENTRYPOINT fails with "is a directory: permission denied".
 COPY --from=builder /src/api/openapi.yaml /app/api/openapi.yaml
-
-COPY --from=builder /out/api /app/api
-COPY --from=builder /out/migrate /app/migrate
-COPY --from=builder /out/seed /app/seed
+COPY --from=builder /out/api /app/bin/api
+COPY --from=builder /out/migrate /app/bin/migrate
+COPY --from=builder /out/seed /app/bin/seed
 
 # LocalDisk root. Mount a volume here to keep uploads across container restarts.
 VOLUME /app/data/media
@@ -43,4 +48,4 @@ ENV APP_ENV=production \
     STORAGE_LOCAL_DIR=/app/data/media \
     MIGRATE_ON_BOOT=false
 
-ENTRYPOINT ["/app/api"]
+ENTRYPOINT ["/app/bin/api"]

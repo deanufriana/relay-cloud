@@ -5,9 +5,30 @@ BIN := $(CURDIR)/bin
 SQLC ?= $(shell command -v sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
 
+# Precedence: shell export > .env > the ?= defaults below. README documents both
+# `cp .env.example .env` and `export DATABASE_URL=...`, so neither may be ignored.
+# The snapshot is the catch: `-include` turns .env into *makefile* assignments, which
+# outrank the environment, so a shell value has to be read before the include and put
+# back after it. Only the two keys defaulted below can be shadowed this way.
+SHELL_DATABASE_URL := $(DATABASE_URL)
+SHELL_JWT_SECRET := $(JWT_SECRET)
+
+# The binary reads os.Environ() and nothing else — no dotenv loader exists — so this
+# include is the only thing that makes .env mean anything. The leading `-` keeps a
+# fresh clone with no .env working, and the bare `export` forwards every key to the
+# child process, so editing PORT or CORS_ALLOWED_ORIGINS in .env works too.
+-include .env
+export
+
 DATABASE_URL ?= postgres://pos:pos@localhost:5432/senjapos?sslmode=disable
-export DATABASE_URL
-export JWT_SECRET ?= dev-only-secret-change-me-please-32-chars
+JWT_SECRET ?= dev-only-secret-change-me-please-32-chars
+
+ifneq ($(SHELL_DATABASE_URL),)
+override DATABASE_URL := $(SHELL_DATABASE_URL)
+endif
+ifneq ($(SHELL_JWT_SECRET),)
+override JWT_SECRET := $(SHELL_JWT_SECRET)
+endif
 
 .DEFAULT_GOAL := help
 
