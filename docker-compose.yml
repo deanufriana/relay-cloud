@@ -37,7 +37,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: ${APP_VERSION:-dev}
-      PORT: "8080"
+      PORT: ${PORT:-8080}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-32-chars}
       MIGRATE_ON_BOOT: "true"
@@ -47,7 +47,7 @@ services:
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /app/data/media
     ports:
-      - "8090:8090"
+      - "${PORT}:${PORT}"
     volumes:
       - media:/app/data/media
     healthcheck:
