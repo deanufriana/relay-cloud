@@ -31,7 +31,7 @@ WORKDIR /app
 # The binaries therefore go in /app/bin, NOT /app/<name>. Copying the spec first creates the
 # /app/api DIRECTORY, so `COPY /out/api /app/api` then deposits the binary *inside* it as
 # /app/api/api and ENTRYPOINT fails with "is a directory: permission denied".
-COPY --from=builder /src/api/openapi.yaml /app/api/openapi.yaml
+COPY --from=builder /src/docs/openapi.yaml /app/api/openapi.yaml
 COPY --from=builder /out/api /app/bin/api
 COPY --from=builder /out/migrate /app/bin/migrate
 COPY --from=builder /out/seed /app/bin/seed
