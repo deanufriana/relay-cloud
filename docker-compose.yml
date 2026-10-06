@@ -10,6 +10,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-senjapos}
       # Deterministic collation so ORDER BY matches what the reports assume.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    ports:
+      - 5432:5432
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
