@@ -205,7 +205,7 @@ func Fail(c *gin.Context, err error) {
 // codeToSlug turns SCREAMING_SNAKE into a kebab slug for the problem `type` URI:
 // VALIDATION_ERROR -> validation-error.
 //
-// Every Code constant is pure [A-Z_] — no digits, lowercase or camel humps — so a plain
+// Every Code constant is pure [A-Z_], no digits, lowercase or camel humps, so a plain
 // replace of the separator is the whole job. If a code ever grows a digit or a lowercase
 // run, this needs the word-boundary logic back rather than silently mis-slugging.
 func codeToSlug(code string) string {

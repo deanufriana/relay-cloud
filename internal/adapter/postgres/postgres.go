@@ -69,6 +69,7 @@ func NewRepos(q db.Querier) repository.Repository {
 		Product:         &productRepo{q: queries},
 		Stock:           &stockRepo{q: queries},
 		Idempotency:     &idempotencyRepo{q: queries},
+		License:         &licenseRepo{q: queries},
 		// Bound to this querier with no pool: Checkout must never be called from inside
 		// another transaction, because it needs to own one. DB.Repository() supplies the
 		// pool-backed instance.

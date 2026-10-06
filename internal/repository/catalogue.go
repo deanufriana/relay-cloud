@@ -69,7 +69,7 @@ type ProductRepo interface {
 // Every method runs against whichever querier the repository set was built with, so the
 // same implementation serves both the pool and an in-flight transaction. That is what lets
 // a checkout lock N products and then apply N movements inside ONE transaction without the
-// pgx.Tx leaking into this interface — and without a usecase ever importing pgx (§4.1).
+// pgx.Tx leaking into this interface, and without a usecase ever importing pgx (§4.1).
 type StockRepo interface {
 	// Lock takes row locks for the given ids IN ASCENDING ORDER. The ordering is enforced
 	// in SQL, not in Go, because that is the only place it is guaranteed (§5.5.3).

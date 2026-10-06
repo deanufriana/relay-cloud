@@ -1,0 +1,378 @@
+package usecase
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gitlab.com/pos-system3031735/server/internal/domain"
+	"gitlab.com/pos-system3031735/server/internal/repository"
+)
+
+// LicenseUsecase answers "may this terminal do management work" without ever answering
+// "may this terminal sell".
+//
+// Status is the only call the running app makes, and it is safe to make on every boot: it
+// creates the trial a store has never had, hands out a seat if there is room, and returns a
+// signed claim the terminal can verify with no network at all.
+//
+// Signing is Ed25519 and asymmetric on purpose. The server holds the private key and the app
+// ships only the public key, so an offline terminal can check a claim is genuine without
+// being able to mint one. A symmetric MAC would mean the app holds the secret too, and every
+// copy of the app would be a licence-issuing machine.
+type LicenseUsecase interface {
+	Status(ctx context.Context, actor domain.Actor, deviceID uuid.UUID) (LicenseView, error)
+	Activate(ctx context.Context, actor domain.Actor, in ActivateLicenseInput) (LicenseView, error)
+	Revoke(ctx context.Context, actor domain.Actor) error
+}
+
+// LicenseSigner signs the claim. It is an interface so the usecase does not depend on
+// crypto, and so a dev build can run without a key.
+type LicenseSigner interface {
+	// PublicKey is the raw 32-byte Ed25519 key, base64url without padding, which is the form
+	// the app embeds.
+	PublicKey() string
+	Sign(payload []byte) (signature string, err error)
+}
+
+// LicenseView is what the client receives, and it is what the signed claim carries.
+//
+// `Claim` is opaque to the client on purpose: it verifies the signature over the payload and
+// then reads the payload it just verified. A client that trusted the loose fields while the
+// claim sat next to them would be trusting an unsigned duplicate.
+type LicenseView struct {
+	StoreID     uuid.UUID           `json:"storeId"`
+	DeviceID    uuid.UUID           `json:"deviceId"`
+	Plan        domain.Plan         `json:"plan"`
+	State       domain.LicenseState `json:"state"`
+	Seat        domain.SeatStatus   `json:"seat"`
+	DeviceSeats int                 `json:"deviceSeats"`
+	ActiveSeats int                 `json:"activeSeats"`
+	StartsAt    time.Time           `json:"startsAt"`
+	ExpiresAt   time.Time           `json:"expiresAt"`
+	GraceUntil  time.Time           `json:"graceUntil"`
+	IssuedAt    time.Time           `json:"issuedAt"`
+	// PublicKey travels with the claim so a client provisioned before a key rotation can
+	// still fetch the key it should be verifying with.
+	PublicKey string `json:"publicKey"`
+	// Claim is base64url(payload) + "." + base64url(signature).
+	Claim string `json:"claim"`
+}
+
+// CanUseManagement is the single gate the client asks. Selling is never gated.
+func (v LicenseView) CanUseManagement() bool { return v.State == domain.LicenseActive }
+
+// ActivateLicenseInput buys or renews. Months of zero is read as "one month" so a renewal
+// cannot be sent with an empty field and silently expire the next day.
+type ActivateLicenseInput struct {
+	Plan        domain.Plan
+	DeviceSeats int
+	Months      int
+	DeviceID    uuid.UUID
+}
+
+// licensePayload is the signed body. It repeats the loose fields on purpose: the claim has
+// to stand on its own, because a terminal reading it offline has nothing to compare it to.
+type licensePayload struct {
+	Version     int                 `json:"v"`
+	StoreID     uuid.UUID           `json:"storeId"`
+	DeviceID    uuid.UUID           `json:"deviceId"`
+	Plan        domain.Plan         `json:"plan"`
+	State       domain.LicenseState `json:"state"`
+	Seat        domain.SeatStatus   `json:"seat"`
+	DeviceSeats int                 `json:"deviceSeats"`
+	ActiveSeats int                 `json:"activeSeats"`
+	StartsAt    time.Time           `json:"startsAt"`
+	ExpiresAt   time.Time           `json:"expiresAt"`
+	GraceUntil  time.Time           `json:"graceUntil"`
+	IssuedAt    time.Time           `json:"issuedAt"`
+}
+
+type licenseService struct {
+	repos  repository.Repository
+	signer LicenseSigner
+	now    func() time.Time
+}
+
+// NewLicenseService wires the service.
+//
+// The aggregate repository is passed rather than three loose repos because the tenant check
+// needs Member and Store, and every other usecase here takes the same shape. `now` is
+// injected so the 30-day trial and the grace deadline are testable without sleeping.
+func NewLicenseService(
+	repos repository.Repository,
+	signer LicenseSigner,
+	now func() time.Time,
+) LicenseUsecase {
+	if now == nil {
+		now = func() time.Time { return time.Now().UTC() }
+	}
+	return &licenseService{repos: repos, signer: signer, now: now}
+}
+
+func (s *licenseService) Status(
+	ctx context.Context, actor domain.Actor, deviceID uuid.UUID,
+) (LicenseView, error) {
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return LicenseView{}, err
+	}
+	now := s.now()
+
+	lic, err := s.liveOrTrial(ctx, actor.StoreID, now)
+	if err != nil {
+		return LicenseView{}, err
+	}
+
+	view, err := s.resolve(ctx, lic, deviceID, now)
+	if err != nil {
+		return LicenseView{}, err
+	}
+	if err := s.sign(view); err != nil {
+		return LicenseView{}, err
+	}
+	return view, nil
+}
+
+// liveOrTrial reads the live licence, creating the 30-day trial the first time a store asks.
+// A missing row is the normal state of a new store, not an error to report.
+func (s *licenseService) liveOrTrial(
+	ctx context.Context, storeID uuid.UUID, now time.Time,
+) (domain.License, error) {
+	lic, err := s.repos.License.GetLive(ctx, storeID)
+	if err == nil {
+		return lic, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.License{}, err
+	}
+
+	trial := domain.NewTrialLicense(storeID, now)
+	created, err := s.repos.License.Create(ctx, trial)
+	if err != nil {
+		// Two terminals booting at the same instant both see no licence and both insert.
+		// The unique index turns the loser into a conflict, so the winner's row is read
+		// back instead of the trial starting twice with two different clocks.
+		if errors.Is(err, domain.ErrDuplicate) {
+			return s.repos.License.GetLive(ctx, storeID)
+		}
+		return domain.License{}, err
+	}
+	return created, nil
+}
+
+// resolve assigns or refuses a seat and builds the status the client reads.
+func (s *licenseService) resolve(
+	ctx context.Context, lic domain.License, deviceID uuid.UUID, now time.Time,
+) (LicenseView, error) {
+	if deviceID == uuid.Nil {
+		return LicenseView{}, domain.NewValidation("deviceId is required",
+			domain.FieldError{Field: "deviceId", Message: "the licence is held by a terminal, so its id is required"})
+	}
+
+	activeSeats, err := s.repos.License.CountSeats(ctx, lic.ID)
+	if err != nil {
+		return LicenseView{}, err
+	}
+
+	seat := domain.SeatExhausted
+	if _, err := s.repos.License.GetSeat(ctx, lic.ID, deviceID); err == nil {
+		seat = domain.SeatHeld
+	} else if errors.Is(err, domain.ErrNotFound) {
+		if !lic.DeviceSeatsExhausted(activeSeats, deviceID, false) {
+			if _, err := s.repos.License.UpsertSeat(ctx, lic.ID, lic.StoreID, deviceID); err != nil {
+				return LicenseView{}, err
+			}
+			activeSeats++
+			seat = domain.SeatAssigned
+		}
+	} else {
+		return LicenseView{}, err
+	}
+
+	state := lic.State(now)
+	view := LicenseView{
+		StoreID:     lic.StoreID,
+		DeviceID:    deviceID,
+		Plan:        lic.Plan,
+		State:       state,
+		Seat:        seat,
+		DeviceSeats: lic.DeviceSeats,
+		ActiveSeats: activeSeats,
+		StartsAt:    lic.StartsAt,
+		ExpiresAt:   lic.ExpiresAt,
+		IssuedAt:    now,
+	}
+	if state != domain.LicenseActive {
+		view.GraceUntil = lic.GraceDeadline()
+	}
+	return view, nil
+}
+
+// sign attaches the public key and the signed claim.
+//
+// The payload is marshalled once and signed as-is: re-marshalling to verify would depend on
+// field order and rounding agreeing twice, which is exactly the class of bug a signature is
+// supposed to make impossible.
+func (s *licenseService) sign(view LicenseView) error {
+	payload := licensePayload{
+		Version:     1,
+		StoreID:     view.StoreID,
+		DeviceID:    view.DeviceID,
+		Plan:        view.Plan,
+		State:       view.State,
+		Seat:        view.Seat,
+		DeviceSeats: view.DeviceSeats,
+		ActiveSeats: view.ActiveSeats,
+		StartsAt:    view.StartsAt,
+		ExpiresAt:   view.ExpiresAt,
+		GraceUntil:  view.GraceUntil,
+		IssuedAt:    view.IssuedAt,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(body)
+	signature, err := s.signer.Sign([]byte(encoded))
+	if err != nil {
+		return fmt.Errorf("sign license claim: %w", err)
+	}
+	view.PublicKey = s.signer.PublicKey()
+	view.Claim = encoded + "." + signature
+	return nil
+}
+
+func (s *licenseService) Activate(
+	ctx context.Context, actor domain.Actor, in ActivateLicenseInput,
+) (LicenseView, error) {
+	// Owner only. An admin runs a store day to day; buying the licence is the owner's
+	// decision, and a role that can spend money is a role worth keeping narrow.
+	if !actor.Role.AtLeast(domain.RoleOwner) && !actor.IsSuperAdmin {
+		return LicenseView{}, domain.ErrForbidden
+	}
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return LicenseView{}, err
+	}
+
+	plan := in.Plan
+	if plan == "" {
+		plan = domain.PlanStandard
+	}
+	if plan != domain.PlanTrial && plan != domain.PlanStandard {
+		return LicenseView{}, domain.NewValidation("unknown plan",
+			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
+	}
+	seats := in.DeviceSeats
+	if seats <= 0 {
+		seats = domain.StandardSeats
+	}
+	if seats > 500 {
+		return LicenseView{}, domain.NewValidation("too many seats",
+			domain.FieldError{Field: "deviceSeats", Message: "must be 500 or fewer"})
+	}
+	months := in.Months
+	if months <= 0 {
+		months = 1
+	}
+	if months > 120 {
+		return LicenseView{}, domain.NewValidation("term too long",
+			domain.FieldError{Field: "months", Message: "must be 120 or fewer"})
+	}
+
+	now := s.now()
+	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
+
+	lic, err := s.repos.License.Renew(ctx, actor.StoreID, plan, seats, now.AddDate(0, months, 0))
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			// No row to renew means the store never asked for a status, so activation
+			// creates rather than fails.
+			lic, err = s.repos.License.Create(ctx, domain.License{
+				ID:          uuid.New(),
+				StoreID:     actor.StoreID,
+				Plan:        plan,
+				DeviceSeats: seats,
+				StartsAt:    now,
+				ExpiresAt:   now.AddDate(0, months, 0),
+			})
+		}
+		if err != nil {
+			return LicenseView{}, err
+		}
+	}
+
+	// A purchase is exactly the kind of fact an owner disputes later, so it lands in the
+	// audit log beside every other change to the store.
+	if err := s.auditLicenseChange(ctx, actor, "license.activate", lic.ID,
+		licenseAuditState(before), licenseAuditState(lic)); err != nil {
+		return LicenseView{}, err
+	}
+
+	view, err := s.resolve(ctx, lic, in.DeviceID, now)
+	if err != nil {
+		return LicenseView{}, err
+	}
+	if err := s.sign(view); err != nil {
+		return LicenseView{}, err
+	}
+	return view, nil
+}
+
+func (s *licenseService) Revoke(ctx context.Context, actor domain.Actor) error {
+	if !actor.Role.AtLeast(domain.RoleOwner) && !actor.IsSuperAdmin {
+		return domain.ErrForbidden
+	}
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return err
+	}
+	before, err := s.repos.License.GetLive(ctx, actor.StoreID)
+	if err != nil {
+		return err
+	}
+	if err := s.repos.License.Revoke(ctx, actor.StoreID); err != nil {
+		return err
+	}
+	return s.auditLicenseChange(ctx, actor, "license.revoke", before.ID,
+		licenseAuditState(before), "{}")
+}
+
+// auditLicenseChange writes one row to the existing audit log.
+//
+// It goes through AuditRepo.Create like every other change in the system, so a licence
+// purchase shows up in the same place an owner already looks for a price change. A separate
+// licence-only log would be one more place to remember to read.
+func (s *licenseService) auditLicenseChange(
+	ctx context.Context, actor domain.Actor, action string, entityID uuid.UUID,
+	before, after string,
+) error {
+	storeID, actorID := actor.StoreID, actor.UserID
+	return s.repos.Audit.Create(ctx, repository.AuditEntry{
+		ID:         uuid.New(),
+		StoreID:    &storeID,
+		ActorID:    &actorID,
+		Action:     action,
+		EntityType: "license",
+		EntityID:   &entityID,
+		Before:     []byte(before),
+		After:      []byte(after),
+	})
+}
+
+// licenseAuditState is the audit's before/after value: the numbers a shop argues about.
+func licenseAuditState(l domain.License) string {
+	if l.ID == uuid.Nil {
+		return "{}"
+	}
+	state, _ := json.Marshal(map[string]any{
+		"plan":        string(l.Plan),
+		"deviceSeats": l.DeviceSeats,
+		"expiresAt":   l.ExpiresAt,
+		"revokedAt":   l.RevokedAt,
+	})
+	return string(state)
+}

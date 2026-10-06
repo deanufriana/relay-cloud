@@ -79,6 +79,8 @@ tags:
     description: Expenses, categories and receipts (§9.8)
   - name: Settings
     description: Store configuration (§9.9)
+  - name: License
+    description: Per-store licence and the POS terminals holding its seats
   - name: Reports
     description: Dashboard, profit and inventory aggregation (§9.10)
   - name: Sync
@@ -160,7 +162,7 @@ paths:
       tags: [Health]
       summary: This document, served verbatim.
       description: |
-        Served from the working directory or the image. A missing file is not fatal — the
+        Served from the working directory or the image. A missing file is not fatal, the
         API starts and only this route disappears, so a deployment that strips the spec
         still serves traffic.
       security: []
@@ -1089,7 +1091,7 @@ paths:
       summary: The append-only stock ledger for one product.
       description: |
         Every stock change writes a row here. The sum of `qtyDelta` always equals
-        `products.stock` — including when negative after an offline oversell, which is what
+        `products.stock`, including when negative after an offline oversell, which is what
         makes an oversell recoverable rather than merely detectable.
       x-implementation: done
       responses:
@@ -1737,6 +1739,83 @@ paths:
               schema: { $ref: "#/components/schemas/SettingsResponse" }
         "409":
           $ref: "#/components/responses/Conflict"
+
+  # ----------------------------------------------------------- license
+  /license/status:
+    get:
+      tags: [License]
+      summary: This store's licence, and this terminal's seat in it.
+      description: |
+        Called by the app after login. Open to every member of the store: a till has to know
+        whether management features are open before a manager walks over, and the answer
+        reveals nothing a member cannot already read.
+
+        A store with no licence is not an error. The first call creates the 30-day trial, so
+        a new store answers `200` with `plan: "trial"` rather than 404.
+
+        `claim` is the signed form: `base64url(payload) + "." + base64url(ed25519 signature)`.
+        The app verifies it against `publicKey` with no network, which is what lets an offline
+        terminal reach the same conclusion as the server. `X-Device-Id` names the terminal and
+        is required, because a licence is held by a machine rather than by a person.
+      operationId: getLicenseStatus
+      parameters:
+        - name: X-Device-Id
+          in: header
+          required: true
+          description: The terminal's id. A UUID v7 minted and stored by the client.
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The licence status, signed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseStatusResponse" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /license/activate:
+    post:
+      tags: [License]
+      summary: Buy or renew the store's licence.
+      description: |
+        Owner only. An admin runs a store day to day; what the business pays for is the
+        owner's decision.
+
+        An update of the same row rather than a new one, so the seats a store already holds
+        are never orphaned. Every call is written to the audit log beside every other change.
+      operationId: activateLicense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivateLicenseRequest" }
+      responses:
+        "200":
+          description: Activated. The same document `GET /license/status` returns.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseStatusResponse" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /license/revoke:
+    post:
+      tags: [License]
+      summary: Revoke the store's licence.
+      description: |
+        Owner only. Selling is never blocked by a licence state, this closes management
+        features and the register keeps working.
+      operationId: revokeLicense
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revoked: { type: boolean }
+                  at: { type: string, format: date-time }
 
   # -------------------------------------------------------- reports (§9.10)
   /reports/dashboard:
@@ -3084,8 +3163,8 @@ components:
           default: false
           description: |
             Marks a sale replayed out of a terminal's outbox. §7.7: it is applied even when
-            it oversells — refusing would discard a real sale, since the money changed hands
-            at the counter — and the row is written with `isSyncedOffline: true` plus
+            it oversells, refusing would discard a real sale, since the money changed hands
+            at the counter, and the row is written with `isSyncedOffline: true` plus
             `syncWarning: "oversell"` so the owner can reconcile it. An online sale keeps the
             stock guard and is refused with `409 INSUFFICIENT_STOCK`.
 
@@ -3318,6 +3397,71 @@ components:
         offline:
           type: object
           additionalProperties: true
+
+    # -------------------------------------------------------------- license
+    LicenseState:
+      type: string
+      description: |
+        `active` is inside the term and everything is open. `expired` is past `graceUntil`
+        and only the register keeps working. `revoked` was cancelled by an owner. `grace` is
+        a licence that has not started yet, which owes nothing.
+      enum: [active, grace, expired, revoked]
+    LicenseSeatState:
+      type: string
+      description: |
+        `held` is a terminal already counting against the allowance. `assigned` took the last
+        free seat. `exhausted` means the allowance is full and this terminal is a stranger,
+        selling still works, management features do not.
+      enum: [held, assigned, exhausted]
+    LicenseStatusResponse:
+      type: object
+      required: [storeId, deviceId, plan, state, seat, deviceSeats, activeSeats, startsAt, expiresAt, issuedAt, publicKey, claim]
+      properties:
+        storeId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        plan: { type: string, enum: [trial, standard] }
+        state: { $ref: "#/components/schemas/LicenseState" }
+        seat: { $ref: "#/components/schemas/LicenseSeatState" }
+        deviceSeats:
+          type: integer
+          description: How many terminals the licence covers. Tills, not users.
+        activeSeats:
+          type: integer
+          description: How many terminals are currently holding one.
+        startsAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        graceUntil:
+          type: string
+          format: date-time
+          description: When management features close. Zero-valued when the licence is active.
+        issuedAt:
+          type: string
+          format: date-time
+          description: When this status was computed, and what the signature covers.
+        publicKey:
+          type: string
+          description: Raw Ed25519 key, base64url. The app embeds it to verify `claim`.
+        claim:
+          type: string
+          description: "`base64url(payload) + \".\" + base64url(ed25519 signature)`."
+    ActivateLicenseRequest:
+      type: object
+      required: [deviceId]
+      properties:
+        plan:
+          type: string
+          enum: [trial, standard]
+          description: Defaults to `standard`.
+        deviceSeats:
+          type: integer
+          description: Defaults to 2. Seats are POS terminals, not users.
+        months:
+          type: integer
+          description: Term length. Zero reads as one month, so a renewal cannot be sent with an empty field.
+        deviceId:
+          type: string
+          format: uuid
+          description: The terminal the caller is activating from, so it takes a seat immediately.
 
     # -------------------------------------------------------------- reports
     Dashboard:

@@ -36,7 +36,7 @@ func TestValidatePassword(t *testing.T) {
 				t.Fatalf("ValidatePassword(%q) = nil, want error containing %q", tc.pw, tc.wantErr)
 			}
 			// Register and CreateUser copy err.Error() into a parent FieldError, so the rule
-			// has to survive .Error() — a summary message here silently loses it.
+			// has to survive .Error(), a summary message here silently loses it.
 			if got := err.Error(); !strings.Contains(got, tc.wantErr) {
 				t.Errorf("err.Error() = %q, want it to contain %q", got, tc.wantErr)
 			}

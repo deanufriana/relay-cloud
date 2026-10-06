@@ -4,7 +4,7 @@
 // `internal/adapter`, or a handler importing pgx, compiles cleanly and only shows up as a
 // tangled dependency later. AGENTS.md trap 5 records that nothing enforces this, so this
 // file does. It is intentionally the only test in the repo that reads other packages'
-// sources — everything else tests behaviour through its own API.
+// sources, everything else tests behaviour through its own API.
 package architecture
 
 import (
@@ -70,7 +70,7 @@ func TestLayeringImports(t *testing.T) {
 					for _, bad := range prefixes {
 						if got == bad || strings.HasPrefix(got, bad+"/") {
 							t.Errorf("%s imports %q, but %s must not depend on %q.\n"+
-								"See AGENTS.md trap 5: keep the dependency pointing inward —\n"+
+								"See AGENTS.md trap 5: keep the dependency pointing inward,\n"+
 								"declare an interface in internal/repository and let the adapter satisfy it.",
 								filepath.ToSlash(path), got, dir, bad)
 						}

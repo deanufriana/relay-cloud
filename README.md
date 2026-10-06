@@ -1,4 +1,4 @@
-# server — SenjaPOS backend
+# server, SenjaPOS backend
 
 Go + PostgreSQL backend for the POS system. The full specification lives in
 [`PRD-BACKEND.md`](PRD-BACKEND.md); the HTTP contract lives in [`api/openapi.yaml`](api/openapi.yaml)
@@ -23,14 +23,15 @@ data.
 | XLSX/CSV export and per-row import report (§10.1, §10.2) | done |
 | Product image upload with magic-byte validation | done (deviation) |
 | Checkout: §6.1 money pipeline, one transaction, locked products (§6.1) | done |
-| `GET`/`PATCH /settings` — the tax and printer setup screen (§9.9) | done |
+| `GET`/`PATCH /settings`, the tax and printer setup screen (§9.9) | done |
 | Tax reduced to one knob; rounding expressed as a discount | done (deviation) |
 | Business-date resolution with store-timezone bucketing and clamping (§6.5) | done |
 | Void and partial/full refund, both posting to today (§6.2) | done |
 | Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
 | Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
 | OpenAPI contract covering every §9 endpoint | done (later endpoints marked `x-implementation: phase-N`) |
-| **Customers (§9.6)** | **not built** — 4 endpoints, no phase-2/3 exit criterion |
+| **Licensing: trial, per-terminal seats, signed offline claims** | done, `GET /license/status`, owner-only activate/revoke, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
+| **Customers (§9.6)** | **not built**, 4 endpoints, no phase-2/3 exit criterion |
 | Expenses, Z-report, reports, sync | not started (phases 4–6) |
 
 ## Running it
@@ -101,7 +102,7 @@ Dependencies point one way: `http handler → usecase → repository interface �
 These are not conventions; each has a test that fails when it is broken.
 
 - **Money is integer rupiah.** `internal/pkg/money` is the only place money arithmetic
-  happens, rounding is half-up, and the §5.1 vectors are table-driven — including
+  happens, rounding is half-up, and the §5.1 vectors are table-driven, including
   `101 × 50% = 51` and `1 × 50% = 1`, the cases that break under half-even rounding.
   `tax_rate` is carried as basis points and rendered as an exact `numeric(5,4)` string, so
   no float ever enters a money path.
@@ -184,18 +185,18 @@ Two more PRD gaps worth naming, resolved rather than ignored:
 
 ## Not built yet
 
-- **Customers (§9.6)** — four endpoints, schema already present. Not in phase 2's or 3's exit
+- **Customers (§9.6)**, four endpoints, schema already present. Not in phase 2's or 3's exit
   criteria, and checkout already accepts a `customerId` and snapshots its name, so the gap
   is only the CRUD screen's own data source.
-- **Offline sync (§7)** — scoped down on purpose. The plan is an outbox push plus a full
+- **Offline sync (§7)**, scoped down on purpose. The plan is an outbox push plus a full
   catalogue-and-settings snapshot on reconnect. The `server_seq` delta feed, the cursor-safety
   grace windows, invoice-block commit/reclaim, and the conflict-feed endpoint are NOT being
   built: they exist for two-way collaboration between devices, which a single-writer cashier
   terminal does not do.
 - **§7.7 oversell on replay, reachable early.** A terminal draining its outbox posts
   `POST /transactions/checkout` with `offlineSync: true`. That sale is applied even when it
-  oversells — refusing it would discard a real sale, since the money changed hands at the
-  counter — and the row is written with `is_synced_offline` + `sync_warning = 'oversell'` so the
+  oversells, refusing it would discard a real sale, since the money changed hands at the
+  counter, and the row is written with `is_synced_offline` + `sync_warning = 'oversell'` so the
   owner can reconcile it. An online sale keeps the stock guard. The flag is the client's claim
   and cannot be verified server-side, so it is gated on `clientCreatedAt` being present and left
   auditable rather than treated as proof; `MovementOfflineSync` already existed in the stock

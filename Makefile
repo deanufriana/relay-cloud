@@ -1,4 +1,4 @@
-# senjapos backend — Go + PostgreSQL. See PRD-BACKEND.md for the contract.
+# senjapos backend, Go + PostgreSQL. See PRD-BACKEND.md for the contract.
 
 SHELL := /bin/bash
 BIN := $(CURDIR)/bin
@@ -13,7 +13,7 @@ GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
 SHELL_DATABASE_URL := $(DATABASE_URL)
 SHELL_JWT_SECRET := $(JWT_SECRET)
 
-# The binary reads os.Environ() and nothing else — no dotenv loader exists — so this
+# The binary reads os.Environ() and nothing else, no dotenv loader exists, so this
 # include is the only thing that makes .env mean anything. The leading `-` keeps a
 # fresh clone with no .env working, and the bare `export` forwards every key to the
 # child process, so editing PORT or CORS_ALLOWED_ORIGINS in .env works too.
@@ -114,6 +114,12 @@ fmt:
 tidy:
 	go mod tidy
 
+## license-key: print a fresh Ed25519 signing key for LICENSE_SIGNING_KEY
+##   The private half goes in the server env, the public half in the app. Losing the
+##   private half means every terminal can no longer verify a claim.
+license-key:
+	go run ./cmd/licensekey
+
 ## docker-up: start postgres + api
 docker-up:
 	docker compose up --build -d
@@ -127,4 +133,5 @@ clean:
 	rm -rf $(BIN) coverage.out
 
 .PHONY: help generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
-        test test-integration test-all cover lint fmt hooks tidy docker-up docker-down clean
+        test test-integration test-all cover lint fmt hooks tidy docker-up docker-down clean \
+        license-key

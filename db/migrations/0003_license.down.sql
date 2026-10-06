@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS license_seats;
+DROP TABLE IF EXISTS licenses;

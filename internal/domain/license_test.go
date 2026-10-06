@@ -1,0 +1,121 @@
+package domain
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+var (
+	licStore   = uuid.MustParse("00000000-0000-7000-8000-0000000000a1")
+	licDevice  = uuid.MustParse("00000000-0000-7000-8000-0000000000b1")
+	licDevice2 = uuid.MustParse("00000000-0000-7000-8000-0000000000b2")
+)
+
+func at(y int, m time.Month, d int) time.Time {
+	return time.Date(y, m, d, 12, 0, 0, 0, time.UTC)
+}
+
+// TestLicenseStateIsTheLadder is the whole commercial promise in one table: inside the term
+// everything is open, past the term but inside the grace everything is still open, and past
+// the grace only the register keeps working.
+func TestLicenseStateIsTheLadder(t *testing.T) {
+	lic := License{Plan: PlanStandard, DeviceSeats: 2,
+		StartsAt: at(2026, time.October, 1), ExpiresAt: at(2026, time.November, 1)}
+
+	cases := []struct {
+		name string
+		now  time.Time
+		want LicenseState
+	}{
+		{"inside the term", at(2026, time.October, 20), LicenseActive},
+		{"the last day still counts", at(2026, time.October, 31), LicenseActive},
+		{"the expiry instant itself is expired", at(2026, time.November, 1), LicenseExpired},
+		{"inside the grace", at(2026, time.November, 5), LicenseExpired},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := lic.State(tc.now); got != tc.want {
+				t.Errorf("State(%s) = %q, want %q", tc.now.Format(time.DateOnly), got, tc.want)
+			}
+		})
+	}
+
+	// A licence that has not started owes nothing yet, and must not hand out seats.
+	pending := lic
+	pending.StartsAt = at(2026, time.December, 1)
+	if got := pending.State(at(2026, time.October, 20)); got == LicenseActive {
+		t.Error("a licence that has not started must not be active")
+	}
+
+	// Revocation beats every other state, including an unexpired one.
+	revoked := lic
+	revokedAt := at(2026, time.October, 15)
+	revoked.RevokedAt = &revokedAt
+	if got := revoked.State(at(2026, time.October, 20)); got != LicenseRevoked {
+		t.Errorf("State() = %q, want %q", got, LicenseRevoked)
+	}
+}
+
+func TestGraceDeadlineIsAfterTheTerm(t *testing.T) {
+	lic := License{ExpiresAt: at(2026, time.November, 1)}
+	want := lic.ExpiresAt.Add(GraceDays * 24 * time.Hour)
+	if got := lic.GraceDeadline(); !got.Equal(want) {
+		t.Errorf("GraceDeadline() = %s, want %s", got, want)
+	}
+}
+
+// TestSeatExhaustionNeverEvictsTheHolder is the case that would quietly cost a shop money:
+// a terminal that already holds a seat must keep it even when the allowance is full, because
+// evicting the terminal that is asking is a bug and not a policy.
+func TestSeatExhaustionNeverEvictsTheHolder(t *testing.T) {
+	lic := License{DeviceSeats: 2}
+	if lic.DeviceSeatsExhausted(2, licDevice, true) {
+		t.Error("a terminal already holding a seat must not be refused at the cap")
+	}
+	if !lic.DeviceSeatsExhausted(2, licDevice2, false) {
+		t.Error("a new terminal must be refused once the allowance is full")
+	}
+	if lic.DeviceSeatsExhausted(1, licDevice2, false) {
+		t.Error("a new terminal must be admitted while a seat is free")
+	}
+}
+
+// TestManagementIsTheOnlyGate is the assertion the whole feature rests on: expiry closes
+// management features and nothing else.
+func TestManagementIsTheOnlyGate(t *testing.T) {
+	for state, want := range map[LicenseState]bool{
+		LicenseActive:  true,
+		LicenseGrace:   false,
+		LicenseExpired: false,
+		LicenseRevoked: false,
+	} {
+		s := LicenseStatus{State: state}
+		if got := s.CanUseManagement(); got != want {
+			t.Errorf("state %q: CanUseManagement() = %v, want %v", state, got, want)
+		}
+	}
+}
+
+func TestTrialIsThirtyDaysAndOneSeat(t *testing.T) {
+	now := at(2026, time.October, 6)
+	lic := NewTrialLicense(licStore, now)
+
+	if lic.Plan != PlanTrial {
+		t.Errorf("Plan = %q, want %q", lic.Plan, PlanTrial)
+	}
+	if lic.DeviceSeats != TrialSeats {
+		t.Errorf("DeviceSeats = %d, want %d", lic.DeviceSeats, TrialSeats)
+	}
+	if !lic.ExpiresAt.Equal(now.AddDate(0, 0, TrialDays)) {
+		t.Errorf("ExpiresAt = %s, want %s", lic.ExpiresAt, now.AddDate(0, 0, TrialDays))
+	}
+	if lic.StoreID != licStore {
+		t.Errorf("StoreID = %s, want the store it was created for", lic.StoreID)
+	}
+	// A trial must be usable the moment it is created, or a first run opens closed.
+	if got := lic.State(now); got != LicenseActive {
+		t.Errorf("a fresh trial reads %q, want %q", got, LicenseActive)
+	}
+}

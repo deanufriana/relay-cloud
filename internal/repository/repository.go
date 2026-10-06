@@ -25,6 +25,7 @@ type Repository struct {
 	Token   TokenRepo
 	Audit   AuditRepo
 	Setting SettingRepo
+	License LicenseRepo
 	// Catalog holds the seed-time inserts used by store creation (§9.2). The full CRUD
 	// lives on Category, Unit and ExpenseCategory.
 	Catalog CatalogueRepo
@@ -145,6 +146,26 @@ type DevicePatch struct {
 	AppVersion    *string
 	SyncBlocked   *bool
 	BlockedReason *string
+}
+
+// LicenseRepo is the per-store licence and the terminals holding its seats.
+//
+// Every method takes storeID explicitly, even the seat reads where the licence id would do:
+// the licence id is opaque to a caller and must never stand in for the tenant boundary
+// (§11.2). A seat lookup that trusted a licence id would let a store read another store's
+// terminals.
+type LicenseRepo interface {
+	// GetLive returns the one live licence for the store, or ErrNotFound. "Never had one" is
+	// a normal answer, and it is what makes the trial an insert rather than a special case.
+	GetLive(ctx context.Context, storeID uuid.UUID) (domain.License, error)
+	Create(ctx context.Context, l domain.License) (domain.License, error)
+	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, seats int, expiresAt time.Time) (domain.License, error)
+	Revoke(ctx context.Context, storeID uuid.UUID) error
+	CountSeats(ctx context.Context, licenseID uuid.UUID) (int, error)
+	GetSeat(ctx context.Context, licenseID, deviceID uuid.UUID) (domain.LicenseSeat, error)
+	// UpsertSeat is idempotent on (license_id, device_id): checking a licence fifty times a
+	// day must not spend fifty seats.
+	UpsertSeat(ctx context.Context, licenseID, storeID, deviceID uuid.UUID) (domain.LicenseSeat, error)
 }
 
 // TokenRepo covers both long-lived credentials of §7.8.

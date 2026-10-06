@@ -27,6 +27,35 @@ type Config struct {
 	CORS     CORS
 	Log      Log
 	Jobs     Jobs
+	Licence  Licence
+}
+
+// Licence configures the Ed25519 key that signs licence claims.
+//
+// The key is optional in development so a fresh checkout runs, and REQUIRED in production:
+// a server that cannot sign would hand every terminal an unverifiable claim, and the
+// terminal's honest response to an unverifiable claim is to close its management features.
+// Failing at boot is louder and earlier than that.
+type Licence struct {
+	// SigningKey is the private key: raw bytes, base64, or base64url. Generate one with
+	// `make license-key`.
+	SigningKey string `env:"LICENSE_SIGNING_KEY"`
+	// RequireLicence refuses to boot in production without a key. On by default in
+	// production and off elsewhere, so a dev server needs no setup and a prod one cannot
+	// silently lose enforcement.
+	RequireLicence *bool `env:"LICENSE_REQUIRED"`
+}
+
+// LicenceRequired reports whether the deployment must have a signing key.
+//
+// It defaults to "yes in production, no elsewhere" rather than being a plain flag: the
+// dangerous state is a production server with enforcement quietly off, and a bare
+// `LICENSE_REQUIRED=false` in an env file is exactly how that happens.
+func (c Config) LicenceRequired() bool {
+	if c.Licence.RequireLicence != nil {
+		return *c.Licence.RequireLicence
+	}
+	return c.IsProduction()
 }
 
 type Server struct {
@@ -192,6 +221,10 @@ func (c *Config) Validate() error {
 	}
 	if c.Env == "production" && c.Auth.DevResetTokenLogging {
 		problems = append(problems, "DEV_RESET_TOKEN_LOGGING must be off in production")
+	}
+	if c.LicenceRequired() && c.Licence.SigningKey == "" {
+		problems = append(problems,
+			"LICENSE_SIGNING_KEY is required when licensing is required; generate one with `make license-key`")
 	}
 	c.CORS.AllowedOrigins = trimAll(c.CORS.AllowedOrigins)
 

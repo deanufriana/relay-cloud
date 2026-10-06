@@ -191,7 +191,7 @@ func TestBuildCheckoutPlanReportsEveryShortfall(t *testing.T) {
 }
 
 // §7.7: an offline replay is applied even when it oversells, because refusing it discards a
-// real sale. The cost is that stock goes negative, so the row must be flagged for the owner —
+// real sale. The cost is that stock goes negative, so the row must be flagged for the owner,
 // that is the whole trade, and it is only acceptable if the flag is actually written.
 func TestBuildCheckoutPlanAppliesOfflineOversell(t *testing.T) {
 	in := basePlan()

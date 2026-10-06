@@ -15,6 +15,7 @@ type Querier interface {
 	AllocateInvoiceBlock(ctx context.Context, arg AllocateInvoiceBlockParams) (int64, error)
 	// §9.3: refuse to remove the last active owner of a store.
 	CountActiveOwners(ctx context.Context, storeID pgtype.UUID) (int64, error)
+	CountActiveSeats(ctx context.Context, licenseID pgtype.UUID) (int64, error)
 	CountAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	CountCategories(ctx context.Context, arg CountCategoriesParams) (int64, error)
 	CountIdempotencyKeys(ctx context.Context, arg CountIdempotencyKeysParams) (int64, error)
@@ -46,6 +47,7 @@ type Querier interface {
 	// The insert is the concurrency guard: the loser of a race gets a unique violation and
 	// then re-reads the winner's stored response.
 	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error)
+	CreateLicense(ctx context.Context, arg CreateLicenseParams) (License, error)
 	// §5.4 offline_sync_credentials: 365d, device-bound, /sync/* only.
 	CreateOfflineCredential(ctx context.Context, arg CreateOfflineCredentialParams) (OfflineSyncCredential, error)
 	// Products (§9.5) and the stock ledger (§5.5).
@@ -95,11 +97,15 @@ type Querier interface {
 	// identified by the bearer token, so the lookup must not let one tenant present another
 	// tenant's key and receive that tenant's stored response body.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
+	// The one live licence for a store: not revoked, not deleted. NULL means "never had one",
+	// which is what makes the 30-day trial an insert rather than a special case.
+	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
 	GetOfflineCredentialByHash(ctx context.Context, tokenHash string) (OfflineSyncCredential, error)
 	GetProduct(ctx context.Context, arg GetProductParams) (Product, error)
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
 	GetProductByCode(ctx context.Context, arg GetProductByCodeParams) (Product, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
+	GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, error)
 	GetStockForUpdate(ctx context.Context, id pgtype.UUID) (GetStockForUpdateRow, error)
 	GetStore(ctx context.Context, id pgtype.UUID) (Store, error)
 	GetStoreMember(ctx context.Context, arg GetStoreMemberParams) (StoreMember, error)
@@ -162,6 +168,10 @@ type Querier interface {
 	// request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
 	//
 	RefundCompletionStatus(ctx context.Context, arg RefundCompletionStatusParams) (string, error)
+	// An upgrade or a renewal is an update of the same row, so the seats a store already holds
+	// are never orphaned and `expires_at` only ever moves forward.
+	RenewLicense(ctx context.Context, arg RenewLicenseParams) (License, error)
+	RevokeLicense(ctx context.Context, storeID pgtype.UUID) error
 	// Revocation is per device only, deliberately. There is no "revoke by user" query
 	// because §7.8 requires that a password change or deactivation must NOT be able to
 	// revoke an already-issued offline token inside its 365-day TTL.
@@ -204,6 +214,9 @@ type Querier interface {
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
 	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
+	// A terminal holding a seat already is not a new seat: this is what makes checking the
+	// licence idempotent, so a till that boots fifty times a day still counts once.
+	UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) (UpsertSettingRow, error)
 	// §6.2: a void lands on TODAY's business date and never rewrites the original row.
 	VoidTransaction(ctx context.Context, arg VoidTransactionParams) (Transaction, error)

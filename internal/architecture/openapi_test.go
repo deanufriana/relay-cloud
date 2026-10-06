@@ -16,7 +16,11 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 )
 
-const specPath = "../../api/openapi.yaml"
+// specPath is the SOURCE of the contract: `docs/openapi.yaml`. The Dockerfile copies it to
+// `app/api/openapi.yaml` inside the image, because `internal/app` reads the served spec from
+// the relative path `api/openapi.yaml`. Reading that path here tested the image layout from
+// the repository, where it does not exist, and the gate silently failed for every route.
+const specPath = "../../docs/openapi.yaml"
 
 var httpMethods = map[string]bool{"GET": true, "POST": true, "PATCH": true, "PUT": true, "DELETE": true}
 
@@ -44,7 +48,7 @@ func loadSpec(t *testing.T) (*openAPISpec, []byte) {
 }
 
 // TestOpenAPISpecIsWellFormed covers the DoD §14.1 requirement that the spec parses and that
-// every $ref resolves. A spec is hand-maintained (README deviation #12 — no oapi-codegen), so
+// every $ref resolves. A spec is hand-maintained (README deviation #12, no oapi-codegen), so
 // nothing else catches a typo in a schema name; an unresolvable $ref silently breaks every
 // tool that reads the contract.
 func TestOpenAPISpecIsWellFormed(t *testing.T) {
@@ -81,7 +85,7 @@ func TestOpenAPISpecIsWellFormed(t *testing.T) {
 //
 // The routes come from gin itself rather than from grepping router.go: Engine.Routes() is the
 // ground truth after group prefixes and route ordering are applied, so this cannot drift from
-// the running server. Only the router-to-spec direction is checked — the spec also documents
+// the running server. Only the router-to-spec direction is checked, the spec also documents
 // phase-4/6 endpoints that are not registered yet, which is deliberate, so the reverse
 // direction would be wrong.
 func TestOpenAPISpecCoversEveryRoute(t *testing.T) {
@@ -123,7 +127,7 @@ func TestOpenAPISpecCoversEveryRoute(t *testing.T) {
 		}
 		if !documented[r.Method+" "+path] {
 			t.Errorf("route %s %s is registered but not documented in %s.\n"+
-				"Add it to api/openapi.yaml — an undocumented endpoint is invisible to every client.",
+				"Add it to docs/openapi.yaml: an undocumented endpoint is invisible to every client.",
 				r.Method, path, filepath.Base(specPath))
 		}
 	}

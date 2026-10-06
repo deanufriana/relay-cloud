@@ -301,11 +301,14 @@ func dateOrNil(t *time.Time) pgtype.Date {
 	return toDate(*t)
 }
 
-// toDate truncates to a calendar date in UTC. The caller has already converted the instant
-// into the store's timezone, so truncating here does not shift the day again.
+// toDate truncates to the calendar date the caller already resolved, in whatever location it
+// carries. Do NOT call t.UTC() first: the caller has already converted the instant into the
+// store's timezone (or parsed a plain YYYY-MM-DD, which is UTC midnight), and converting to
+// UTC shifts the day back for every positive-offset store (README: business_date is the
+// store's calendar). pgtype.Date keeps only Y/M/D, so the wall-clock date is what we want.
 func toDate(t time.Time) pgtype.Date {
-	u := t.UTC()
-	return pgtype.Date{Time: time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+	y, m, d := t.Date()
+	return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
 }
 
 // pgDate parses a YYYY-MM-DD string, used for report filters that arrive as text.

@@ -135,6 +135,31 @@ type InvoiceCounter struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+type License struct {
+	ID          pgtype.UUID
+	StoreID     pgtype.UUID
+	Plan        string
+	DeviceSeats int32
+	StartsAt    pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+}
+
+type LicenseSeat struct {
+	ID          pgtype.UUID
+	LicenseID   pgtype.UUID
+	StoreID     pgtype.UUID
+	DeviceID    pgtype.UUID
+	FirstSeenAt pgtype.Timestamptz
+	LastSeenAt  pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type NumberBlock struct {
 	ID          pgtype.UUID
 	StoreID     pgtype.UUID

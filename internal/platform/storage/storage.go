@@ -12,7 +12,7 @@ import (
 
 // Storage is the whole interface. One implementation ships: LocalDisk, which is the
 // only driver config.Validate accepts. A second driver means adding S3_BUCKET and
-// S3_REGION alongside the code that reads them — the config comment in internal/config
+// S3_REGION alongside the code that reads them, the config comment in internal/config
 // says as much, and the switch really is zero-migration because only a relative key is
 // ever stored.
 type Storage interface {

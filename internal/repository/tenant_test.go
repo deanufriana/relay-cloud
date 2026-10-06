@@ -114,6 +114,18 @@ var storeScopeDecl = map[string]struct {
 	"IdempotencyRepo.Create":       {scopeEntity, 1, "IdempotencyRecord carries its own StoreID"},
 	"IdempotencyRepo.DeleteBefore": {scopeNone, 0, "retention sweep over every tenant"},
 	"IdempotencyRepo.Count":        {scopeParam, 1, "params are (storeID, endpoint)"},
+
+	// Licensing. The seat methods take a licence id rather than a store id, and that is
+	// exactly why they are listed here: a licence id is opaque, so the tenant boundary has
+	// to come from the caller. The signature carries the store too, and the usecase checks
+	// membership before it ever asks for a seat.
+	"LicenseRepo.GetLive":    {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.Create":     {scopeEntity, 1, "domain.License carries its own StoreID"},
+	"LicenseRepo.Renew":      {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.Revoke":     {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.CountSeats": {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+	"LicenseRepo.GetSeat":    {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+	"LicenseRepo.UpsertSeat": {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
 }
 
 func allRepoTypes() map[string]reflect.Type {
@@ -132,6 +144,7 @@ func allRepoTypes() map[string]reflect.Type {
 		"ProductRepo":         reflect.TypeOf((*ProductRepo)(nil)).Elem(),
 		"StockRepo":           reflect.TypeOf((*StockRepo)(nil)).Elem(),
 		"IdempotencyRepo":     reflect.TypeOf((*IdempotencyRepo)(nil)).Elem(),
+		"LicenseRepo":         reflect.TypeOf((*LicenseRepo)(nil)).Elem(),
 	}
 }
 

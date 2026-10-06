@@ -39,6 +39,7 @@ type Deps struct {
 	Stock     usecase.StockUsecase
 	Txn       usecase.TxnUsecase
 	Settings  usecase.SettingsUsecase
+	License   usecase.LicenseUsecase
 	Idem      *usecase.IdempotencyGuard
 
 	// Member is the narrow membership lookup the tenancy middleware uses.
@@ -105,11 +106,15 @@ func New(d Deps) *gin.Engine {
 		),
 		txn:      handler.NewTxnHandler(d.Txn, d.Idem),
 		settings: handler.NewSettingsHandler(d.Settings),
+		license:  handler.NewLicenseHandler(d.License),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
 	requireStore := middleware.StoreResolver(d.Member)
 	adminOnly := middleware.RequireRole(domain.RoleAdmin)
+	// Spending money on a licence is narrower than running the shop. An admin runs a store
+	// day to day; the owner decides what the business pays for.
+	ownerOnly := middleware.RequireRole(domain.RoleOwner)
 	// §9.5 product creation, update and stock adjustment are open to kasir and above.
 	kasirOrAbove := middleware.RequireRole(domain.RoleKasir)
 
@@ -242,6 +247,19 @@ func New(d Deps) *gin.Engine {
 	settings.GET("", hs.settings.Get)
 	settings.PATCH("", adminOnly, maxBodyMiddleware(maxBody), hs.settings.Update)
 
+	// --------------------------------------------------------------- license --
+	// GET is open to any member: a till has to know whether management features are open
+	// before a manager walks over, and the answer reveals nothing a member cannot already
+	// read. Activating is owner-only, buying a licence is not an admin's decision.
+	//
+	// Note what this group does NOT do: it never blocks a sale. An expired licence closes
+	// management features and the register keeps working, because a till that stops taking
+	// money costs a shop a customer and earns nothing back.
+	license := v1.Group("/license", auth, requireStore)
+	license.GET("/status", hs.license.Status)
+	license.POST("/activate", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Activate)
+	license.POST("/revoke", ownerOnly, hs.license.Revoke)
+
 	r.NoRoute(func(c *gin.Context) {
 		httpx.Fail(c, domain.ErrNotFound)
 	})
@@ -260,6 +278,7 @@ type handlerSet struct {
 	product   *handler.ProductHandler
 	txn       *handler.TxnHandler
 	settings  *handler.SettingsHandler
+	license   *handler.LicenseHandler
 }
 
 func maxBodyMiddleware(max int64) gin.HandlerFunc {

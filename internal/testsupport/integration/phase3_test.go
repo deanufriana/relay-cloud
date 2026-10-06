@@ -516,7 +516,9 @@ func TestVoidByAnotherCashierIsRefused(t *testing.T) {
 	id := productID(t, p)
 	other := e.createUser(t, "kasir")
 
-	status, txn := e.checkout(t, other, basket(line{productID: id, qty: 1}))
+	// The sale must be someone ELSE's: §6.2 lets the original cashier void their own same-day
+	// sale, so selling as `other` and voiding as `other` would be allowed, not refused.
+	status, txn := e.checkout(t, e.token, basket(line{productID: id, qty: 1}))
 	if status != http.StatusCreated {
 		t.Fatalf("checkout = %d: %v", status, txn)
 	}
