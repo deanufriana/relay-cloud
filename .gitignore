@@ -10,6 +10,9 @@
 # LocalDisk storage root
 /data/
 
+# Runtime logs
+*.log
+
 # graphify knowledge graph output (regenerable from source)
 graphify-out/
 
