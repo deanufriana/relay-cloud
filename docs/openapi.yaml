@@ -1063,7 +1063,12 @@ paths:
               schema:
                 type: object
                 properties:
-                  imageUrl: { type: string, description: Signed, short-lived media URL. }
+                  imageUrl:
+                    {
+                      type: string,
+                      description: Signed,
+                      short-lived media URL.,
+                    }
                   key: { type: string, description: Relative storage key. }
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
@@ -1297,7 +1302,8 @@ paths:
         - $ref: "#/components/parameters/To"
         - name: status
           in: query
-          schema: { type: string, enum: [paid, voided, refunded, partial_refund] }
+          schema:
+            { type: string, enum: [paid, voided, refunded, partial_refund] }
         - name: paymentMethod
           in: query
           schema: { type: string, enum: [cash, qris] }
@@ -1318,7 +1324,8 @@ paths:
           description: OK.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/TransactionCursorListResponse" }
+              schema:
+                { $ref: "#/components/schemas/TransactionCursorListResponse" }
 
   /transactions/{id}:
     parameters:
@@ -1645,7 +1652,8 @@ paths:
           description: OK.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ExpenseCategoryListResponse" }
+              schema:
+                { $ref: "#/components/schemas/ExpenseCategoryListResponse" }
     post:
       tags: [Expenses]
       summary: Create an expense category.
@@ -2037,7 +2045,8 @@ paths:
               required: [deviceId]
               properties:
                 deviceId: { type: string, format: uuid }
-                count: { type: integer, minimum: 100, maximum: 5000, default: 1000 }
+                count:
+                  { type: integer, minimum: 100, maximum: 5000, default: 1000 }
       responses:
         "201":
           description: Allocated.
@@ -2142,7 +2151,8 @@ paths:
           description: OK.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ConflictCursorListResponse" }
+              schema:
+                { $ref: "#/components/schemas/ConflictCursorListResponse" }
 
   /sync/conflicts/{id}/resolve:
     parameters:
@@ -2162,7 +2172,8 @@ paths:
               type: object
               required: [resolution]
               properties:
-                resolution: { type: string, enum: [keep_server, keep_local, manual] }
+                resolution:
+                  { type: string, enum: [keep_server, keep_local, manual] }
                 payload: { type: object, additionalProperties: true }
       responses:
         "200":
@@ -2211,7 +2222,8 @@ paths:
           description: OK.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/CashSessionCursorListResponse" }
+              schema:
+                { $ref: "#/components/schemas/CashSessionCursorListResponse" }
     post:
       tags: [CashSessions]
       summary: Open a shift.
@@ -2315,7 +2327,8 @@ paths:
           schema: { type: string, format: uuid }
         - name: action
           in: query
-          schema: { type: string, examples: ["transaction.void", "product.update"] }
+          schema:
+            { type: string, examples: ["transaction.void", "product.update"] }
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - $ref: "#/components/parameters/Cursor"
@@ -2691,7 +2704,11 @@ components:
         refreshToken:
           type: string
           description: Opaque; returned once. Stored server-side as a SHA-256 hash.
-        expiresIn: { type: integer, description: Seconds until the access token expires. }
+        expiresIn:
+          {
+            type: integer,
+            description: Seconds until the access token expires.,
+          }
         refreshExpiresIn: { type: integer }
         user: { $ref: "#/components/schemas/User" }
         stores:
@@ -2967,7 +2984,16 @@ components:
         productId: { type: string, format: uuid }
         type:
           type: string
-          enum: [sale, sale_return, purchase, adjustment, opname, initial, void_restore]
+          enum:
+            [
+              sale,
+              sale_return,
+              purchase,
+              adjustment,
+              opname,
+              initial,
+              void_restore,
+            ]
         qtyDelta:
           type: integer
           description: Signed. Negative means stock out.
@@ -3194,7 +3220,12 @@ components:
         description: { type: string }
         amount: { type: integer, minimum: 1 }
         spentOn: { type: string, format: date }
-        paidFrom: { type: string, enum: [cash, qris, transfer, external], default: external }
+        paidFrom:
+          {
+            type: string,
+            enum: [cash, qris, transfer, external],
+            default: external,
+          }
 
     ExpenseListResponse:
       type: object
@@ -3257,7 +3288,8 @@ components:
         printer:
           type: object
           properties:
-            paperSize: { type: string, enum: [thermal-58, thermal-80, thermal-88] }
+            paperSize:
+              { type: string, enum: [thermal-58, thermal-80, thermal-88] }
             margin: { type: integer }
         offline:
           type: object
@@ -3627,7 +3659,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         actorId: { type: string, format: uuid }
-        action: { type: string, examples: ["transaction.void", "product.price_change"] }
+        action:
+          {
+            type: string,
+            examples: ["transaction.void", "product.price_change"],
+          }
         entityType: { type: string }
         entityId: { type: string, format: uuid }
         beforeData:

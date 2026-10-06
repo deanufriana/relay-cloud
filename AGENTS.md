@@ -11,9 +11,17 @@ interface → postgres`. Money is integer rupiah. Full spec in `PRD-BACKEND.md`.
 | `PRD-BACKEND.md` §6 | business rules — normative. Code comments cite `§N.M`, so match that when you edit |
 | `PRD-BACKEND.md` §14 | Definition of Done, 15 items — the per-endpoint checklist |
 | `PRD-BACKEND.md` §15 | decision log |
+| [`.agents/rules/`](.agents/rules) | agent rules: code organization, clean architecture, and ask-before-assuming |
 
 **The PRD wins over your intuition, and the code wins over the PRD where a deviation is
 registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
+
+### Project rules in `.agents/rules/`
+
+Coding agents must review and strictly follow the workspace rules:
+- [`.agents/rules/code-organization.md`](.agents/rules/code-organization.md): Hexagonal architecture, layer boundaries (`internal/architecture/layering_test.go`), package layout, single composition root (`internal/app/app.go`), and testing conventions.
+- [`.agents/rules/no-backward-compatibility.md`](.agents/rules/no-backward-compatibility.md): No compatibility shims or legacy aliases, strict RFC 7807 problem+json contracts, and clean deprecation cleanup.
+- [`.agents/rules/ask-before-assuming.md`](.agents/rules/ask-before-assuming.md): Guidance for when to stop and ask vs when to proceed, PRD deviations, financial invariant handling, and verification checklist.
 
 ## Commands
 
