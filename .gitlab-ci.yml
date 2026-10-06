@@ -1,8 +1,12 @@
 # Backend pipeline. Mirrors the exit criteria in PRD §13 and §11.4.
 
-stages: [lint, test, build]
+stages: [lint, test, build, deploy]
 
 variables:
+  # SSH deploy defaults (override in GitLab CI/CD Settings -> CI/CD Variables)
+  SSH_USER: "ubuntu"
+  SSH_PORT: "22"
+  DEPLOY_PATH: "/home/ubuntu/project/pos-system/server"
   GO_VERSION: "1.27"
   GOTOOLCHAIN: local
   CGO_ENABLED: "0"
@@ -111,3 +115,18 @@ container:
   script:
     - docker build -t senjapos-api:${CI_COMMIT_SHORT_SHA} .
     - docker run --rm senjapos-api:${CI_COMMIT_SHORT_SHA} /app/api --help || true
+
+deploy:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache openssh-client rsync bash
+  script:
+    - bash scripts/deploy.sh
+  rules:
+    - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+    - if: "$CI_COMMIT_TAG"
+    - when: manual
+      allow_failure: true
+  environment:
+    name: production

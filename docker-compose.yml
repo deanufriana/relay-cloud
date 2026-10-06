@@ -1,9 +1,5 @@
 # Local development stack (PRD §3). `docker compose up` brings up Postgres 16 and the API.
 #
-# MinIO is deliberately NOT started. v1 defaults to STORAGE_DRIVER=local because running
-# an object store for one 2 MB logo and ~300 product photos is real operator overhead for
-# no benefit at this scale (§5.4). Start it only when testing the s3 driver:
-#   docker compose --profile s3 up
 
 services:
   postgres:

@@ -1,39 +1,53 @@
 # AGENTS.md — working guide for coding agents
 
-Go 1.27 + PostgreSQL POS backend. Hexagonal: `http handler → usecase → repository
-interface → postgres`. Money is integer rupiah. Full spec in `PRD-BACKEND.md`.
+Go 1.27 + PostgreSQL POS backend. Hexagonal: `http handler → usecase → repository interface → postgres`. Money is integer rupiah. Full spec in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md).
 
 ## Read before you change anything
 
-| Read | For |
-| ---- | --- |
-| `README.md` | the rules the code enforces, and all 21 documented PRD deviations |
-| `PRD-BACKEND.md` §6 | business rules — normative. Code comments cite `§N.M`, so match that when you edit |
-| `PRD-BACKEND.md` §14 | Definition of Done, 15 items — the per-endpoint checklist |
-| `PRD-BACKEND.md` §15 | decision log |
-| [`.agents/rules/`](.agents/rules) | agent rules: code organization, clean architecture, and ask-before-assuming |
+| Read                                             | For                                                                                |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| [`README.md`](README.md)                         | The rules the code enforces, and all 21 documented PRD deviations                  |
+| [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §6  | Business rules — normative. Code comments cite `§N.M`, so match that when you edit |
+| [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §14 | Definition of Done, 15 items — the per-endpoint checklist                          |
+| [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §15 | Decision log                                                                       |
+| [`docs/openapi.yaml`](docs/openapi.yaml)         | HTTP contract and schema specifications                                            |
+| [`.agents/rules/`](.agents/rules)                | Agent rules: code organization, clean architecture, and ask-before-assuming        |
 
-**The PRD wins over your intuition, and the code wins over the PRD where a deviation is
-registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
+**The PRD wins over your intuition, and the code wins over the PRD where a deviation is registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
 
 ### Project rules in `.agents/rules/`
 
 Coding agents must review and strictly follow the workspace rules:
-- [`.agents/rules/code-organization.md`](.agents/rules/code-organization.md): Hexagonal architecture, layer boundaries (`internal/architecture/layering_test.go`), package layout, single composition root (`internal/app/app.go`), and testing conventions.
-- [`.agents/rules/no-backward-compatibility.md`](.agents/rules/no-backward-compatibility.md): No compatibility shims or legacy aliases, strict RFC 7807 problem+json contracts, and clean deprecation cleanup.
+
+- [`.agents/rules/code-organization.md`](.agents/rules/code-organization.md): Hexagonal architecture, layer boundaries ([`internal/architecture/layering_test.go`](internal/architecture/layering_test.go)), package layout, single composition root ([`internal/app/app.go`](internal/app/app.go)), and testing conventions.
+- [`.agents/rules/no-backward-compatibility.md`](.agents/rules/no-backward-compatibility.md): No compatibility shims or legacy aliases, strict RFC 7807 `problem+json` contracts, single writers for stock/money, and clean deprecation cleanup.
 - [`.agents/rules/ask-before-assuming.md`](.agents/rules/ask-before-assuming.md): Guidance for when to stop and ask vs when to proceed, PRD deviations, financial invariant handling, and verification checklist.
+
+---
 
 ## Commands
 
 ```sh
-make test               # unit only, no DB — run this first, it's fast
+make test               # unit only, no DB — run this first, it's fast (<2s)
 make test-integration   # real postgres via testcontainers, ~20m
 make lint               # go vet + golangci-lint
 make generate           # regenerate dbgen after editing db/queries/*.sql
 make verify-sqlc        # CI's staleness check
+make run                # start API server locally
 ```
 
 `make test` needs no database. `make test-integration` needs Docker.
+
+### Targeted test execution
+
+```sh
+go test ./internal/pkg/money/...                            # test money arithmetic & rounding
+go test -run TestLayeringImports ./internal/architecture/    # test architecture layer boundaries
+go test -run TestTenantRepositoryScope ./internal/repository/ # test repo tenant reflection
+go test ./internal/usecase/... -short                       # test usecases without DB
+```
+
+---
 
 ## Traps
 
@@ -43,21 +57,22 @@ These fail CI or corrupt money. They are not style preferences.
    committed by design (DoD §14.12). `.gitlab-ci.yml` runs `sqlc generate` then
    `git diff --exit-code`. Never hand-edit `internal/adapter/postgres/dbgen/` — it says
    `DO NOT EDIT` and golangci-lint skips it, so nothing will catch a manual edit locally.
+   Guard: `make verify-sqlc`.
 
-2. **Adding a repository method means editing `internal/repository/tenant_test.go`.** It's a
-   reflection-based suite that fails in *both* directions: a store-scoped method with no
+2. **Adding a repository method means editing [`internal/repository/tenant_test.go`](internal/repository/tenant_test.go).** It's a
+   reflection-based suite that fails in _both_ directions: a store-scoped method with no
    declared scope, and a declaration that no longer matches the code. It also enforces
    `context.Context` first and `error` last on every repo method.
 
 3. **Every store-scoped repository method takes `storeID` and uses it in the query.** There is
    no `FindByID(id)` without it. A missing `store_id` predicate is a cross-tenant read.
 
-4. **Never let a float touch money.** `internal/pkg/money` is the only arithmetic site. Tax
+4. **Never let a float touch money.** [`internal/pkg/money`](internal/pkg/money) is the only arithmetic site. Tax
    rates are `int64` basis points (`RateScale = 10_000`). Half-up only — never
    `math.Round`, never banker's rounding. `101 × 50% = 51` and `1 × 50% = 1` are pinned
    because they break under half-even.
 
-5. **The layering rule is enforced by `internal/architecture/layering_test.go`.** No `*gin.Context`
+5. **The layering rule is enforced by [`internal/architecture/layering_test.go`](internal/architecture/layering_test.go).** No `*gin.Context`
    and no `net/http` or `pgx` type may reach a usecase; `domain`/`usecase`/`repository` may not
    import `internal/adapter` at all. `make test` runs it, and it fails on both a bad import and a
    `deny` that no longer matches the code. If you add a layer, add its rule there — a lint
@@ -68,7 +83,7 @@ These fail CI or corrupt money. They are not style preferences.
 6. **An audit-log failure must not roll back an operation that already took money.** Callers
    deliberately discard it (`_ = audit(...)`) — see `usecase/auth.go`, `usecase/stock.go`.
    The one exception is inside the checkout transaction, where nothing has been returned yet,
-   so an audit failure *should* abort the sale.
+   so an audit failure _should_ abort the sale.
 
 7. **Only `StockRepo.ApplyStockChange` may write `products.stock`.** `ProductRepo` has no
    stock setter on purpose and `ProductPatch` omits `Stock`. A new stock mutation that writes
@@ -80,16 +95,18 @@ These fail CI or corrupt money. They are not style preferences.
 
 9. **`Idempotency-Key`'s `Endpoint` must be the route template** (`"POST /transactions/checkout"`),
    never a path with a concrete id, or one key serves different resources. Keys are scoped
-   `(store_id, key, endpoint)` — see deviation #15. A *failed* operation is not recorded, so
+   `(store_id, key, endpoint)` — see deviation #15. A _failed_ operation is not recorded, so
    the client may retry the same key with the same body.
 
-10. **Route order is load-bearing.** `/products/export` before `/products/:id`;
-    `/transactions/checkout` and `/transactions/export` before `/:id`. Gin matches in
-    registration order. `router.go` comments each one.
+10. **Route order is load-bearing.** In [`internal/adapter/http/router.go`](internal/adapter/http/router.go):
+    `/products/export` before `/products/:id`; `/transactions/checkout` and `/transactions/export` before `/:id`.
+    Gin matches in registration order. `router.go` comments each one.
+
+---
 
 ## Load-bearing invariants
 
-Each has a test that fails when broken. Full list in `README.md:99`.
+Each has a test that fails when broken. Full list in [`README.md:99`](README.md#L99).
 
 - `total == subtotal - discount_amount + tax_amount - rounding_discount` — asserted over ~1,800
   combinations **and** enforced as a SQL `CHECK` (`transactions_money_identity`).
@@ -105,22 +122,42 @@ Each has a test that fails when broken. Full list in `README.md:99`.
 - Transactions are append-only; a void/refund posts new movements and never rewrites the
   original row's `business_date`.
 
+---
+
+## Error Handling & HTTP Status Translation
+
+Errors from usecases are translated into RFC 7807 `application/problem+json` by `internal/platform/httpx`:
+
+| Domain Sentinel / Error     | HTTP Status                | RFC 7807 Problem Code            | Usage                                               |
+| --------------------------- | -------------------------- | -------------------------------- | --------------------------------------------------- |
+| `domain.ErrNotFound`        | `404 Not Found`            | `NOT_FOUND`                      | Missing entity for given tenant                     |
+| `domain.StateConflictError` | `409 Conflict`             | `STATE_CONFLICT` / specific code | Illegal state transition or concurrent modification |
+| `domain.ErrUnauthorized`    | `401 Unauthorized`         | `UNAUTHORIZED`                   | Invalid or expired token                            |
+| `domain.ErrForbidden`       | `403 Forbidden`            | `FORBIDDEN`                      | RBAC role lacks permission                          |
+| DTO validation error        | `422 Unprocessable Entity` | `VALIDATION_FAILED`              | Payload syntax valid, but field constraints failed  |
+| Malformed JSON syntax       | `400 Bad Request`          | `BAD_REQUEST`                    | Unparseable body or invalid types                   |
+
+---
+
 ## Adding an endpoint
 
 PRD §14 is the contract; the mechanical path is:
 
-1. SQL in `db/queries/*.sql` → `make generate` → commit `dbgen/`.
-2. Repository interface in `internal/repository/` + Postgres impl in
-   `internal/adapter/postgres/`, `store_id` scoped. **Update `tenant_test.go`.**
-3. Usecase method in `internal/usecase/` — domain errors only, no HTTP types.
-4. Handler + DTO in `internal/adapter/http/{handler,dto}/`. No `pgx`/`sqlc` import.
-5. Register in `api/openapi.yaml` **and** `router.go`. The spec half is not optional:
-   `internal/architecture` builds the real router and fails if a registered route is
-   undocumented, so step 5 cannot be skipped silently.
-6. Wire it in **`internal/app/app.go`**, the single composition root. `cmd/api/main.go` and the
-   integration harness both call `app.Build`, so there is nothing to update twice — a new
-   service is constructed once and both callers get it.
-7. Audit row for any mutation; `Idempotency-Key` for POST/PATCH/DELETE.
+1. **SQL query**: `db/queries/*.sql` $\rightarrow$ `make generate` $\rightarrow$ commit `internal/adapter/postgres/dbgen/`.
+2. **Repository interface**: `internal/repository/` + Postgres impl in `internal/adapter/postgres/`, `store_id` scoped. **Update [`tenant_test.go`](internal/repository/tenant_test.go)**.
+3. **Usecase method**: `internal/usecase/` — domain errors only, no HTTP types.
+4. **Handler + DTO**: `internal/adapter/http/{handler,dto}/`. No `pgx`/`sqlc` import.
+5. **Register contract & route**:
+   - Register in [`docs/openapi.yaml`](docs/openapi.yaml) **and** `router.go`.
+   - The spec half is enforced: `internal/architecture/openapi_test.go` verifies registered routes match the contract.
+   - Respect route ordering in `router.go` (static routes before `:id`).
+6. **Wire composition root**: Wire it in **[`internal/app/app.go`](internal/app/app.go)**, the single composition root. `cmd/api/main.go` and the integration harness both call `app.Build`, so there is nothing to update twice.
+7. **Audit & Idempotency**:
+   - Audit row for any mutation (`_ = audit(...)`).
+   - `Idempotency-Key` for POST/PATCH/DELETE endpoints.
+8. **Verification**: Run `make test`, `make lint`, and `make verify-sqlc`.
+
+---
 
 ## Environment
 
@@ -129,12 +166,12 @@ Run `make hooks` once after cloning. It sets `core.hooksPath` to `.githooks`, wh
 checks CI runs. `core.hooksPath` is per-clone git config and cannot be committed, which is why
 it needs one command rather than arriving with the repo. Bypass with `git commit --no-verify`;
 the hook never rewrites your files, so a rejection leaves your edits intact. Note that
-`make lint` *does* silently skip golangci-lint when it is absent — the hook deliberately does
+`make lint` _does_ silently skip golangci-lint when it is absent — the hook deliberately does
 not, because a gate that quietly does nothing is how the CI lint job went unrun for a year.
 
 Config resolution is **shell export > `.env` > the Makefile `?=` defaults**. The binary
 parses `os.Environ()` only — there is no dotenv loader — so `cp .env.example .env` works
-*because the Makefile `-include`s it and `export`s every key*. Precedence: `DATABASE_URL`
+_because the Makefile `-include`s it and `export`s every key_. Precedence: `DATABASE_URL`
 and `JWT_SECRET` default to `postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`
 and `dev-only-secret-change-me-please-32-chars`, which is why bare `make` works in a
 fresh clone with no `.env`. Both are `envRequired` and validated (JWT ≥ 32 chars,
@@ -142,6 +179,8 @@ fresh clone with no `.env`. Both are `envRequired` and validated (JWT ≥ 32 cha
 
 Toolchain is installed: Go 1.27.1 (`/opt/homebrew/bin/go`), `sqlc` and `golangci-lint`
 in `$(HOME)/go/bin`. Local Postgres runs as role `deanufriana` (see `.env`).
+
+---
 
 ## Known dead code
 
@@ -164,7 +203,7 @@ Config fields that were env-tunable and read by nothing have been **deleted**, n
 the business-date window is the usecase constant `usecase.MaxBusinessDateAgeDays` (365),
 not config — §6.5's 90 days silently capped offline duration.
 
-QRIS is *not* dead code and must not be deleted again: it is modelled as
+QRIS is _not_ dead code and must not be deleted again: it is modelled as
 `money.PaymentMethod`, and the static-QR behaviour lives in the checkout pipeline.
 
 Schema tables `cash_sessions`, `invoice_counters`, `number_blocks` and `expenses` have no
