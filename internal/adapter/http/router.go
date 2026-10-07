@@ -214,7 +214,9 @@ func New(d Deps) *gin.Engine {
 	products := v1.Group("/products", auth, requireStore)
 	products.GET("", hs.product.List)
 	products.POST("", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.Create)
+	products.GET("/lookup", hs.product.LookupGlobal)
 	products.GET("/low-stock", hs.product.LowStock)
+
 	products.GET("/export", hs.product.Export)
 	products.GET("/import-template", hs.product.ImportTemplate)
 	products.POST("/import", adminOnly, hs.product.Import)

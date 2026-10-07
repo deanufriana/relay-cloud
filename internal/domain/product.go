@@ -198,3 +198,13 @@ type InventorySummary struct {
 	TotalValueAtCost   int64
 	TotalValueAtRetail int64
 }
+
+// GlobalProduct represents a shared catalog product by barcode across stores.
+type GlobalProduct struct {
+	Barcode   string
+	Name      string
+	Code      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+

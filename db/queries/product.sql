@@ -195,3 +195,18 @@ LEFT JOIN (
 WHERE p.store_id = sqlc.arg('store_id') AND p.deleted_at IS NULL
   AND p.stock <> COALESCE(mv.total, 0)::integer
 ORDER BY p.code;
+
+-- Global catalog (§shared product lookup by barcode)
+-- name: UpsertGlobalProduct :exec
+INSERT INTO global_products (barcode, name, code, created_at, updated_at)
+VALUES ($1, $2, $3, now(), now())
+ON CONFLICT (barcode) DO UPDATE
+SET name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE global_products.name END,
+    code = CASE WHEN global_products.code = '' THEN EXCLUDED.code ELSE global_products.code END,
+    updated_at = now();
+
+-- name: GetGlobalProductByBarcode :one
+SELECT barcode, name, code, created_at, updated_at
+FROM global_products
+WHERE barcode = $1;
+

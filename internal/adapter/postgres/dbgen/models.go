@@ -117,6 +117,14 @@ type ExpenseCategory struct {
 	ServerSeq int64
 }
 
+type GlobalProduct struct {
+	Barcode   string
+	Name      string
+	Code      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	Key          string
 	StoreID      pgtype.UUID

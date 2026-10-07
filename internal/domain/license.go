@@ -115,7 +115,7 @@ func (l License) DeviceSeatsExhausted(activeSeats int, deviceID uuid.UUID, held 
 // discovering at the counter that its cached licence ran out overnight. It bounds how stale a
 // claim may be, nothing more, selling is never gated at all, so this is about how long the
 // app trusts its own memory, not about whether it lets anyone sell.
-const GraceDays = 14
+const GraceDays = 30
 
 // CanUseManagement is the one question the UI asks: may this terminal change prices, read
 // reports and add products?

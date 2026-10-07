@@ -97,8 +97,26 @@ func (h *ProductHandler) LowStock(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: dto.ProductsFrom(items)})
 }
 
+// LookupGlobal handles GET /products/lookup.
+func (h *ProductHandler) LookupGlobal(c *gin.Context) {
+	ctx := c.Request.Context()
+	barcode := strings.TrimSpace(c.Query("barcode"))
+	if barcode == "" {
+		httpx.Fail(c, domain.NewValidation("barcode query parameter is required",
+			domain.FieldError{Field: "barcode", Message: "cannot be empty"}))
+		return
+	}
+	p, err := h.products.LookupGlobal(ctx, middleware.MustActor(c), barcode)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, dto.GlobalProductFrom(p))
+}
+
 // Get handles GET /products/:id.
 func (h *ProductHandler) Get(c *gin.Context) {
+
 	ctx := c.Request.Context()
 
 	id, ok := pathUUID(c, "id")

@@ -363,9 +363,16 @@ func (s *productService) ImportProducts(
 				}
 			}
 			report.Success++
-			_ = created
+			if created.Barcode != "" {
+				_ = repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
+					Barcode: created.Barcode,
+					Name:    created.Name,
+					Code:    created.Code,
+				})
+			}
 		}
 		return nil
+
 	})
 	if err != nil {
 		return ImportReport{}, err

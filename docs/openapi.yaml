@@ -920,6 +920,30 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /products/lookup:
+    get:
+      tags: [Products]
+      summary: Lookup product by barcode from the global shared catalog.
+      description: |
+        Returns shared product identity (name, code/suggested SKU) for a barcode.
+        Useful for pre-filling product details when adding new products across stores.
+      parameters:
+        - name: barcode
+          in: query
+          required: true
+          schema: { type: string }
+      x-implementation: done
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GlobalProduct" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   /products/{id}:
     parameters:
       - name: id
@@ -3000,6 +3024,14 @@ components:
         data:
           type: array
           items: { $ref: "#/components/schemas/ExpenseCategory" }
+
+    GlobalProduct:
+      type: object
+      required: [barcode, name, code]
+      properties:
+        barcode: { type: string }
+        name: { type: string }
+        code: { type: string }
 
     Product:
       type: object

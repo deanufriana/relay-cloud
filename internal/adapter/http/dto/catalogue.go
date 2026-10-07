@@ -202,3 +202,18 @@ func MovementsFrom(items []domain.StockMovement) []StockMovementResponse {
 	}
 	return out
 }
+
+type GlobalProductResponse struct {
+	Barcode string `json:"barcode"`
+	Name    string `json:"name"`
+	Code    string `json:"code"`
+}
+
+func GlobalProductFrom(p domain.GlobalProduct) GlobalProductResponse {
+	return GlobalProductResponse{
+		Barcode: p.Barcode,
+		Name:    p.Name,
+		Code:    p.Code,
+	}
+}
+

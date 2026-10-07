@@ -310,3 +310,30 @@ func allowlistedSort(requested string, allowed map[string]bool) string {
 	}
 	return "name"
 }
+
+func (r *productRepo) UpsertGlobal(ctx context.Context, p domain.GlobalProduct) error {
+	err := r.q.UpsertGlobalProduct(ctx, dbgen.UpsertGlobalProductParams{
+		Barcode: p.Barcode,
+		Name:    p.Name,
+		Code:    p.Code,
+	})
+	if err != nil {
+		return toDBErr(err)
+	}
+	return nil
+}
+
+func (r *productRepo) GetGlobalByBarcode(ctx context.Context, barcode string) (domain.GlobalProduct, error) {
+	row, err := r.q.GetGlobalProductByBarcode(ctx, barcode)
+	if err != nil {
+		return domain.GlobalProduct{}, toDBErr(err)
+	}
+	return domain.GlobalProduct{
+		Barcode:   row.Barcode,
+		Name:      row.Name,
+		Code:      row.Code,
+		CreatedAt: row.CreatedAt.Time.UTC(),
+		UpdatedAt: row.UpdatedAt.Time.UTC(),
+	}, nil
+}
+

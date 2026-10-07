@@ -25,6 +25,8 @@ type ProductUsecase interface {
 	// ImportProducts validates the whole file, then inserts the valid rows in one
 	// transaction, returning a per-row report (§10.2).
 	ImportProducts(ctx context.Context, actor domain.Actor, data []byte, fileName string) (ImportReport, error)
+	// LookupGlobal looks up a product by barcode in the shared global catalog.
+	LookupGlobal(ctx context.Context, actor domain.Actor, barcode string) (domain.GlobalProduct, error)
 }
 
 type productService struct {
@@ -123,6 +125,13 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 
 		created, err := s.createWithStock(ctx, actor, product, in.OpeningStock)
 		if err == nil {
+			if created.Barcode != "" {
+				_ = s.repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
+					Barcode: created.Barcode,
+					Name:    created.Name,
+					Code:    created.Code,
+				})
+			}
 			_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
 				ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 				Action: "product.create", EntityType: "product", EntityID: &created.ID,
@@ -225,6 +234,13 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 	if err != nil {
 		return domain.Product{}, err
 	}
+	if updated.Barcode != "" {
+		_ = s.repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
+			Barcode: updated.Barcode,
+			Name:    updated.Name,
+			Code:    updated.Code,
+		})
+	}
 
 	// Price changes get their own audit action because they are the change an owner
 	// actually investigates (§5.4).
@@ -312,6 +328,18 @@ func (s *productService) Export(ctx context.Context, actor domain.Actor, f domai
 		return nil, err
 	}
 	return s.repos.Product.Export(ctx, actor.StoreID, f)
+}
+
+func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, barcode string) (domain.GlobalProduct, error) {
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return domain.GlobalProduct{}, err
+	}
+	barcode = strings.TrimSpace(barcode)
+	if barcode == "" {
+		return domain.GlobalProduct{}, domain.NewValidation("barcode query parameter is required",
+			domain.FieldError{Field: "barcode", Message: "cannot be empty"})
+	}
+	return s.repos.Product.GetGlobalByBarcode(ctx, barcode)
 }
 
 // checkCategoryAndUnit rejects ids that do not belong to this store. Without this a

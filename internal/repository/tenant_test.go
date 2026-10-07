@@ -102,6 +102,9 @@ var storeScopeDecl = map[string]struct {
 	"ProductRepo.CountTransactions": {scopeParam, 1, "params are (storeID, productID)"},
 	"ProductRepo.InventorySummary":  {scopeParam, 1, "parameter is the store id"},
 	"ProductRepo.Export":            {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.UpsertGlobal":        {scopeNone, 0, "global product catalog is shared across all stores"},
+	"ProductRepo.GetGlobalByBarcode": {scopeNone, 0, "global product catalog is shared across all stores"},
+
 
 	"StockRepo.Lock":             {scopeParam, 1, "parameter is the store id"},
 	"StockRepo.ApplyStockChange": {scopeEntity, 1, "domain.Movement carries its own StoreID"},

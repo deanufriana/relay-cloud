@@ -61,7 +61,12 @@ type ProductRepo interface {
 	InventorySummary(ctx context.Context, storeID uuid.UUID) (domain.InventorySummary, error)
 	// Export returns the whole filtered set with no pagination, for XLSX/CSV export.
 	Export(ctx context.Context, storeID uuid.UUID, f domain.ProductFilter) ([]domain.Product, error)
+	// UpsertGlobal inserts or updates the global barcode catalog.
+	UpsertGlobal(ctx context.Context, p domain.GlobalProduct) error
+	// GetGlobalByBarcode reads from the global catalog by barcode.
+	GetGlobalByBarcode(ctx context.Context, barcode string) (domain.GlobalProduct, error)
 }
+
 
 // StockRepo owns the append-only movement ledger and is the ONLY writer of
 // products.stock (§5.5).

@@ -87,6 +87,7 @@ type Querier interface {
 	GetDevice(ctx context.Context, arg GetDeviceParams) (Device, error)
 	GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams) (Device, error)
 	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
+	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error)
 	// §8.5.1 request-level idempotency.
 	//
 	// This table is deliberately SEPARATE from the sync op_id mechanism (§8.5.2). Sharing a
@@ -214,6 +215,8 @@ type Querier interface {
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
 	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
+	// Global catalog (§shared product lookup by barcode)
+	UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error
 	// A terminal holding a seat already is not a new seat: this is what makes checking the
 	// licence idempotent, so a till that boots fifty times a day still counts once.
 	UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error)

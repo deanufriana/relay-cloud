@@ -231,6 +231,25 @@ func (q *Queries) FindStockInvariantBreaches(ctx context.Context, storeID pgtype
 	return items, nil
 }
 
+const getGlobalProductByBarcode = `-- name: GetGlobalProductByBarcode :one
+SELECT barcode, name, code, created_at, updated_at
+FROM global_products
+WHERE barcode = $1
+`
+
+func (q *Queries) GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error) {
+	row := q.db.QueryRow(ctx, getGlobalProductByBarcode, barcode)
+	var i GlobalProduct
+	err := row.Scan(
+		&i.Barcode,
+		&i.Name,
+		&i.Code,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getProduct = `-- name: GetProduct :one
 SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, stock, min_stock, is_active, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -999,4 +1018,25 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		&i.ServerSeq,
 	)
 	return i, err
+}
+
+const upsertGlobalProduct = `-- name: UpsertGlobalProduct :exec
+INSERT INTO global_products (barcode, name, code, created_at, updated_at)
+VALUES ($1, $2, $3, now(), now())
+ON CONFLICT (barcode) DO UPDATE
+SET name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE global_products.name END,
+    code = CASE WHEN global_products.code = '' THEN EXCLUDED.code ELSE global_products.code END,
+    updated_at = now()
+`
+
+type UpsertGlobalProductParams struct {
+	Barcode string
+	Name    string
+	Code    string
+}
+
+// Global catalog (§shared product lookup by barcode)
+func (q *Queries) UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error {
+	_, err := q.db.Exec(ctx, upsertGlobalProduct, arg.Barcode, arg.Name, arg.Code)
+	return err
 }
