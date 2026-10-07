@@ -118,6 +118,7 @@ type TransactionResponse struct {
 	IsSyncedOffline bool   `json:"isSyncedOffline"`
 	SyncWarning     string `json:"syncWarning,omitempty"`
 	CreatedAt       string `json:"createdAt"`
+	ItemsSold       int64  `json:"itemsSold"`
 
 	Items []TransactionItemResponse `json:"items,omitempty"`
 	// Adjustments is populated by GET /transactions/:id and the receipt, not by the list.
@@ -149,6 +150,7 @@ func TransactionFrom(t domain.Transaction) TransactionResponse {
 		IsSyncedOffline:  t.IsSyncedOffline,
 		SyncWarning:      t.SyncWarning,
 		CreatedAt:        t.CreatedAt.Format(rfc3339),
+		ItemsSold:        t.ItemsSold,
 	}
 	// Nulls are emitted as empty strings rather than null so the frontend can treat every
 	// id as a string without a null check.

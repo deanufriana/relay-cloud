@@ -120,6 +120,9 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 			items = append(items, transactionItemFrom(itemRow))
 		}
 		created.Items = items
+		for _, it := range items {
+			created.ItemsSold += int64(it.Qty)
+		}
 
 		// 6. stock, through the single writer. The rows are already locked by step 1, so the
 		//    re-lock inside ApplyStockChange is a no-op and the projected values are the ones
@@ -166,6 +169,9 @@ func (r *txnRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Transa
 		return domain.Transaction{}, err
 	}
 	txn.Items = items
+	for _, it := range items {
+		txn.ItemsSold += int64(it.Qty)
+	}
 	return txn, nil
 }
 

@@ -598,8 +598,9 @@ func (q *Queries) ListTransactionRefunds(ctx context.Context, arg ListTransactio
 
 const listTransactions = `-- name: ListTransactions :many
 SELECT t.id, t.store_id, t.invoice_no, t.customer_id, t.customer_name, t.cashier_id, t.cashier_name, t.device_id, t.subtotal, t.discount_type, t.discount_value, t.discount_amount, t.tax_rate, t.tax_amount, t.total, t.paid_amount, t.change_amount, t.payment_method, t.status, t.note, t.business_date, t.client_created_at, t.created_at, t.updated_at, t.deleted_at, t.server_seq, t.is_synced_offline, t.sync_warning, t.rounding_discount,
-  (SELECT COALESCE(sum(ti.qty), 0) FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
+  (SELECT COALESCE(sum(ti.qty), 0)::bigint FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
 FROM transactions t
+
 WHERE t.store_id = $1 AND t.deleted_at IS NULL
   AND ($2::date IS NULL OR t.business_date >= $2::date)
   AND ($3::date IS NULL OR t.business_date <= $3::date)
@@ -660,7 +661,7 @@ type ListTransactionsRow struct {
 	IsSyncedOffline  bool
 	SyncWarning      string
 	RoundingDiscount int64
-	ItemsSold        interface{}
+	ItemsSold        int64
 }
 
 // §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the

@@ -39,8 +39,10 @@ func transactionListFrom(row dbgen.ListTransactionsRow) domain.Transaction {
 		ServerSeq:        row.ServerSeq,
 		IsSyncedOffline:  row.IsSyncedOffline,
 		SyncWarning:      row.SyncWarning,
+		ItemsSold:        row.ItemsSold,
 	}
 }
+
 
 // transactionInsertParams builds the INSERT for a checkout. Every money field comes from
 // the server-side pipeline; nothing here is client-supplied.

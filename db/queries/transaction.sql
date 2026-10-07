@@ -101,8 +101,9 @@ ORDER BY created_at, id;
 -- supporting index (store_id, business_date DESC, id DESC).
 -- name: ListTransactions :many
 SELECT t.*,
-  (SELECT COALESCE(sum(ti.qty), 0) FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
+  (SELECT COALESCE(sum(ti.qty), 0)::bigint FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
 FROM transactions t
+
 WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
   AND (sqlc.narg('from')::date IS NULL OR t.business_date >= sqlc.narg('from')::date)
   AND (sqlc.narg('to')::date IS NULL OR t.business_date <= sqlc.narg('to')::date)

@@ -3254,9 +3254,14 @@ components:
           type: string
           description: e.g. `oversell`, `qris_offline_unverified`, `product_deleted`.
         createdAt: { type: string, format: date-time }
+        itemsSold:
+          type: integer
+          format: int64
+          description: Total quantity of items sold in the transaction.
         items:
           type: array
           items: { $ref: "#/components/schemas/TransactionItem" }
+
 
     TransactionDetail:
       allOf:
