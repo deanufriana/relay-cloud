@@ -37,6 +37,9 @@ type LicenseUsecase interface {
 	RedeemKey(ctx context.Context, actor domain.Actor, rawKey string, deviceID uuid.UUID) (LicenseView, error)
 	// CreateKey mints a key. Super-admin only: the vendor issues keys, a store redeems one.
 	CreateKey(ctx context.Context, actor domain.Actor, in CreateKeyInput) (IssuedKey, error)
+	// Grant sets a named store's licence directly. Super-admin only: the vendor back office,
+	// applied after a manual transfer, so no key is minted and no terminal is touched.
+	Grant(ctx context.Context, actor domain.Actor, in GrantInput) (domain.License, error)
 	Revoke(ctx context.Context, actor domain.Actor) error
 }
 
@@ -64,7 +67,7 @@ type LicenseView struct {
 	DeviceSeats int                 `json:"deviceSeats"`
 	ActiveSeats int                 `json:"activeSeats"`
 	StartsAt    time.Time           `json:"startsAt"`
-	ExpiresAt   time.Time           `json:"expiresAt"`
+	ExpiresAt   *time.Time          `json:"expiresAt"`
 	GraceUntil  time.Time           `json:"graceUntil"`
 	IssuedAt    time.Time           `json:"issuedAt"`
 	// PublicKey travels with the claim so a client provisioned before a key rotation can
@@ -95,6 +98,20 @@ type CreateKeyInput struct {
 	DeviceSeats int
 }
 
+// GrantInput sets a named store's licence from the vendor back office. Empty fields take the same
+// defaults as Activate, and a zero store id is an error rather than a default.
+//
+// Perpetual is the offline tier's one-time purchase: the licence never expires. It is only valid
+// with ModeOffline, because a subscription with no end date is not a thing the vendor sells.
+type GrantInput struct {
+	StoreID     uuid.UUID
+	Plan        domain.Plan
+	Mode        domain.LicenseMode
+	Months      int
+	DeviceSeats int
+	Perpetual   bool
+}
+
 // IssuedKey carries the raw key exactly once. It is never stored or returned again: only its
 // hash is kept, so this value is the vendor's only chance to record it.
 type IssuedKey struct {
@@ -115,7 +132,7 @@ type licensePayload struct {
 	DeviceSeats int                 `json:"deviceSeats"`
 	ActiveSeats int                 `json:"activeSeats"`
 	StartsAt    time.Time           `json:"startsAt"`
-	ExpiresAt   time.Time           `json:"expiresAt"`
+	ExpiresAt   *time.Time          `json:"expiresAt"`
 	GraceUntil  time.Time           `json:"graceUntil"`
 	IssuedAt    time.Time           `json:"issuedAt"`
 }
@@ -236,7 +253,9 @@ func (s *licenseService) resolve(
 		IssuedAt:    now,
 	}
 	if state != domain.LicenseActive {
-		view.GraceUntil = lic.GraceDeadline()
+		if deadline := lic.GraceDeadline(); deadline != nil {
+			view.GraceUntil = *deadline
+		}
 	}
 	return view, nil
 }
@@ -324,7 +343,8 @@ func (s *licenseService) Activate(
 	now := s.now()
 	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
 
-	lic, err := s.repos.License.Renew(ctx, actor.StoreID, plan, mode, seats, now.AddDate(0, months, 0))
+	expiresAt := now.AddDate(0, months, 0)
+	lic, err := s.repos.License.Renew(ctx, actor.StoreID, plan, mode, seats, &expiresAt)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			// No row to renew means the store never asked for a status, so activation
@@ -336,7 +356,7 @@ func (s *licenseService) Activate(
 				Mode:        mode,
 				DeviceSeats: seats,
 				StartsAt:    now,
-				ExpiresAt:   now.AddDate(0, months, 0),
+				ExpiresAt:   &expiresAt,
 			})
 		}
 		if err != nil {
@@ -416,8 +436,9 @@ func (s *licenseService) RedeemKey(
 
 	now := s.now()
 	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
+	expiresAt := now.AddDate(0, key.Months, 0)
 	lic, err := s.repos.License.Renew(
-		ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, now.AddDate(0, key.Months, 0),
+		ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, &expiresAt,
 	)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -428,7 +449,7 @@ func (s *licenseService) RedeemKey(
 				Mode:        key.Mode,
 				DeviceSeats: key.DeviceSeats,
 				StartsAt:    now,
-				ExpiresAt:   now.AddDate(0, key.Months, 0),
+				ExpiresAt:   &expiresAt,
 			})
 		}
 		if err != nil {
@@ -500,6 +521,103 @@ func (s *licenseService) CreateKey(
 	return IssuedKey{RawKey: raw, Key: key}, nil
 }
 
+// Grant sets a named store's licence. Super-admin only: this is the vendor's back office, so a
+// store owner cannot grant themselves the online tier. No key is minted and no terminal is
+// touched; the change is read by the next GET /license/status, which is the owner's login.
+func (s *licenseService) Grant(
+	ctx context.Context, actor domain.Actor, in GrantInput,
+) (domain.License, error) {
+	if !actor.IsSuperAdmin {
+		return domain.License{}, domain.ErrForbidden
+	}
+	if in.StoreID == uuid.Nil {
+		return domain.License{}, domain.NewValidation("storeId is required",
+			domain.FieldError{Field: "storeId", Message: "a grant names the store it applies to"})
+	}
+
+	plan := in.Plan
+	if plan == "" {
+		plan = domain.PlanStandard
+	}
+	if plan != domain.PlanTrial && plan != domain.PlanStandard {
+		return domain.License{}, domain.NewValidation("unknown plan",
+			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
+	}
+	mode := in.Mode
+	if mode == "" {
+		mode = domain.ModeOnline
+	}
+	if mode != domain.ModeOffline && mode != domain.ModeOnline {
+		return domain.License{}, domain.NewValidation("unknown mode",
+			domain.FieldError{Field: "mode", Message: "must be offline or online"})
+	}
+	seats := in.DeviceSeats
+	if seats <= 0 {
+		seats = domain.StandardSeats
+	}
+	if seats > 500 {
+		return domain.License{}, domain.NewValidation("too many seats",
+			domain.FieldError{Field: "deviceSeats", Message: "must be 500 or fewer"})
+	}
+	months := in.Months
+	if in.Perpetual && mode != domain.ModeOffline {
+		return domain.License{}, domain.NewValidation("perpetual needs the offline tier",
+			domain.FieldError{Field: "perpetual", Message: "a perpetual licence is offline only"})
+	}
+	if !in.Perpetual {
+		if months <= 0 {
+			months = 1
+		}
+		if months > 120 {
+			return domain.License{}, domain.NewValidation("term too long",
+				domain.FieldError{Field: "months", Message: "must be 120 or fewer"})
+		}
+	}
+
+	// A super admin may name any store; requireStoreAccess confirms it exists so a typo is a
+	// not-found rather than a licence row pointing at nothing.
+	if err := requireStoreAccess(ctx, s.repos, actor, in.StoreID); err != nil {
+		return domain.License{}, err
+	}
+
+	now := s.now()
+	before, _ := s.repos.License.GetLive(ctx, in.StoreID)
+
+	// A perpetual grant has no end date at all: nil expires_at is what the client reads as
+	// "never expires".
+	var expiresAt *time.Time
+	if !in.Perpetual {
+		end := now.AddDate(0, months, 0)
+		expiresAt = &end
+	}
+
+	lic, err := s.repos.License.Renew(ctx, in.StoreID, plan, mode, seats, expiresAt)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			lic, err = s.repos.License.Create(ctx, domain.License{
+				ID:          uuid.New(),
+				StoreID:     in.StoreID,
+				Plan:        plan,
+				Mode:        mode,
+				DeviceSeats: seats,
+				StartsAt:    now,
+				ExpiresAt:   expiresAt,
+			})
+		}
+		if err != nil {
+			return domain.License{}, err
+		}
+	}
+
+	// The actor is the vendor, not a store user, so the audit names the target store and carries
+	// no actor id: auditLicenseChange omits a nil one.
+	if err := s.auditLicenseChange(ctx, domain.Actor{StoreID: in.StoreID}, "license.grant", lic.ID,
+		licenseAuditState(before), licenseAuditState(lic)); err != nil {
+		return domain.License{}, err
+	}
+	return lic, nil
+}
+
 // newActivationKey mints a raw key and the hash that is stored. Ten random bytes become sixteen
 // base32 characters, grouped so a human can read them off a screen and type them.
 func newActivationKey() (raw, hash string, err error) {
@@ -531,17 +649,23 @@ func (s *licenseService) auditLicenseChange(
 	ctx context.Context, actor domain.Actor, action string, entityID uuid.UUID,
 	before, after string,
 ) error {
-	storeID, actorID := actor.StoreID, actor.UserID
-	return s.repos.Audit.Create(ctx, repository.AuditEntry{
+	storeID := actor.StoreID
+	entry := repository.AuditEntry{
 		ID:         uuid.New(),
 		StoreID:    &storeID,
-		ActorID:    &actorID,
 		Action:     action,
 		EntityType: "license",
 		EntityID:   &entityID,
 		Before:     []byte(before),
 		After:      []byte(after),
-	})
+	}
+	// The vendor back office (Grant) has no user behind it and audit_logs.actor_id is nullable,
+	// so an absent actor is written as NULL rather than a uuid that references nothing.
+	if actor.UserID != uuid.Nil {
+		actorID := actor.UserID
+		entry.ActorID = &actorID
+	}
+	return s.repos.Audit.Create(ctx, entry)
 }
 
 // licenseAuditState is the audit's before/after value: the numbers a shop argues about.

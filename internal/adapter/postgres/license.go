@@ -33,7 +33,7 @@ func (r *licenseRepo) Create(ctx context.Context, l domain.License) (domain.Lice
 		Mode:        string(l.Mode),
 		DeviceSeats: int32(l.DeviceSeats),
 		StartsAt:    toTimestamptz(l.StartsAt),
-		ExpiresAt:   toTimestamptz(l.ExpiresAt),
+		ExpiresAt:   tsOrNil(l.ExpiresAt),
 	})
 	if err != nil {
 		return domain.License{}, toDBErr(err)
@@ -43,13 +43,13 @@ func (r *licenseRepo) Create(ctx context.Context, l domain.License) (domain.Lice
 
 func (r *licenseRepo) Renew(
 	ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode,
-	seats int, expiresAt time.Time,
+	seats int, expiresAt *time.Time,
 ) (domain.License, error) {
 	row, err := r.q.RenewLicense(ctx, dbgen.RenewLicenseParams{
 		Plan:        string(plan),
 		Mode:        string(mode),
 		DeviceSeats: int32(seats),
-		ExpiresAt:   toTimestamptz(expiresAt),
+		ExpiresAt:   tsOrNil(expiresAt),
 		StoreID:     toUUID(storeID),
 	})
 	if err != nil {
@@ -108,7 +108,7 @@ func licenseFrom(row dbgen.License) domain.License {
 		Mode:        domain.LicenseMode(row.Mode),
 		DeviceSeats: int(row.DeviceSeats),
 		StartsAt:    row.StartsAt.Time.UTC(),
-		ExpiresAt:   row.ExpiresAt.Time.UTC(),
+		ExpiresAt:   tsPtr(row.ExpiresAt),
 		RevokedAt:   tsPtr(row.RevokedAt),
 		CreatedAt:   row.CreatedAt.Time.UTC(),
 		UpdatedAt:   row.UpdatedAt.Time.UTC(),

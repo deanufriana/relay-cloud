@@ -84,18 +84,24 @@ type License struct {
 	Mode        LicenseMode
 	DeviceSeats int
 	StartsAt    time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// ExpiresAt is the end of the term. NULL means the licence never expires, which is the
+	// offline tier: a one-time purchase with no end date.
+	ExpiresAt *time.Time
+	RevokedAt *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Expired reports whether the licence is past its term, ignoring the grace window.
 //
+// A licence with no ExpiresAt (perpetual, the offline tier) never expires.
+//
 // The grace is a domain decision rather than a config value on purpose: the number encodes a
 // commercial promise about what happens to a shop whose internet is down, and a promise does
 // not belong in an environment variable.
-func (l License) Expired(now time.Time) bool { return !now.Before(l.ExpiresAt) }
+func (l License) Expired(now time.Time) bool {
+	return l.ExpiresAt != nil && !now.Before(*l.ExpiresAt)
+}
 
 // State is the licence's state for a store, and is the single place the ladder is decided.
 func (l License) State(now time.Time) LicenseState {
@@ -164,7 +170,7 @@ type LicenseStatus struct {
 	DeviceSeats int
 	ActiveSeats int
 	StartsAt    time.Time
-	ExpiresAt   time.Time
+	ExpiresAt   *time.Time
 	// GraceUntil is how long a terminal may keep honouring this claim from cache, the
 	// deadline, not the licence's own end. Zero when the licence is active, since nothing is
 	// being cached for later.
@@ -180,6 +186,7 @@ type LicenseStatus struct {
 // Inserted on first status check rather than at store creation, so a store that never
 // launched the app has no licence and the migration stays about schema.
 func NewTrialLicense(storeID uuid.UUID, now time.Time) License {
+	expiresAt := now.Add(TrialDays * 24 * time.Hour)
 	return License{
 		ID:          uuid.New(),
 		StoreID:     storeID,
@@ -187,9 +194,16 @@ func NewTrialLicense(storeID uuid.UUID, now time.Time) License {
 		Mode:        ModeOnline,
 		DeviceSeats: TrialSeats,
 		StartsAt:    now,
-		ExpiresAt:   now.Add(TrialDays * 24 * time.Hour),
+		ExpiresAt:   &expiresAt,
 	}
 }
 
-// GraceDeadline is when a licence's management features close.
-func (l License) GraceDeadline() time.Time { return l.ExpiresAt.Add(GraceDays * 24 * time.Hour) }
+// GraceDeadline is when a licence's management features close, or nil for a perpetual licence
+// that never closes them.
+func (l License) GraceDeadline() *time.Time {
+	if l.ExpiresAt == nil {
+		return nil
+	}
+	deadline := l.ExpiresAt.Add(GraceDays * 24 * time.Hour)
+	return &deadline
+}

@@ -159,7 +159,7 @@ type LicenseRepo interface {
 	// a normal answer, and it is what makes the trial an insert rather than a special case.
 	GetLive(ctx context.Context, storeID uuid.UUID) (domain.License, error)
 	Create(ctx context.Context, l domain.License) (domain.License, error)
-	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt time.Time) (domain.License, error)
+	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt *time.Time) (domain.License, error)
 	Revoke(ctx context.Context, storeID uuid.UUID) error
 	CountSeats(ctx context.Context, licenseID uuid.UUID) (int, error)
 	GetSeat(ctx context.Context, licenseID, deviceID uuid.UUID) (domain.LicenseSeat, error)

@@ -21,8 +21,9 @@ func at(y int, m time.Month, d int) time.Time {
 // everything is open, past the term but inside the grace everything is still open, and past
 // the grace only the register keeps working.
 func TestLicenseStateIsTheLadder(t *testing.T) {
+	expiry := at(2026, time.November, 1)
 	lic := License{Plan: PlanStandard, DeviceSeats: 2,
-		StartsAt: at(2026, time.October, 1), ExpiresAt: at(2026, time.November, 1)}
+		StartsAt: at(2026, time.October, 1), ExpiresAt: &expiry}
 
 	cases := []struct {
 		name string
@@ -59,10 +60,35 @@ func TestLicenseStateIsTheLadder(t *testing.T) {
 }
 
 func TestGraceDeadlineIsAfterTheTerm(t *testing.T) {
-	lic := License{ExpiresAt: at(2026, time.November, 1)}
-	want := lic.ExpiresAt.Add(GraceDays * 24 * time.Hour)
-	if got := lic.GraceDeadline(); !got.Equal(want) {
-		t.Errorf("GraceDeadline() = %s, want %s", got, want)
+	expiry := at(2026, time.November, 1)
+	lic := License{ExpiresAt: &expiry}
+	want := expiry.Add(GraceDays * 24 * time.Hour)
+	got := lic.GraceDeadline()
+	if got == nil || !got.Equal(want) {
+		t.Errorf("GraceDeadline() = %v, want %s", got, want)
+	}
+}
+
+// TestPerpetualLicenceNeverExpires is the offline tier: a one-time purchase with no end date.
+// It stays active however far the clock moves, and it has no grace deadline to reach.
+func TestPerpetualLicenceNeverExpires(t *testing.T) {
+	lic := License{Plan: PlanStandard, Mode: ModeOffline, DeviceSeats: 2,
+		StartsAt: at(2026, time.October, 1)}
+
+	for _, now := range []time.Time{
+		at(2026, time.October, 20),
+		at(2030, time.January, 1),
+		at(2999, time.January, 1),
+	} {
+		if got := lic.State(now); got != LicenseActive {
+			t.Errorf("State(%s) = %q, want %q", now.Format(time.DateOnly), got, LicenseActive)
+		}
+	}
+	if lic.GraceDeadline() != nil {
+		t.Error("a perpetual licence has no grace deadline")
+	}
+	if lic.Expired(at(2999, time.January, 1)) {
+		t.Error("a perpetual licence must never expire")
 	}
 }
 
@@ -108,8 +134,8 @@ func TestTrialIsThirtyDaysAndOneSeat(t *testing.T) {
 	if lic.DeviceSeats != TrialSeats {
 		t.Errorf("DeviceSeats = %d, want %d", lic.DeviceSeats, TrialSeats)
 	}
-	if !lic.ExpiresAt.Equal(now.AddDate(0, 0, TrialDays)) {
-		t.Errorf("ExpiresAt = %s, want %s", lic.ExpiresAt, now.AddDate(0, 0, TrialDays))
+	if lic.ExpiresAt == nil || !lic.ExpiresAt.Equal(now.AddDate(0, 0, TrialDays)) {
+		t.Errorf("ExpiresAt = %v, want %s", lic.ExpiresAt, now.AddDate(0, 0, TrialDays))
 	}
 	if lic.StoreID != licStore {
 		t.Errorf("StoreID = %s, want the store it was created for", lic.StoreID)

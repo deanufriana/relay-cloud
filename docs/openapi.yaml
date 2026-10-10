@@ -3509,7 +3509,7 @@ components:
       enum: [held, assigned, exhausted]
     LicenseStatusResponse:
       type: object
-      required: [storeId, deviceId, plan, state, seat, deviceSeats, activeSeats, startsAt, expiresAt, issuedAt, publicKey, claim]
+      required: [storeId, deviceId, plan, state, seat, deviceSeats, activeSeats, startsAt, issuedAt, publicKey, claim]
       properties:
         storeId: { type: string, format: uuid }
         deviceId: { type: string, format: uuid }
@@ -3523,7 +3523,11 @@ components:
           type: integer
           description: How many terminals are currently holding one.
         startsAt: { type: string, format: date-time }
-        expiresAt: { type: string, format: date-time }
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "NULL means the licence never expires: the perpetual offline tier."
         graceUntil:
           type: string
           format: date-time
