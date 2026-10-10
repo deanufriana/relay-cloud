@@ -46,7 +46,6 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, w.Code)
 	})
 
-
 	t.Run("returns 404 when product is not found in global catalog", func(t *testing.T) {
 		mockUC := &mockProductUsecase{
 			lookupFn: func(ctx context.Context, actor domain.Actor, barcode string) (domain.GlobalProduct, error) {

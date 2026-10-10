@@ -24,15 +24,16 @@ func (q *Queries) CountActiveSeats(ctx context.Context, licenseID pgtype.UUID) (
 }
 
 const createLicense = `-- name: CreateLicense :one
-INSERT INTO licenses (id, store_id, plan, device_seats, starts_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at
+INSERT INTO licenses (id, store_id, plan, mode, device_seats, starts_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode
 `
 
 type CreateLicenseParams struct {
 	ID          pgtype.UUID
 	StoreID     pgtype.UUID
 	Plan        string
+	Mode        string
 	DeviceSeats int32
 	StartsAt    pgtype.Timestamptz
 	ExpiresAt   pgtype.Timestamptz
@@ -43,6 +44,7 @@ func (q *Queries) CreateLicense(ctx context.Context, arg CreateLicenseParams) (L
 		arg.ID,
 		arg.StoreID,
 		arg.Plan,
+		arg.Mode,
 		arg.DeviceSeats,
 		arg.StartsAt,
 		arg.ExpiresAt,
@@ -59,12 +61,73 @@ func (q *Queries) CreateLicense(ctx context.Context, arg CreateLicenseParams) (L
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Mode,
+	)
+	return i, err
+}
+
+const createLicenseKey = `-- name: CreateLicenseKey :one
+INSERT INTO license_keys (id, key_hash, plan, mode, months, device_seats)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, key_hash, plan, mode, months, device_seats, used_at, used_store_id, created_at
+`
+
+type CreateLicenseKeyParams struct {
+	ID          pgtype.UUID
+	KeyHash     string
+	Plan        string
+	Mode        string
+	Months      int32
+	DeviceSeats int32
+}
+
+func (q *Queries) CreateLicenseKey(ctx context.Context, arg CreateLicenseKeyParams) (LicenseKey, error) {
+	row := q.db.QueryRow(ctx, createLicenseKey,
+		arg.ID,
+		arg.KeyHash,
+		arg.Plan,
+		arg.Mode,
+		arg.Months,
+		arg.DeviceSeats,
+	)
+	var i LicenseKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyHash,
+		&i.Plan,
+		&i.Mode,
+		&i.Months,
+		&i.DeviceSeats,
+		&i.UsedAt,
+		&i.UsedStoreID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getLicenseKeyByHash = `-- name: GetLicenseKeyByHash :one
+SELECT id, key_hash, plan, mode, months, device_seats, used_at, used_store_id, created_at FROM license_keys WHERE key_hash = $1 LIMIT 1
+`
+
+func (q *Queries) GetLicenseKeyByHash(ctx context.Context, keyHash string) (LicenseKey, error) {
+	row := q.db.QueryRow(ctx, getLicenseKeyByHash, keyHash)
+	var i LicenseKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyHash,
+		&i.Plan,
+		&i.Mode,
+		&i.Months,
+		&i.DeviceSeats,
+		&i.UsedAt,
+		&i.UsedStoreID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getLiveLicense = `-- name: GetLiveLicense :one
-SELECT id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at FROM licenses
+SELECT id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode FROM licenses
 WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
 LIMIT 1
 `
@@ -85,6 +148,7 @@ func (q *Queries) GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (Lice
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Mode,
 	)
 	return i, err
 }
@@ -116,18 +180,50 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, 
 	return i, err
 }
 
+const redeemLicenseKey = `-- name: RedeemLicenseKey :one
+UPDATE license_keys SET used_at = now(), used_store_id = $2
+WHERE key_hash = $1 AND used_at IS NULL
+RETURNING id, key_hash, plan, mode, months, device_seats, used_at, used_store_id, created_at
+`
+
+type RedeemLicenseKeyParams struct {
+	KeyHash     string
+	UsedStoreID pgtype.UUID
+}
+
+// The WHERE is the single-use guarantee: two concurrent redemptions make one of them return no
+// rows rather than both succeeding.
+func (q *Queries) RedeemLicenseKey(ctx context.Context, arg RedeemLicenseKeyParams) (LicenseKey, error) {
+	row := q.db.QueryRow(ctx, redeemLicenseKey, arg.KeyHash, arg.UsedStoreID)
+	var i LicenseKey
+	err := row.Scan(
+		&i.ID,
+		&i.KeyHash,
+		&i.Plan,
+		&i.Mode,
+		&i.Months,
+		&i.DeviceSeats,
+		&i.UsedAt,
+		&i.UsedStoreID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const renewLicense = `-- name: RenewLicense :one
 UPDATE licenses SET
   plan         = $1,
-  device_seats = $2,
-  expires_at   = $3,
+  mode         = $2,
+  device_seats = $3,
+  expires_at   = $4,
   updated_at   = now()
-WHERE store_id = $4 AND revoked_at IS NULL AND deleted_at IS NULL
-RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at
+WHERE store_id = $5 AND revoked_at IS NULL AND deleted_at IS NULL
+RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode
 `
 
 type RenewLicenseParams struct {
 	Plan        string
+	Mode        string
 	DeviceSeats int32
 	ExpiresAt   pgtype.Timestamptz
 	StoreID     pgtype.UUID
@@ -138,6 +234,7 @@ type RenewLicenseParams struct {
 func (q *Queries) RenewLicense(ctx context.Context, arg RenewLicenseParams) (License, error) {
 	row := q.db.QueryRow(ctx, renewLicense,
 		arg.Plan,
+		arg.Mode,
 		arg.DeviceSeats,
 		arg.ExpiresAt,
 		arg.StoreID,
@@ -154,6 +251,7 @@ func (q *Queries) RenewLicense(ctx context.Context, arg RenewLicenseParams) (Lic
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Mode,
 	)
 	return i, err
 }

@@ -154,6 +154,19 @@ type License struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
+	Mode        string
+}
+
+type LicenseKey struct {
+	ID          pgtype.UUID
+	KeyHash     string
+	Plan        string
+	Mode        string
+	Months      int32
+	DeviceSeats int32
+	UsedAt      pgtype.Timestamptz
+	UsedStoreID pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
 }
 
 type LicenseSeat struct {

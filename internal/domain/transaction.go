@@ -69,7 +69,6 @@ type Transaction struct {
 	Adjustments []TransactionAdjustment
 }
 
-
 // TransactionItem is a line with its own snapshots (§5.4). price and buy_price are
 // snapshotted so last month's profit survives today's price edit, and so a receipt printed
 // today from a six-month-old sale still reads correctly (§12.3).

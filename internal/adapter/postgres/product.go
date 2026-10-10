@@ -336,4 +336,3 @@ func (r *productRepo) GetGlobalByBarcode(ctx context.Context, barcode string) (d
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}, nil
 }
-

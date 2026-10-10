@@ -89,22 +89,21 @@ var storeScopeDecl = map[string]struct {
 	"ExpenseCategoryRepo.GetBySlug": {scopeParam, 1, "parameter is the store id"},
 	"ExpenseCategoryRepo.List":      {scopeParam, 1, "parameter is the store id"},
 
-	"ProductRepo.Create":            {scopeEntity, 1, "domain.Product carries its own StoreID"},
-	"ProductRepo.Get":               {scopeParam, 1, "params are (storeID, id)"},
-	"ProductRepo.GetByCode":         {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.GetByBarcode":      {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.Count":             {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.List":              {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.LowStock":          {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.Oversold":          {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.Update":            {scopeParam, 1, "params are (storeID, id)"},
-	"ProductRepo.SoftDelete":        {scopeParam, 1, "params are (storeID, id)"},
-	"ProductRepo.CountTransactions": {scopeParam, 1, "params are (storeID, productID)"},
-	"ProductRepo.InventorySummary":  {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.Export":            {scopeParam, 1, "parameter is the store id"},
-	"ProductRepo.UpsertGlobal":        {scopeNone, 0, "global product catalog is shared across all stores"},
+	"ProductRepo.Create":             {scopeEntity, 1, "domain.Product carries its own StoreID"},
+	"ProductRepo.Get":                {scopeParam, 1, "params are (storeID, id)"},
+	"ProductRepo.GetByCode":          {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.GetByBarcode":       {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.Count":              {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.List":               {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.LowStock":           {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.Oversold":           {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.Update":             {scopeParam, 1, "params are (storeID, id)"},
+	"ProductRepo.SoftDelete":         {scopeParam, 1, "params are (storeID, id)"},
+	"ProductRepo.CountTransactions":  {scopeParam, 1, "params are (storeID, productID)"},
+	"ProductRepo.InventorySummary":   {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.Export":             {scopeParam, 1, "parameter is the store id"},
+	"ProductRepo.UpsertGlobal":       {scopeNone, 0, "global product catalog is shared across all stores"},
 	"ProductRepo.GetGlobalByBarcode": {scopeNone, 0, "global product catalog is shared across all stores"},
-
 
 	"StockRepo.Lock":             {scopeParam, 1, "parameter is the store id"},
 	"StockRepo.ApplyStockChange": {scopeEntity, 1, "domain.Movement carries its own StoreID"},
@@ -129,6 +128,11 @@ var storeScopeDecl = map[string]struct {
 	"LicenseRepo.CountSeats": {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
 	"LicenseRepo.GetSeat":    {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
 	"LicenseRepo.UpsertSeat": {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
+	// Activation keys are minted by the vendor and redeemed by any store, so they carry no
+	// tenant. The redemption is the one store-scoped write, and it takes the store explicitly.
+	"LicenseRepo.CreateKey":    {scopeNone, 0, "a key is global; it is not owned by a store until it is redeemed"},
+	"LicenseRepo.GetKeyByHash": {scopeNone, 0, "a key is global; the hash identifies it, not a store"},
+	"LicenseRepo.RedeemKey":    {scopeParam, 2, "params are (hash, storeID): the redeeming store is the tenant"},
 }
 
 func allRepoTypes() map[string]reflect.Type {

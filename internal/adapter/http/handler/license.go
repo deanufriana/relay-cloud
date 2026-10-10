@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -80,6 +81,7 @@ func (h *LicenseHandler) Status(c *gin.Context) {
 // cannot be sent with an empty field and silently expire the next day.
 type ActivateLicenseRequest struct {
 	Plan        string `json:"plan"`
+	Mode        string `json:"mode"`
 	DeviceSeats int    `json:"deviceSeats"`
 	Months      int    `json:"months"`
 	DeviceID    string `json:"deviceId"`
@@ -116,6 +118,7 @@ func (h *LicenseHandler) Activate(c *gin.Context) {
 	view, err := h.license.Activate(c.Request.Context(), middleware.MustActor(c),
 		usecase.ActivateLicenseInput{
 			Plan:        domain.Plan(in.Plan),
+			Mode:        domain.LicenseMode(in.Mode),
 			DeviceSeats: in.DeviceSeats,
 			Months:      in.Months,
 			DeviceID:    deviceID,
@@ -134,4 +137,72 @@ func (h *LicenseHandler) Revoke(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, gin.H{"revoked": true, "at": time.Now().UTC()})
+}
+
+// RedeemLicenseRequest carries the single-use key.
+type RedeemLicenseRequest struct {
+	Key string `json:"key"`
+}
+
+// Redeem handles POST /license/redeem. Owner only, like activation: spending a key is the owner's
+// decision, and the store it applies to is the caller's own.
+func (h *LicenseHandler) Redeem(c *gin.Context) {
+	var in RedeemLicenseRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	if strings.TrimSpace(in.Key) == "" {
+		httpx.Fail(c, domain.NewValidation("key is required",
+			domain.FieldError{Field: "key", Message: "a key is required"}))
+		return
+	}
+	deviceID, err := deviceUUID(c)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	view, err := h.license.RedeemKey(c.Request.Context(), middleware.MustActor(c), in.Key, deviceID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, view)
+}
+
+// CreateLicenseKeyRequest mints a key. Empty fields take the activation defaults.
+type CreateLicenseKeyRequest struct {
+	Plan        string `json:"plan"`
+	Mode        string `json:"mode"`
+	Months      int    `json:"months"`
+	DeviceSeats int    `json:"deviceSeats"`
+}
+
+// CreateKey handles POST /license/keys. Super-admin only, and the check lives in the usecase (the
+// same shape POST /stores uses): a store owner must not mint their own upgrades.
+func (h *LicenseHandler) CreateKey(c *gin.Context) {
+	var in CreateLicenseKeyRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	issued, err := h.license.CreateKey(c.Request.Context(), middleware.MustActor(c),
+		usecase.CreateKeyInput{
+			Plan:        domain.Plan(in.Plan),
+			Mode:        domain.LicenseMode(in.Mode),
+			Months:      in.Months,
+			DeviceSeats: in.DeviceSeats,
+		})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, gin.H{
+		"key":         issued.RawKey,
+		"id":          issued.Key.ID,
+		"plan":        issued.Key.Plan,
+		"mode":        issued.Key.Mode,
+		"months":      issued.Key.Months,
+		"deviceSeats": issued.Key.DeviceSeats,
+	})
 }

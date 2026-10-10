@@ -67,7 +67,6 @@ type ProductRepo interface {
 	GetGlobalByBarcode(ctx context.Context, barcode string) (domain.GlobalProduct, error)
 }
 
-
 // StockRepo owns the append-only movement ledger and is the ONLY writer of
 // products.stock (§5.5).
 //

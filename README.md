@@ -30,7 +30,7 @@ data.
 | Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
 | Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
 | OpenAPI contract covering every §9 endpoint | done (later endpoints marked `x-implementation: phase-N`) |
-| **Licensing: trial, per-terminal seats, signed offline claims** | done, `GET /license/status`, owner-only activate/revoke, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
+| **Licensing: trial, tiers, per-terminal seats, signed offline claims, activation keys** | done, `GET /license/status` (carries `mode`: `offline`/`online`), owner-only activate/revoke/**redeem**, super-admin `POST /license/keys` minting single-use keys, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
 | **Customers (§9.6)** | **not built**, 4 endpoints, no phase-2/3 exit criterion |
 | Expenses, Z-report, reports, sync | not started (phases 4–6) |
 

@@ -260,7 +260,12 @@ func New(d Deps) *gin.Engine {
 	license := v1.Group("/license", auth, requireStore)
 	license.GET("/status", hs.license.Status)
 	license.POST("/activate", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Activate)
+	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)
 	license.POST("/revoke", ownerOnly, hs.license.Revoke)
+
+	// Minting keys is the vendor's, not a store's, so it sits outside the store-scoped group. The
+	// super-admin check lives in the usecase, the same shape POST /stores uses.
+	v1.POST("/license/keys", auth, maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
 	r.NoRoute(func(c *gin.Context) {
 		httpx.Fail(c, domain.ErrNotFound)

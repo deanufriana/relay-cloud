@@ -2,10 +2,15 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,6 +33,10 @@ import (
 type LicenseUsecase interface {
 	Status(ctx context.Context, actor domain.Actor, deviceID uuid.UUID) (LicenseView, error)
 	Activate(ctx context.Context, actor domain.Actor, in ActivateLicenseInput) (LicenseView, error)
+	// RedeemKey applies a single-use activation key to the actor's store.
+	RedeemKey(ctx context.Context, actor domain.Actor, rawKey string, deviceID uuid.UUID) (LicenseView, error)
+	// CreateKey mints a key. Super-admin only: the vendor issues keys, a store redeems one.
+	CreateKey(ctx context.Context, actor domain.Actor, in CreateKeyInput) (IssuedKey, error)
 	Revoke(ctx context.Context, actor domain.Actor) error
 }
 
@@ -49,6 +58,7 @@ type LicenseView struct {
 	StoreID     uuid.UUID           `json:"storeId"`
 	DeviceID    uuid.UUID           `json:"deviceId"`
 	Plan        domain.Plan         `json:"plan"`
+	Mode        domain.LicenseMode  `json:"mode"`
 	State       domain.LicenseState `json:"state"`
 	Seat        domain.SeatStatus   `json:"seat"`
 	DeviceSeats int                 `json:"deviceSeats"`
@@ -71,9 +81,25 @@ func (v LicenseView) CanUseManagement() bool { return v.State == domain.LicenseA
 // cannot be sent with an empty field and silently expire the next day.
 type ActivateLicenseInput struct {
 	Plan        domain.Plan
+	Mode        domain.LicenseMode
 	DeviceSeats int
 	Months      int
 	DeviceID    uuid.UUID
+}
+
+// CreateKeyInput mints an activation key. Empty fields take the same defaults as Activate.
+type CreateKeyInput struct {
+	Plan        domain.Plan
+	Mode        domain.LicenseMode
+	Months      int
+	DeviceSeats int
+}
+
+// IssuedKey carries the raw key exactly once. It is never stored or returned again: only its
+// hash is kept, so this value is the vendor's only chance to record it.
+type IssuedKey struct {
+	RawKey string
+	Key    domain.LicenseKey
 }
 
 // licensePayload is the signed body. It repeats the loose fields on purpose: the claim has
@@ -83,6 +109,7 @@ type licensePayload struct {
 	StoreID     uuid.UUID           `json:"storeId"`
 	DeviceID    uuid.UUID           `json:"deviceId"`
 	Plan        domain.Plan         `json:"plan"`
+	Mode        domain.LicenseMode  `json:"mode"`
 	State       domain.LicenseState `json:"state"`
 	Seat        domain.SeatStatus   `json:"seat"`
 	DeviceSeats int                 `json:"deviceSeats"`
@@ -199,6 +226,7 @@ func (s *licenseService) resolve(
 		StoreID:     lic.StoreID,
 		DeviceID:    deviceID,
 		Plan:        lic.Plan,
+		Mode:        lic.Mode,
 		State:       state,
 		Seat:        seat,
 		DeviceSeats: lic.DeviceSeats,
@@ -224,6 +252,7 @@ func (s *licenseService) sign(view LicenseView) error {
 		StoreID:     view.StoreID,
 		DeviceID:    view.DeviceID,
 		Plan:        view.Plan,
+		Mode:        view.Mode,
 		State:       view.State,
 		Seat:        view.Seat,
 		DeviceSeats: view.DeviceSeats,
@@ -267,6 +296,14 @@ func (s *licenseService) Activate(
 		return LicenseView{}, domain.NewValidation("unknown plan",
 			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
 	}
+	mode := in.Mode
+	if mode == "" {
+		mode = domain.ModeOnline
+	}
+	if mode != domain.ModeOffline && mode != domain.ModeOnline {
+		return LicenseView{}, domain.NewValidation("unknown mode",
+			domain.FieldError{Field: "mode", Message: "must be offline or online"})
+	}
 	seats := in.DeviceSeats
 	if seats <= 0 {
 		seats = domain.StandardSeats
@@ -287,7 +324,7 @@ func (s *licenseService) Activate(
 	now := s.now()
 	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
 
-	lic, err := s.repos.License.Renew(ctx, actor.StoreID, plan, seats, now.AddDate(0, months, 0))
+	lic, err := s.repos.License.Renew(ctx, actor.StoreID, plan, mode, seats, now.AddDate(0, months, 0))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			// No row to renew means the store never asked for a status, so activation
@@ -296,6 +333,7 @@ func (s *licenseService) Activate(
 				ID:          uuid.New(),
 				StoreID:     actor.StoreID,
 				Plan:        plan,
+				Mode:        mode,
 				DeviceSeats: seats,
 				StartsAt:    now,
 				ExpiresAt:   now.AddDate(0, months, 0),
@@ -339,6 +377,149 @@ func (s *licenseService) Revoke(ctx context.Context, actor domain.Actor) error {
 	}
 	return s.auditLicenseChange(ctx, actor, "license.revoke", before.ID,
 		licenseAuditState(before), "{}")
+}
+
+// RedeemKey applies a single-use activation key to the actor's store.
+//
+// The store is the actor's own, never a body field: a key moves the redeeming store, so letting a
+// caller name the store would be a way to spend someone else's key on your own licence.
+func (s *licenseService) RedeemKey(
+	ctx context.Context, actor domain.Actor, rawKey string, deviceID uuid.UUID,
+) (LicenseView, error) {
+	if !actor.Role.AtLeast(domain.RoleOwner) && !actor.IsSuperAdmin {
+		return LicenseView{}, domain.ErrForbidden
+	}
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return LicenseView{}, err
+	}
+	hash := hashActivationKey(rawKey)
+
+	key, err := s.repos.License.GetKeyByHash(ctx, hash)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return LicenseView{}, domain.NewValidation("kunci tidak dikenal",
+				domain.FieldError{Field: "key", Message: "kunci aktivasi tidak ditemukan"})
+		}
+		return LicenseView{}, err
+	}
+	if key.Used() {
+		return LicenseView{}, domain.ErrStateConflict
+	}
+
+	// The update is the single-use guard: if two redemptions race, the loser gets no rows.
+	if _, err := s.repos.License.RedeemKey(ctx, hash, actor.StoreID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return LicenseView{}, domain.ErrStateConflict
+		}
+		return LicenseView{}, err
+	}
+
+	now := s.now()
+	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
+	lic, err := s.repos.License.Renew(
+		ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, now.AddDate(0, key.Months, 0),
+	)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			lic, err = s.repos.License.Create(ctx, domain.License{
+				ID:          uuid.New(),
+				StoreID:     actor.StoreID,
+				Plan:        key.Plan,
+				Mode:        key.Mode,
+				DeviceSeats: key.DeviceSeats,
+				StartsAt:    now,
+				ExpiresAt:   now.AddDate(0, key.Months, 0),
+			})
+		}
+		if err != nil {
+			return LicenseView{}, err
+		}
+	}
+
+	if err := s.auditLicenseChange(ctx, actor, "license.redeem", lic.ID,
+		licenseAuditState(before), licenseAuditState(lic)); err != nil {
+		return LicenseView{}, err
+	}
+	view, err := s.resolve(ctx, lic, deviceID, now)
+	if err != nil {
+		return LicenseView{}, err
+	}
+	if err := s.sign(view); err != nil {
+		return LicenseView{}, err
+	}
+	return view, nil
+}
+
+// CreateKey mints an activation key. Super-admin only: keys are the vendor's, not a store's.
+func (s *licenseService) CreateKey(
+	ctx context.Context, actor domain.Actor, in CreateKeyInput,
+) (IssuedKey, error) {
+	if !actor.IsSuperAdmin {
+		return IssuedKey{}, domain.ErrForbidden
+	}
+	plan := in.Plan
+	if plan == "" {
+		plan = domain.PlanStandard
+	}
+	if plan != domain.PlanTrial && plan != domain.PlanStandard {
+		return IssuedKey{}, domain.NewValidation("unknown plan",
+			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
+	}
+	mode := in.Mode
+	if mode == "" {
+		mode = domain.ModeOnline
+	}
+	if mode != domain.ModeOffline && mode != domain.ModeOnline {
+		return IssuedKey{}, domain.NewValidation("unknown mode",
+			domain.FieldError{Field: "mode", Message: "must be offline or online"})
+	}
+	months := in.Months
+	if months <= 0 {
+		months = 1
+	}
+	seats := in.DeviceSeats
+	if seats <= 0 {
+		seats = domain.StandardSeats
+	}
+
+	raw, hash, err := newActivationKey()
+	if err != nil {
+		return IssuedKey{}, err
+	}
+	key, err := s.repos.License.CreateKey(ctx, domain.LicenseKey{
+		ID:          uuid.New(),
+		KeyHash:     hash,
+		Plan:        plan,
+		Mode:        mode,
+		Months:      months,
+		DeviceSeats: seats,
+	})
+	if err != nil {
+		return IssuedKey{}, err
+	}
+	return IssuedKey{RawKey: raw, Key: key}, nil
+}
+
+// newActivationKey mints a raw key and the hash that is stored. Ten random bytes become sixteen
+// base32 characters, grouped so a human can read them off a screen and type them.
+func newActivationKey() (raw, hash string, err error) {
+	buf := make([]byte, 10)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", err
+	}
+	encoded := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf)
+	raw = encoded[0:4] + "-" + encoded[4:8] + "-" + encoded[8:12] + "-" + encoded[12:16]
+	return raw, hashActivationKey(raw), nil
+}
+
+// hashActivationKey normalises before hashing, so a key typed with or without dashes, in any case,
+// still resolves to the same row.
+func hashActivationKey(raw string) string {
+	normalised := strings.ToUpper(
+		strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(raw), "-", ""), " ", ""),
+	)
+	sum := sha256.Sum256([]byte(normalised))
+	return hex.EncodeToString(sum[:])
 }
 
 // auditLicenseChange writes one row to the existing audit log.

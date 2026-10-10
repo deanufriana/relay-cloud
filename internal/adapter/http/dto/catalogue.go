@@ -216,4 +216,3 @@ func GlobalProductFrom(p domain.GlobalProduct) GlobalProductResponse {
 		Code:    p.Code,
 	}
 }
-

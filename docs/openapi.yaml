@@ -1840,6 +1840,63 @@ paths:
                 properties:
                   revoked: { type: boolean }
                   at: { type: string, format: date-time }
+  /license/redeem:
+    post:
+      tags: [License]
+      summary: Redeem a single-use activation key.
+      description: |
+        Owner only. Moves the caller's own store onto the key's tier (`offline` or `online`) for
+        the key's term. The key is single-use: a second attempt is a 409.
+
+        The store is the caller's, never a body field — a key moves the redeeming store, so
+        naming the store in the body would be a way to spend someone else's key on your licence.
+      operationId: redeemLicenseKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RedeemLicenseRequest" }
+      responses:
+        "200":
+          description: Redeemed. The same document `GET /license/status` returns.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseStatusResponse" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /license/keys:
+    post:
+      tags: [License]
+      summary: Mint a single-use activation key.
+      description: |
+        Super-admin only: the vendor issues keys, a store redeems one. The raw key is returned
+        exactly once and never stored — only its hash is kept.
+      operationId: createLicenseKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLicenseKeyRequest" }
+      responses:
+        "201":
+          description: Minted. `key` is shown once and never returned again.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key: { type: string }
+                  id: { type: string, format: uuid }
+                  plan: { type: string }
+                  mode: { type: string }
+                  months: { type: integer }
+                  deviceSeats: { type: integer }
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   # -------------------------------------------------------- reports (§9.10)
   /reports/dashboard:
@@ -3489,6 +3546,10 @@ components:
           type: string
           enum: [trial, standard]
           description: Defaults to `standard`.
+        mode:
+          type: string
+          enum: [offline, online]
+          description: Defaults to `online`. `offline` never syncs; `online` is the subscription.
         deviceSeats:
           type: integer
           description: Defaults to 2. Seats are POS terminals, not users.
@@ -3499,6 +3560,30 @@ components:
           type: string
           format: uuid
           description: The terminal the caller is activating from, so it takes a seat immediately.
+    RedeemLicenseRequest:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+          description: A single-use activation key. Dashes and case are ignored.
+    CreateLicenseKeyRequest:
+      type: object
+      properties:
+        plan:
+          type: string
+          enum: [trial, standard]
+          description: Defaults to `standard`.
+        mode:
+          type: string
+          enum: [offline, online]
+          description: Defaults to `online`.
+        months:
+          type: integer
+          description: Defaults to 1.
+        deviceSeats:
+          type: integer
+          description: Defaults to 2.
 
     # -------------------------------------------------------------- reports
     Dashboard:

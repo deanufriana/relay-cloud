@@ -48,6 +48,7 @@ type Querier interface {
 	// then re-reads the winner's stored response.
 	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error)
 	CreateLicense(ctx context.Context, arg CreateLicenseParams) (License, error)
+	CreateLicenseKey(ctx context.Context, arg CreateLicenseKeyParams) (LicenseKey, error)
 	// §5.4 offline_sync_credentials: 365d, device-bound, /sync/* only.
 	CreateOfflineCredential(ctx context.Context, arg CreateOfflineCredentialParams) (OfflineSyncCredential, error)
 	// Products (§9.5) and the stock ledger (§5.5).
@@ -98,6 +99,7 @@ type Querier interface {
 	// identified by the bearer token, so the lookup must not let one tenant present another
 	// tenant's key and receive that tenant's stored response body.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
+	GetLicenseKeyByHash(ctx context.Context, keyHash string) (LicenseKey, error)
 	// The one live licence for a store: not revoked, not deleted. NULL means "never had one",
 	// which is what makes the 30-day trial an insert rather than a special case.
 	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
@@ -165,6 +167,9 @@ type Querier interface {
 	// The counter row is the lock point for §7.3. ON CONFLICT DO UPDATE ... RETURNING takes a
 	// row lock, so two concurrent checkouts cannot be handed the same number.
 	NextInvoiceNumber(ctx context.Context, arg NextInvoiceNumberParams) (int64, error)
+	// The WHERE is the single-use guarantee: two concurrent redemptions make one of them return no
+	// rows rather than both succeeding.
+	RedeemLicenseKey(ctx context.Context, arg RedeemLicenseKeyParams) (LicenseKey, error)
 	// Refund completion is decided by refunded_qty on every line, not by the shape of the
 	// request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
 	//

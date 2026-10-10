@@ -159,13 +159,20 @@ type LicenseRepo interface {
 	// a normal answer, and it is what makes the trial an insert rather than a special case.
 	GetLive(ctx context.Context, storeID uuid.UUID) (domain.License, error)
 	Create(ctx context.Context, l domain.License) (domain.License, error)
-	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, seats int, expiresAt time.Time) (domain.License, error)
+	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt time.Time) (domain.License, error)
 	Revoke(ctx context.Context, storeID uuid.UUID) error
 	CountSeats(ctx context.Context, licenseID uuid.UUID) (int, error)
 	GetSeat(ctx context.Context, licenseID, deviceID uuid.UUID) (domain.LicenseSeat, error)
 	// UpsertSeat is idempotent on (license_id, device_id): checking a licence fifty times a
 	// day must not spend fifty seats.
 	UpsertSeat(ctx context.Context, licenseID, storeID, deviceID uuid.UUID) (domain.LicenseSeat, error)
+
+	// Activation keys are global, not store-scoped: a key is minted by the vendor and redeemed
+	// by whichever store bought it. RedeemKey is the one store-scoped write, and it takes the
+	// store explicitly so the boundary is the caller's, not the key's.
+	CreateKey(ctx context.Context, k domain.LicenseKey) (domain.LicenseKey, error)
+	GetKeyByHash(ctx context.Context, hash string) (domain.LicenseKey, error)
+	RedeemKey(ctx context.Context, hash string, storeID uuid.UUID) (domain.LicenseKey, error)
 }
 
 // TokenRepo covers both long-lived credentials of §7.8.

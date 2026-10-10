@@ -31,6 +31,18 @@ const (
 	PlanStandard Plan = "standard"
 )
 
+// LicenseMode is the tier: whether this store's terminals sync to the server at all.
+//
+// Orthogonal to Plan (trial vs paid): a shop can be a paid offline store or a paid online one.
+// `offline` never pushes business data; `online` syncs and, when the term lapses, falls to the
+// offline floor rather than locking.
+type LicenseMode string
+
+const (
+	ModeOffline LicenseMode = "offline"
+	ModeOnline  LicenseMode = "online"
+)
+
 // TrialDays is how long a first licence lasts.
 const TrialDays = 30
 
@@ -69,6 +81,7 @@ type License struct {
 	ID          uuid.UUID
 	StoreID     uuid.UUID
 	Plan        Plan
+	Mode        LicenseMode
 	DeviceSeats int
 	StartsAt    time.Time
 	ExpiresAt   time.Time
@@ -145,6 +158,7 @@ type LicenseStatus struct {
 	StoreID     uuid.UUID
 	DeviceID    uuid.UUID
 	Plan        Plan
+	Mode        LicenseMode
 	State       LicenseState
 	Seat        SeatStatus
 	DeviceSeats int
@@ -170,6 +184,7 @@ func NewTrialLicense(storeID uuid.UUID, now time.Time) License {
 		ID:          uuid.New(),
 		StoreID:     storeID,
 		Plan:        PlanTrial,
+		Mode:        ModeOnline,
 		DeviceSeats: TrialSeats,
 		StartsAt:    now,
 		ExpiresAt:   now.Add(TrialDays * 24 * time.Hour),

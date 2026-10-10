@@ -30,6 +30,7 @@ func (r *licenseRepo) Create(ctx context.Context, l domain.License) (domain.Lice
 		ID:          toUUID(l.ID),
 		StoreID:     toUUID(l.StoreID),
 		Plan:        string(l.Plan),
+		Mode:        string(l.Mode),
 		DeviceSeats: int32(l.DeviceSeats),
 		StartsAt:    toTimestamptz(l.StartsAt),
 		ExpiresAt:   toTimestamptz(l.ExpiresAt),
@@ -41,10 +42,12 @@ func (r *licenseRepo) Create(ctx context.Context, l domain.License) (domain.Lice
 }
 
 func (r *licenseRepo) Renew(
-	ctx context.Context, storeID uuid.UUID, plan domain.Plan, seats int, expiresAt time.Time,
+	ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode,
+	seats int, expiresAt time.Time,
 ) (domain.License, error) {
 	row, err := r.q.RenewLicense(ctx, dbgen.RenewLicenseParams{
 		Plan:        string(plan),
+		Mode:        string(mode),
 		DeviceSeats: int32(seats),
 		ExpiresAt:   toTimestamptz(expiresAt),
 		StoreID:     toUUID(storeID),
@@ -102,12 +105,65 @@ func licenseFrom(row dbgen.License) domain.License {
 		ID:          mustUUID(row.ID),
 		StoreID:     mustUUID(row.StoreID),
 		Plan:        domain.Plan(row.Plan),
+		Mode:        domain.LicenseMode(row.Mode),
 		DeviceSeats: int(row.DeviceSeats),
 		StartsAt:    row.StartsAt.Time.UTC(),
 		ExpiresAt:   row.ExpiresAt.Time.UTC(),
 		RevokedAt:   tsPtr(row.RevokedAt),
 		CreatedAt:   row.CreatedAt.Time.UTC(),
 		UpdatedAt:   row.UpdatedAt.Time.UTC(),
+	}
+}
+
+func (r *licenseRepo) CreateKey(ctx context.Context, k domain.LicenseKey) (domain.LicenseKey, error) {
+	row, err := r.q.CreateLicenseKey(ctx, dbgen.CreateLicenseKeyParams{
+		ID:          toUUID(k.ID),
+		KeyHash:     k.KeyHash,
+		Plan:        string(k.Plan),
+		Mode:        string(k.Mode),
+		Months:      int32(k.Months),
+		DeviceSeats: int32(k.DeviceSeats),
+	})
+	if err != nil {
+		return domain.LicenseKey{}, toDBErr(err)
+	}
+	return licenseKeyFrom(row), nil
+}
+
+func (r *licenseRepo) GetKeyByHash(ctx context.Context, hash string) (domain.LicenseKey, error) {
+	row, err := r.q.GetLicenseKeyByHash(ctx, hash)
+	if err != nil {
+		return domain.LicenseKey{}, toDBErr(err)
+	}
+	return licenseKeyFrom(row), nil
+}
+
+// RedeemKey marks the key used, but only while it is unused: the guard is in the SQL, so two
+// concurrent redemptions leave one of them with no rows rather than both succeeding.
+func (r *licenseRepo) RedeemKey(
+	ctx context.Context, hash string, storeID uuid.UUID,
+) (domain.LicenseKey, error) {
+	row, err := r.q.RedeemLicenseKey(ctx, dbgen.RedeemLicenseKeyParams{
+		KeyHash:     hash,
+		UsedStoreID: toUUID(storeID),
+	})
+	if err != nil {
+		return domain.LicenseKey{}, toDBErr(err)
+	}
+	return licenseKeyFrom(row), nil
+}
+
+func licenseKeyFrom(row dbgen.LicenseKey) domain.LicenseKey {
+	return domain.LicenseKey{
+		ID:          mustUUID(row.ID),
+		KeyHash:     row.KeyHash,
+		Plan:        domain.Plan(row.Plan),
+		Mode:        domain.LicenseMode(row.Mode),
+		Months:      int(row.Months),
+		DeviceSeats: int(row.DeviceSeats),
+		UsedAt:      tsPtr(row.UsedAt),
+		UsedStoreID: uuidPtr(row.UsedStoreID),
+		CreatedAt:   row.CreatedAt.Time.UTC(),
 	}
 }
 

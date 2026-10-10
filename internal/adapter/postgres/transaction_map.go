@@ -43,7 +43,6 @@ func transactionListFrom(row dbgen.ListTransactionsRow) domain.Transaction {
 	}
 }
 
-
 // transactionInsertParams builds the INSERT for a checkout. Every money field comes from
 // the server-side pipeline; nothing here is client-supplied.
 func transactionInsertParams(t domain.Transaction) dbgen.CreateTransactionParams {
