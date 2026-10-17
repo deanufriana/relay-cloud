@@ -803,6 +803,12 @@ paths:
       tags: [Categories]
       summary: List units.
       x-implementation: done
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
       responses:
         "200":
           description: OK.
@@ -1046,6 +1052,11 @@ paths:
       tags: [Products]
       summary: Products where `stock < min_stock`.
       x-implementation: done
+      parameters:
+        - name: limit
+          in: query
+          description: Limit number of returned items (default 100, max 500).
+          schema: { type: integer, default: 100, maximum: 500 }
       responses:
         "200":
           description: OK.
@@ -1145,6 +1156,24 @@ paths:
           in: query
           required: true
           schema: { type: string, enum: [xlsx, csv] }
+        - name: search
+          in: query
+          description: Trigram match on name and code; an exact barcode match wins.
+          schema: { type: string }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+        - name: lowStock
+          in: query
+          description: Only items where `stock < min_stock`.
+          schema: { type: boolean }
+        - name: sort
+          in: query
+          description: Allow-listed per resource; ignored with a cursor.
+          schema: { type: string, examples: ["name", "-createdAt", "stock"] }
       responses:
         "200":
           description: File download.
@@ -1458,8 +1487,7 @@ paths:
         schema: { type: string, format: uuid }
       - name: format
         in: query
-        required: true
-        schema: { type: string, enum: [json, html, pdf] }
+        schema: { type: string, enum: [json, html, pdf], default: json }
     get:
       tags: [Transactions]
       summary: Receipt data or a print-optimised HTML page.
@@ -1491,6 +1519,22 @@ paths:
           schema: { type: string, enum: [xlsx, csv] }
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - name: status
+          in: query
+          schema:
+            { type: string, enum: [paid, voided, refunded, partial_refund] }
+        - name: paymentMethod
+          in: query
+          schema: { type: string, enum: [cash, qris] }
+        - name: invoice
+          in: query
+          schema: { type: string }
+        - name: customerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: cashierId
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: File download.
@@ -1672,7 +1716,7 @@ paths:
     get:
       tags: [Expenses]
       summary: List expense categories.
-      x-implementation: phase-4
+      x-implementation: done
       responses:
         "200":
           description: OK.
@@ -1807,6 +1851,12 @@ paths:
         An update of the same row rather than a new one, so the seats a store already holds
         are never orphaned. Every call is written to the audit log beside every other change.
       operationId: activateLicense
+      parameters:
+        - name: X-Device-Id
+          in: header
+          required: false
+          description: The terminal's id. Can also be provided in the request body.
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -1851,6 +1901,12 @@ paths:
         The store is the caller's, never a body field — a key moves the redeeming store, so
         naming the store in the body would be a way to spend someone else's key on your licence.
       operationId: redeemLicenseKey
+      parameters:
+        - name: X-Device-Id
+          in: header
+          required: false
+          description: The terminal's id. Can also be provided in the request body.
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -3052,6 +3108,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        isActive: { type: boolean }
         serverSeq: { type: integer, format: int64 }
 
     UnitListResponse:
@@ -3060,6 +3117,7 @@ components:
         data:
           type: array
           items: { $ref: "#/components/schemas/Unit" }
+        meta: { $ref: "#/components/schemas/OffsetMeta" }
 
     SlugRequest:
       type: object
@@ -3098,7 +3156,9 @@ components:
         barcode: { type: string }
         name: { type: string }
         categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
         unitId: { type: string, format: uuid }
+        unitName: { type: string }
         buyPrice: { type: integer, format: int64 }
         sellPrice: { type: integer, format: int64 }
         stock:
@@ -3114,6 +3174,7 @@ components:
         imageUrl: { type: string }
         description: { type: string }
         createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     ProductRequest:
       type: object
@@ -3290,12 +3351,19 @@ components:
         customerName: { type: string }
         cashierId: { type: string, format: uuid }
         cashierName: { type: string }
+        deviceId: { type: string, format: uuid, nullable: true }
         subtotal: { type: integer, format: int64 }
         discountType: { type: string, enum: [percent, fixed] }
         discountValue: { type: integer, format: int64 }
         discountAmount: { type: integer, format: int64 }
         taxRate: { type: string, examples: ["0.1100"] }
         taxAmount: { type: integer, format: int64 }
+        roundingDiscount:
+          type: integer
+          format: int64
+          description: |
+            Mechanical discount from price rounding preference. Not a staff decision:
+            retained separate from discountAmount so the store knows what it gave away.
         total: { type: integer, format: int64 }
         paidAmount: { type: integer, format: int64 }
         changeAmount: { type: integer, format: int64 }
@@ -3443,11 +3511,16 @@ components:
             logoUrl: { type: string }
             timezone: { type: string }
             currency: { type: string }
+            invoiceFormat: { type: string, examples: ["INV-{YYYYMMDD}-{seq:4}"] }
+            invoiceSeqWidth: { type: integer, minimum: 1, maximum: 10 }
         tax:
           type: object
           properties:
-            enabled: { type: boolean }
-            rate: { type: string, examples: ["0.1100"] }
+            taxRate:
+              type: string
+              description: Exact numeric(5,4) literal, e.g. "0.1100". "0" turns tax off.
+              examples: ["0.1100"]
+            priceRounding: { type: integer, enum: [0, 10, 50, 100, 1000] }
             maxDiscount:
               type: integer
               nullable: true
@@ -3475,22 +3548,29 @@ components:
 
     SettingsUpdateRequest:
       type: object
+      description: |
+        Partial update for settings. Sent as a flat JSON body corresponding to SettingsPatchRequest.
       properties:
-        store:
-          type: object
-          additionalProperties: true
-        tax:
-          type: object
-          additionalProperties: true
-        receipt:
-          type: object
-          additionalProperties: true
-        printer:
-          type: object
-          additionalProperties: true
-        offline:
-          type: object
-          additionalProperties: true
+        name: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        logoUrl: { type: string }
+        timezone: { type: string }
+        invoiceFormat: { type: string }
+        invoiceSeqWidth: { type: integer }
+        taxRate: { type: string, examples: ["0.1100"] }
+        priceRounding: { type: integer, enum: [0, 10, 50, 100, 1000] }
+        maxDiscount: { type: integer, nullable: true }
+        discountType: { type: string, enum: [percent, fixed] }
+        autoPrint: { type: boolean }
+        footerNote: { type: string }
+        paperSize: { type: string, enum: [thermal-58, thermal-80, thermal-88] }
+        margin: { type: integer }
+        maxOfflineDays: { type: integer }
+        staleAfterHours: { type: integer }
+        onExceed: { type: string, enum: [warn, block] }
 
     # -------------------------------------------------------------- license
     LicenseState:
@@ -3544,7 +3624,6 @@ components:
           description: "`base64url(payload) + \".\" + base64url(ed25519 signature)`."
     ActivateLicenseRequest:
       type: object
-      required: [deviceId]
       properties:
         plan:
           type: string
@@ -3563,7 +3642,7 @@ components:
         deviceId:
           type: string
           format: uuid
-          description: The terminal the caller is activating from, so it takes a seat immediately.
+          description: The terminal the caller is activating from. Optional in body if sent via X-Device-Id header.
     RedeemLicenseRequest:
       type: object
       required: [key]
@@ -3571,6 +3650,10 @@ components:
         key:
           type: string
           description: A single-use activation key. Dashes and case are ignored.
+        deviceId:
+          type: string
+          format: uuid
+          description: The terminal the caller is redeeming from. Optional in body if sent via X-Device-Id header.
     CreateLicenseKeyRequest:
       type: object
       properties:
