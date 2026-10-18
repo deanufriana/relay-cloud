@@ -538,9 +538,15 @@ func TestCheckoutHonoursClientClock(t *testing.T) {
 	p := e.createProduct(t, "Barang Lama", map[string]any{"sellPrice": 10000, "openingStock": 10})
 	id := productID(t, p)
 
-	saleDay := time.Now().In(jakartaLoc(t)).AddDate(0, 0, -1)
+	// Build the timestamp from the DATE, not from a wall clock. `saleDay.Add(15h)` rolls
+	// into today whenever the suite runs after 09:00 store-local, which made this pass or
+	// fail depending on the hour it was run.
+	loc := jakartaLoc(t)
+	now := time.Now().In(loc)
+	saleDay := now.AddDate(0, 0, -1)
+	offlineAt := time.Date(saleDay.Year(), saleDay.Month(), saleDay.Day(), 15, 0, 0, 0, loc)
 	body := basket(line{productID: id, qty: 1})
-	body["clientCreatedAt"] = saleDay.Add(15 * time.Hour).Format(time.RFC3339)
+	body["clientCreatedAt"] = offlineAt.Format(time.RFC3339)
 
 	status, txn := e.checkout(t, e.token, body)
 	if status != http.StatusCreated {

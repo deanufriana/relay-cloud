@@ -25,31 +25,37 @@ func (q *Queries) CountStores(ctx context.Context) (int64, error) {
 const createStore = `-- name: CreateStore :one
 INSERT INTO stores (
   id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency,
-  tax_rate, price_rounding, invoice_format, invoice_seq_width
+  tax_rate, price_rounding, invoice_format, invoice_seq_width, city, province,
+  registration_source
 ) VALUES (
   $1::uuid, $2::text, $3::text,
   $4::text, $5::text, $6::text,
   $7::text, $8::text, $9::text,
   $10::numeric, $11::integer,
-  $12::text, $13::integer
+  $12::text, $13::integer,
+  $14::text, $15::text,
+  $16::text
 )
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at
+RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source
 `
 
 type CreateStoreParams struct {
-	ID              pgtype.UUID
-	Name            string
-	Address         string
-	Phone           string
-	Whatsapp        string
-	Npwp            string
-	LogoUrl         string
-	Timezone        string
-	Currency        string
-	TaxRate         pgtype.Numeric
-	PriceRounding   int32
-	InvoiceFormat   string
-	InvoiceSeqWidth int32
+	ID                 pgtype.UUID
+	Name               string
+	Address            string
+	Phone              string
+	Whatsapp           string
+	Npwp               string
+	LogoUrl            string
+	Timezone           string
+	Currency           string
+	TaxRate            pgtype.Numeric
+	PriceRounding      int32
+	InvoiceFormat      string
+	InvoiceSeqWidth    int32
+	City               pgtype.Text
+	Province           pgtype.Text
+	RegistrationSource string
 }
 
 // RETURNING * / SELECT * is deliberate: it makes sqlc emit the canonical table model
@@ -69,6 +75,9 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 		arg.PriceRounding,
 		arg.InvoiceFormat,
 		arg.InvoiceSeqWidth,
+		arg.City,
+		arg.Province,
+		arg.RegistrationSource,
 	)
 	var i Store
 	err := row.Scan(
@@ -89,12 +98,15 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.City,
+		&i.Province,
+		&i.RegistrationSource,
 	)
 	return i, err
 }
 
 const getStore = `-- name: GetStore :one
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at FROM stores
+SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source FROM stores
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -119,12 +131,15 @@ func (q *Queries) GetStore(ctx context.Context, id pgtype.UUID) (Store, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.City,
+		&i.Province,
+		&i.RegistrationSource,
 	)
 	return i, err
 }
 
 const listAllStores = `-- name: ListAllStores :many
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at FROM stores
+SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source FROM stores
 WHERE deleted_at IS NULL
 ORDER BY created_at
 `
@@ -156,6 +171,9 @@ func (q *Queries) ListAllStores(ctx context.Context) ([]Store, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.City,
+			&i.Province,
+			&i.RegistrationSource,
 		); err != nil {
 			return nil, err
 		}
@@ -212,7 +230,7 @@ func (q *Queries) ListSettings(ctx context.Context, arg ListSettingsParams) ([]S
 }
 
 const listStoresForUser = `-- name: ListStoresForUser :many
-SELECT s.id, s.name, s.address, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.is_active, s.created_at, s.updated_at, s.deleted_at, m.role, m.status AS member_status
+SELECT s.id, s.name, s.address, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.is_active, s.created_at, s.updated_at, s.deleted_at, s.city, s.province, s.registration_source, m.role, m.status AS member_status
 FROM store_members m
 JOIN stores s ON s.id = m.store_id
 WHERE m.user_id = $1 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
@@ -220,25 +238,28 @@ ORDER BY s.name
 `
 
 type ListStoresForUserRow struct {
-	ID              pgtype.UUID
-	Name            string
-	Address         string
-	Phone           string
-	Whatsapp        string
-	Npwp            string
-	LogoUrl         string
-	Timezone        string
-	Currency        string
-	TaxRate         pgtype.Numeric
-	PriceRounding   int32
-	InvoiceFormat   string
-	InvoiceSeqWidth int32
-	IsActive        bool
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
-	Role            string
-	MemberStatus    string
+	ID                 pgtype.UUID
+	Name               string
+	Address            string
+	Phone              string
+	Whatsapp           string
+	Npwp               string
+	LogoUrl            string
+	Timezone           string
+	Currency           string
+	TaxRate            pgtype.Numeric
+	PriceRounding      int32
+	InvoiceFormat      string
+	InvoiceSeqWidth    int32
+	IsActive           bool
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	DeletedAt          pgtype.Timestamptz
+	City               pgtype.Text
+	Province           pgtype.Text
+	RegistrationSource string
+	Role               string
+	MemberStatus       string
 }
 
 func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error) {
@@ -268,6 +289,9 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.City,
+			&i.Province,
+			&i.RegistrationSource,
 			&i.Role,
 			&i.MemberStatus,
 		); err != nil {
@@ -330,24 +354,28 @@ const updateStore = `-- name: UpdateStore :one
 UPDATE stores SET
   name           = COALESCE($1, name),
   address        = COALESCE($2, address),
-  phone          = COALESCE($3, phone),
-  whatsapp       = COALESCE($4, whatsapp),
-  npwp           = COALESCE($5, npwp),
-  logo_url       = COALESCE($6, logo_url),
-  timezone       = COALESCE($7, timezone),
-  tax_rate       = COALESCE($8, tax_rate),
-  price_rounding = COALESCE($9, price_rounding),
-  invoice_format = COALESCE($10, invoice_format),
-  invoice_seq_width = COALESCE($11, invoice_seq_width),
-  is_active      = COALESCE($12, is_active),
+  city           = COALESCE($3, city),
+  province       = COALESCE($4, province),
+  phone          = COALESCE($5, phone),
+  whatsapp       = COALESCE($6, whatsapp),
+  npwp           = COALESCE($7, npwp),
+  logo_url       = COALESCE($8, logo_url),
+  timezone       = COALESCE($9, timezone),
+  tax_rate       = COALESCE($10, tax_rate),
+  price_rounding = COALESCE($11, price_rounding),
+  invoice_format = COALESCE($12, invoice_format),
+  invoice_seq_width = COALESCE($13, invoice_seq_width),
+  is_active      = COALESCE($14, is_active),
   updated_at     = now()
-WHERE id = $13 AND deleted_at IS NULL
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at
+WHERE id = $15 AND deleted_at IS NULL
+RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source
 `
 
 type UpdateStoreParams struct {
 	Name            pgtype.Text
 	Address         pgtype.Text
+	City            pgtype.Text
+	Province        pgtype.Text
 	Phone           pgtype.Text
 	Whatsapp        pgtype.Text
 	Npwp            pgtype.Text
@@ -365,6 +393,8 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 	row := q.db.QueryRow(ctx, updateStore,
 		arg.Name,
 		arg.Address,
+		arg.City,
+		arg.Province,
 		arg.Phone,
 		arg.Whatsapp,
 		arg.Npwp,
@@ -396,6 +426,9 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.City,
+		&i.Province,
+		&i.RegistrationSource,
 	)
 	return i, err
 }

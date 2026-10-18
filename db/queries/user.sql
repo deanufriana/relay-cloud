@@ -72,3 +72,8 @@ FROM store_members m
 JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.status = 'active'
 WHERE m.store_id = $1 AND m.role = 'owner' AND m.status = 'active'
   AND m.deleted_at IS NULL;
+-- Super Admin is a vendor-wide flag on the identity, not a store role, so it gets its own
+-- statement rather than a UserPatch field: nothing in the tenant-facing user surface may set it.
+-- name: SetUserSuperAdmin :exec
+UPDATE users SET is_super_admin = sqlc.arg('is_super_admin')::boolean, updated_at = now()
+WHERE id = sqlc.arg('user_id')::uuid AND deleted_at IS NULL;

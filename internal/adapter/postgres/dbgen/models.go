@@ -155,6 +155,7 @@ type License struct {
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
 	Mode        string
+	AdminNote   string
 }
 
 type LicenseKey struct {
@@ -276,14 +277,17 @@ type Store struct {
 	Timezone string
 	Currency string
 	// VAT rate as a fraction, e.g. 0.1100. 0 means the store charges no tax; there is no separate on/off flag.
-	TaxRate         pgtype.Numeric
-	PriceRounding   int32
-	InvoiceFormat   string
-	InvoiceSeqWidth int32
-	IsActive        bool
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
+	TaxRate            pgtype.Numeric
+	PriceRounding      int32
+	InvoiceFormat      string
+	InvoiceSeqWidth    int32
+	IsActive           bool
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	DeletedAt          pgtype.Timestamptz
+	City               pgtype.Text
+	Province           pgtype.Text
+	RegistrationSource string
 }
 
 type StoreMember struct {

@@ -36,6 +36,51 @@ func (r *auditRepo) Create(ctx context.Context, e repository.AuditEntry) error {
 	return toDBErr(err)
 }
 
+// List reads a tenant's trail newest first. The keyset cursor is (created_at, id) rather than an
+// offset because an audit trail grows while it is being read: with offsets, page two can repeat
+// an entry page one just returned.
+func (r *auditRepo) List(
+	ctx context.Context, storeID uuid.UUID, f repository.AuditFilter,
+) ([]repository.AuditEntry, error) {
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := r.q.ListAuditLogs(ctx, dbgen.ListAuditLogsParams{
+		StoreID:        toUUID(storeID),
+		EntityType:     textOrNil(f.EntityType),
+		EntityID:       uuidOrNilPtr(f.EntityID),
+		ActorID:        uuidOrNilPtr(f.ActorID),
+		Action:         textOrNil(f.Action),
+		From:           dateOrNil(f.From),
+		To:             dateOrNil(f.To),
+		AfterCreatedAt: tsOrNil(f.AfterCreatedAt),
+		AfterID:        uuidOrNilPtr(f.AfterID),
+		Limit:          int32(limit),
+	})
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	out := make([]repository.AuditEntry, 0, len(rows))
+	for _, row := range rows {
+		e := repository.AuditEntry{
+			ID:         mustUUID(row.ID),
+			StoreID:    uuidPtr(row.StoreID),
+			ActorID:    uuidPtr(row.ActorID),
+			Action:     row.Action,
+			EntityType: row.EntityType,
+			EntityID:   uuidPtr(row.EntityID),
+			Before:     row.BeforeData,
+			After:      row.AfterData,
+		}
+		if row.CreatedAt.Valid {
+			e.CreatedAt = row.CreatedAt.Time.UTC()
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
 func nullableJSON(b []byte) []byte {
 	if len(b) == 0 {
 		return nil

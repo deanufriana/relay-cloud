@@ -69,6 +69,13 @@ func (r *userRepo) Update(ctx context.Context, id uuid.UUID, p repository.UserPa
 	return userFrom(row), nil
 }
 
+func (r *userRepo) SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin bool) error {
+	return toDBErr(r.q.SetUserSuperAdmin(ctx, dbgen.SetUserSuperAdminParams{
+		UserID:       toUUID(id),
+		IsSuperAdmin: isSuperAdmin,
+	}))
+}
+
 func (r *userRepo) TouchLastLogin(ctx context.Context, id uuid.UUID) error {
 	return toDBErr(r.q.TouchLastLogin(ctx, toUUID(id)))
 }

@@ -133,6 +133,14 @@ var storeScopeDecl = map[string]struct {
 	"LicenseRepo.CreateKey":    {scopeNone, 0, "a key is global; it is not owned by a store until it is redeemed"},
 	"LicenseRepo.GetKeyByHash": {scopeNone, 0, "a key is global; the hash identifies it, not a store"},
 	"LicenseRepo.RedeemKey":    {scopeParam, 2, "params are (hash, storeID): the redeeming store is the tenant"},
+
+	// The Super Admin licence writes. Both carry the store explicitly: a licence id is opaque to
+	// a caller and must never stand in for the tenant boundary.
+	"LicenseRepo.Set":         {scopeEntity, 1, "domain.License carries its own StoreID"},
+	"LicenseRepo.ReleaseSeat": {scopeParam, 1, "params are (storeID, deviceID): the store is the tenant"},
+
+	// The audit trail is a tenant read like any other, so it is scoped like one.
+	"AuditRepo.List": {scopeParam, 1, "parameter is the store id"},
 }
 
 func allRepoTypes() map[string]reflect.Type {

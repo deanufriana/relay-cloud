@@ -23,7 +23,13 @@ type Claims struct {
 	jwt.RegisteredClaims
 	StoreID string      `json:"sid,omitempty"`
 	Role    domain.Role `json:"role,omitempty"`
-	Purpose string      `json:"purpose,omitempty"` // "access" | "reset"
+	// SuperAdmin mirrors users.is_super_admin at the moment the token was minted. It is a claim
+	// rather than a database read on every request because the Super Admin surface is a
+	// different surface, not a higher store role. The cost is honest and stated: revoking the
+	// flag takes effect on the next login, because a token already in flight keeps its claim
+	// until it expires.
+	SuperAdmin bool   `json:"sa,omitempty"`
+	Purpose    string `json:"purpose,omitempty"` // "access" | "reset"
 }
 
 // TokenIssuer creates and verifies the auth tokens. Both the access token (stateless
@@ -72,7 +78,9 @@ func (t *TokenIssuer) DummyVerify() {
 }
 
 // IssueAccessToken mints a signed access token.
-func (t *TokenIssuer) IssueAccessToken(userID uuid.UUID, storeID uuid.UUID, role domain.Role) (string, time.Time, error) {
+func (t *TokenIssuer) IssueAccessToken(
+	userID uuid.UUID, storeID uuid.UUID, role domain.Role, isSuperAdmin bool,
+) (string, time.Time, error) {
 	now := t.now()
 	exp := now.Add(t.accessTTL)
 	claims := Claims{
@@ -84,9 +92,10 @@ func (t *TokenIssuer) IssueAccessToken(userID uuid.UUID, storeID uuid.UUID, role
 			NotBefore: jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
 			ExpiresAt: jwt.NewNumericDate(exp),
 		},
-		StoreID: storeOrEmpty(storeID),
-		Role:    role,
-		Purpose: "access",
+		StoreID:    storeOrEmpty(storeID),
+		Role:       role,
+		SuperAdmin: isSuperAdmin,
+		Purpose:    "access",
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 	if err != nil {

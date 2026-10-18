@@ -33,6 +33,7 @@ data.
 | **Licensing: trial, tiers, per-terminal seats, signed offline claims, activation keys** | done, `GET /license/status` (carries `mode`: `offline`/`online`), owner-only activate/revoke/**redeem**, super-admin `POST /license/keys` minting single-use keys, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
 | **Customers (§9.6)** | **not built**, 4 endpoints, no phase-2/3 exit criterion |
 | Expenses, Z-report, reports, sync | not started (phases 4–6) |
+| Tenant scope: `X-Store-Id` documented on every store-scoped operation, cross-tenant tests | done (portal Phase A) |
 
 ## Running it
 
@@ -182,6 +183,194 @@ Two more PRD gaps worth naming, resolved rather than ignored:
   export.** The columns in `internal/usecase/txnexport.go` are this repo's choice; they are
   one row per line item, with the header money repeated, because a sheet that drops line
   items cannot be reconciled against the stock ledger.
+
+## Portal enablement (PRD-BACKEND-PORTAL-ENABLEMENT.md)
+
+Phases A (contract and tenant scope), B (live signup and trial), C (Super Admin tenant and licence
+management) and D (reporting). Phase E (production hardening) is not started.
+
+Run the back office as a super admin:
+
+    go run ./cmd/superadmin -username <handle> -grant     # applies on that user's next login
+    go run ./cmd/superadmin -username <handle> -revoke
+
+Fixed:
+
+- **`POST /users/{id}/reset-password` was wired to the self-service handler**, which also demands
+  a reset token the route cannot have, so every admin password reset answered `400 field: token`.
+  It now points at `UserHandler.ResetPassword`, and an owner resetting a member works.
+- **`X-Store-Id` is now declared in `openapi.yaml`** on all 30 store-scoped operations, as a
+  shared `StoreIdHeader` parameter. The router already enforced it; the contract never said so,
+  which is exactly what BR-009 and BR-003 complain about.
+- **`memberships[].taxRate` returned a float** (`0.11`) while the contract, the store projection
+  and the transaction projection all use the exact decimal string. It is now `"0.1100"`, via the
+  same `money.FormatRateBP` the store DTO uses.
+- **`/auth/me` omitted `user.status`**, so a client could not tell an active account from a
+  disabled one. The contract marks the field required; it is now sent.
+- **`make test` failed on `TestLoadAcceptsMinimalValidEnv`** because the Makefile includes and
+  exports `.env`, leaking a developer's `PORT` into the test process. The test now isolates it.
+- **`TestCheckoutHonoursClientClock` only passed when run before 09:00 store-local.** It built the
+  offline timestamp as `saleDay.Add(15h)`, which rolls into today once the wall clock passes 09:00.
+  It now constructs the timestamp from the date.
+- **Product image upload failed with `permission denied`.** The Dockerfile declared
+  `VOLUME /app/data/media` without creating it, so Docker made the mountpoint root-owned while the
+  process runs as `nonroot`. The directory is now created in the builder stage with uid 65532 and
+  copied in with `--chown`.
+
+  Existing deployments keep their root-owned volume: fix it once with
+  `docker compose down && docker volume rm server_media`, or
+  `docker run --rm -v server_media:/v alpine chown -R 65532:65532 /v`.
+
+### Phase B — live signup and trial
+
+**Public registration was open by accident.** The gate read
+`if count > 0 && !AllowWhenNoStores`, which is true for *both* an "operator closed it" deployment
+and an "operator said nothing" deployment, so the default fell through and allowed signups
+forever. Verified against the running API: a deployment whose `.env` has `ALLOW_REGISTRATION`
+commented out accepted a new tenant. The gate is now `count == 0 && AllowWhenNoStores`, which is
+what "bootstrap only" means, and `TestRegistrationIsClosedUnlessExplicitlyEnabled` pins both
+directions.
+
+- **The trial licence is created inside the registration transaction.** It used to be written
+  lazily by the first `GET /license/status` from a terminal, so a signup briefly left a store with
+  no entitlement. Now `store.create` and `license.grant` are one commit with the store, its
+  defaults and the owner. Exactly 30x24h from `startsAt`, one seat.
+- **`POST /auth/register` honours `Idempotency-Key`.** Same key + same body replays; same key +
+  different body is `409 IDEMPOTENCY_KEY_REUSED`. That needed migration `0008`:
+  `idempotency_keys.store_id` had to become nullable, because a signup has no tenant to scope the
+  key with and a zero-uuid write failed the foreign key. The lookup uses
+  `IS NOT DISTINCT FROM` for the same reason.
+- **`city` and `province`** on stores and on `RegisterRequest` (migration `0007`), nullable and
+  un-backfilled. Free text: a province list would need a reference table the portal only displays.
+- **`nextStep` on `AuthResult`** (`select_store` | `open_console`), so a client does not infer the
+  next step from the store count. Additive, so an older client keeps working.
+- **`ALLOW_REGISTRATION` was missing from `docker-compose.yml`.** The api service lists its
+  environment explicitly, so an operator's `.env` value never reached the container: the
+  documented switch did nothing under `docker compose`. It is listed now.
+- **An empty `ALLOW_REGISTRATION=` counts as unset.** Compose and most runtimes deliver an unset
+  variable as an empty string, and `os.LookupEnv` said "present", which turned the default
+  deployment into *closed outright* — including first-run bootstrap. Only a real value
+  (`true`, `false`) is an opinion now.
+
+### Phase C — Super Admin tenant and licence management
+
+**`IsSuperAdmin` was dead code.** The column existed, the domain and every usecase branch on the
+flag, and the authentication middleware hardcoded `IsSuperAdmin: false` while the access token
+carried no claim for it. `cmd/grantlicense` said so in its own docstring: the super-admin HTTP
+path was unwired, so `POST /license/keys` was unreachable in practice. The flag is now a JWT claim
+(`sa`) read from `users.is_super_admin` at login, and `/admin/*` is gated on it.
+
+That decision has a stated cost: revoking the flag takes effect on the next login, because a
+token already in flight keeps the claim it was minted with. Reading the column per request would
+fix that and cost a database round trip on every call.
+
+- **Granting the flag is `go run ./cmd/superadmin -username <handle> -grant|-revoke`.** There is
+  deliberately no HTTP route that grants it: the surface it unlocks can read every tenant and
+  change every licence.
+- **`GET /admin/stores`** is the tenant directory (BR-002): one row with owner, live licence and
+  terminal picture, filters for search/licence state/mode/active/sync health/creation date, offset
+  pagination capped at 100, ordered `(createdAt DESC, id DESC)`. The aggregates are lateral joins,
+  so Postgres runs each once per output row instead of once per candidate before filtering.
+  `total` rides along as `count(*) OVER ()`, with a second query only when the page is empty,
+  because a window function cannot answer a page with no rows in it and a search matching nothing
+  is the common case.
+- **Bad filter values are `400`, not an empty page.** A directory that answers "no matches" for a
+  typo is a directory an operator cannot trust.
+- **`syncStatus=none` is a filter, not just a badge.** A badge a directory cannot filter on is a
+  badge nobody can act on.
+- **`POST /admin/stores`** provisions a tenant in one transaction: store, owner identity (or an
+  existing `ownerId`, attached rather than duplicated), owner membership, store defaults and the
+  entitlement. Idempotent through `Idempotency-Key`. No email is sent, because there is no mail
+  transport.
+- **`PUT`/`POST /admin/stores/{id}/license(+/revoke)`** assign, change and revoke, always audited
+  with actor, old and new values. Only the offline tier may be perpetual; an online licence with no
+  expiry is a `400`.
+- **`license.state` keeps its published value `grace` for a not-yet-started licence, and
+  `license.accessStatus` says `scheduled` instead.** The published value reads like a post-expiry
+  window and is not one (BR-005); both fields exist so a client can tell them apart, and the UI
+  should label from `accessStatus`.
+- **`POST /admin/stores/{id}/devices/{deviceId}/release-seat`** frees a seat, revokes the
+  terminal's offline credential and leaves the device row alone. It requires a reason *and*
+  `confirmPendingDataLoss`, because whatever that till had not uploaded is stranded and only the
+  operator can see it on the till. Audited as `license.seat.release`, separately from a sync block.
+- **`GET /admin/license-keys`** is key history with no key material: the table stores only the
+  hash and the query cannot select it.
+- **`meta.total` and `meta.totalPages` are no longer omitted at zero.** An empty list used to
+  report no total at all, so a client could not tell "no matches" from "a server that forgot to
+  count".
+
+Added in Phase A:
+
+- **`TestStoreScopedRoutesRejectForeignIDs`** walks every store-scoped route family with a foreign
+  UUID and with a foreign `X-Store-Id`, on reads and writes, and then asserts that nothing landed.
+  25 cases; `TestTenantIsolation` previously covered only `/stores/{id}` and the header on `/users`.
+- **`TestRegistrationProvisionsStoreOwnerAndTrial`**, `TestRegistrationIsIdempotent`,
+  `TestRegistrationRollsBackOnFailure` (a duplicate username must leave no store behind),
+  `TestRegistrationDoesNotNeedADevice`, and the closed/open cases above.
+
+### Phase D — reporting (BR-007)
+
+The report routes were in the contract marked `phase-5` and had no implementation at all: there
+was no handler, no usecase and no query. They are now built, and the arithmetic lives in
+`domain.ComputeProfit` so the API, a future CLI and a test cannot drift apart.
+
+- **One place decides what "profit" means.** `grossProfit = (revenue - tax) - cogs`,
+  `netProfit = grossProfit - opex`, refunds netting revenue/tax/COGS in the period the money came
+  back rather than restating the original sale. Nothing rounds, nothing clamps: a losing period
+  reports a loss, because a clamped zero is a number an owner will decide on.
+- **Voided sales are excluded everywhere**, not just from the count. Asserted against real
+  checkouts and a real void, including in the trend.
+- **Timelines are gap-filled.** Every day in the window is a point, including the quiet ones; a
+  missing day and a zero day are different things and only one of them is honest. An inverted
+  range is a `400` rather than silently swapped ends.
+- **"Today" is the store's today**, resolved in the store's timezone. A shop in Bali and a server
+  in UTC disagree about the day for eight hours a day.
+- **COGS comes from the line-item `buy_price` snapshot**, not the current product row: a product
+  repriced today must not rewrite last month's profit.
+- **Payment amounts and counts stay separate**, with a derived average on top. The three alert
+  families are disjoint: an oversold product is reported as oversold, not also as "low, negative".
+- **The multi-store aggregate reads only the caller's active OWNER memberships.** A store id in
+  the query is a filter on that list, never a way into it, and the endpoint accepts no store id at
+  all.
+- **`cashier-performance` and `device-performance` are owner-and-above.** They rank people and
+  tills by money taken. Every other report is open to a kasir: asking what you sold today is a
+  legitimate question.
+- **Two inconsistencies the live run caught.** The dashboard was returning `domain.Transaction`
+  directly, which published Go field names (`ID`, `StoreID`, `InvoiceNo`) and internal columns no
+  other route exposes; it now re-projects through the same DTOs. And the multi-store rollup
+  computed `grossProfit` as `revenue - cogs`, overstating profit by exactly the tax while sitting
+  on the same screen as the report that got it right.
+
+Not built in Phase D, listed rather than skipped silently: `GET /reports/export` still returns
+the pre-existing implementation for sales and inventory only, and profit/expense export types are
+not wired to the new reporting path. No `POST /sync` feed for report updates, and no
+representative-size performance test: the queries are bounded single-statement aggregates and the
+store sizes available here are one and two shops, so a performance claim would be unfounded.
+
+Added in Phase C:
+
+- **Ten `TestReports*`/`TestProfit*`/`TestInventoryAlerts*` cases**: the profit formula against
+  real checkouts, voids out of every report, gap-filled timelines, an inverted range refused,
+  payment amount and count kept apart, the three alert buckets disjoint and built from real flows
+  rather than hand-edited rows, every report route refusing a foreign store, a suspended
+  membership losing its reports, kasir locked out of the two ranking reports but not the rest, and
+  the multi-store aggregate seeing only owned shops.
+- **Domain unit tests** for the formulas themselves: tax is not the shop's money, a refund nets
+  what it reversed, a losing period stays negative, an empty period is not a division by zero, the
+  gap fill includes quiet days, and "today" follows the store's timezone.
+
+- **Twelve `TestAdmin*` integration cases**: the whole `/admin` surface refused without the claim
+  and refused to an ordinary store owner with a valid token for their own shop; the directory shape,
+  sort order, filters and redaction; licence-state filtering that agrees with the badge; perpetual
+  online refused; revocation requiring a reason and recording actor/old/new; provisioning atomicity
+  with rollback on a duplicate username; attaching an existing owner without duplicating the
+  identity; provisioning idempotency; the last-active-owner guard; device listing without
+  credential material; seat release refusing without confirmation and revoking the terminal's
+  credential; and redacted key history.
+
+Not done in Phase B, listed rather than skipped silently: identifier-based rate limiting (the IP
+limit on the route already applies), and email verification (there is no mail transport, and the
+contract does not claim one).
 
 ## Not built yet
 

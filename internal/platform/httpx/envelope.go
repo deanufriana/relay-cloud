@@ -16,11 +16,17 @@ import (
 
 // Meta is the pagination block of the success envelope (§8.1). Keyset responses leave
 // the offset fields at zero and fill cursor/hasMore instead (§8.4).
+//
+// total and totalPages are always present, including at zero. `omitempty` on them meant an empty
+// result omitted `total`, so a client could not tell "no matches" from "a server that forgot to
+// count" — and the admin directory, whose most common response is a search that matched nothing,
+// is exactly where that ambiguity hurts. An absent cursor or a false hasMore is genuinely an
+// absence, so those keep their omitempty.
 type Meta struct {
-	Page       int    `json:"page,omitempty"`
-	PerPage    int    `json:"perPage,omitempty"`
-	Total      int64  `json:"total,omitempty"`
-	TotalPages int    `json:"totalPages,omitempty"`
+	Page       int    `json:"page"`
+	PerPage    int    `json:"perPage"`
+	Total      int64  `json:"total"`
+	TotalPages int    `json:"totalPages"`
 	HasMore    bool   `json:"hasMore,omitempty"`
 	NextCursor string `json:"nextCursor,omitempty"`
 }
@@ -29,6 +35,14 @@ type Meta struct {
 type Envelope[T any] struct {
 	Data []T  `json:"data"`
 	Meta Meta `json:"meta"`
+}
+
+// CursorEnvelope wraps a keyset collection. It is deliberately not Envelope: `meta` is the
+// offset block, and reporting page 0 of total 0 on a cursor endpoint reads as "no results" to a
+// client that knows better.
+type CursorEnvelope[T any] struct {
+	Data       []T    `json:"data"`
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 // OK writes a bare single resource (§8.1: single resources are returned bare).

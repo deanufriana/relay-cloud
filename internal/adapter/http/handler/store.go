@@ -85,7 +85,8 @@ func (h *StoreHandler) Create(c *gin.Context) {
 	}
 	store, err := h.stores.Create(ctx, middleware.MustActor(c), usecase.CreateStoreInput{
 		Name: in.Name, Address: in.Address, Phone: in.Phone,
-		Whatsapp: in.Whatsapp, NPWP: in.NPWP, Timezone: in.Timezone,
+		Whatsapp: in.Whatsapp, NPWP: in.NPWP, City: in.City, Province: in.Province,
+		Timezone: in.Timezone,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -109,7 +110,8 @@ func (h *StoreHandler) Update(c *gin.Context) {
 	}
 	store, err := h.stores.Update(ctx, middleware.MustActor(c), id, usecase.UpdateStoreInput{
 		Name: in.Name, Address: in.Address, Phone: in.Phone, Whatsapp: in.Whatsapp,
-		NPWP: in.NPWP, LogoURL: in.LogoURL, Timezone: in.Timezone,
+		NPWP: in.NPWP, City: in.City, Province: in.Province,
+		LogoURL: in.LogoURL, Timezone: in.Timezone,
 		TaxRate: in.TaxRate, PriceRounding: in.PriceRounding,
 		InvoiceFormat: in.InvoiceFormat, InvoiceSeqWidth: in.InvoiceSeqWidth,
 		IsActive: in.IsActive,

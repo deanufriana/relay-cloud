@@ -247,6 +247,23 @@ func (q *Queries) ListUsersByStore(ctx context.Context, arg ListUsersByStorePara
 	return items, nil
 }
 
+const setUserSuperAdmin = `-- name: SetUserSuperAdmin :exec
+UPDATE users SET is_super_admin = $1::boolean, updated_at = now()
+WHERE id = $2::uuid AND deleted_at IS NULL
+`
+
+type SetUserSuperAdminParams struct {
+	IsSuperAdmin bool
+	UserID       pgtype.UUID
+}
+
+// Super Admin is a vendor-wide flag on the identity, not a store role, so it gets its own
+// statement rather than a UserPatch field: nothing in the tenant-facing user surface may set it.
+func (q *Queries) SetUserSuperAdmin(ctx context.Context, arg SetUserSuperAdminParams) error {
+	_, err := q.db.Exec(ctx, setUserSuperAdmin, arg.IsSuperAdmin, arg.UserID)
+	return err
+}
+
 const softDeleteUser = `-- name: SoftDeleteUser :exec
 UPDATE users SET deleted_at = now(), status = 'inactive', updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL

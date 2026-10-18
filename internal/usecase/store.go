@@ -34,6 +34,8 @@ type CreateStoreInput struct {
 	Phone    string
 	Whatsapp string
 	NPWP     string
+	City     string
+	Province string
 	Timezone string
 }
 
@@ -41,6 +43,8 @@ type CreateStoreInput struct {
 type UpdateStoreInput struct {
 	Name            *string
 	Address         *string
+	City            *string
+	Province        *string
 	Phone           *string
 	Whatsapp        *string
 	NPWP            *string
@@ -101,7 +105,8 @@ func (s *storeService) Create(ctx context.Context, actor domain.Actor, in Create
 
 	store := domain.Store{
 		ID: uuid.Must(uuid.NewV7()), Name: name,
-		Address: in.Address, Phone: in.Phone, Whatsapp: in.Whatsapp, NPWP: in.NPWP,
+		Address: strings.TrimSpace(in.Address), Phone: in.Phone, Whatsapp: in.Whatsapp, NPWP: in.NPWP,
+		City: strings.TrimSpace(in.City), Province: strings.TrimSpace(in.Province),
 		Timezone: tz, Currency: "IDR", TaxRateBP: 1100,
 		PriceRounding: 0, InvoiceFormat: invoice.DefaultFormat,
 		InvoiceSeqWidth: invoice.DefaultSeqWidth, IsActive: true,
@@ -139,7 +144,8 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 	}
 
 	patch := repository.StorePatch{
-		Name: in.Name, Address: in.Address, Phone: in.Phone, Whatsapp: in.Whatsapp,
+		Name: in.Name, Address: in.Address, City: in.City, Province: in.Province,
+		Phone: in.Phone, Whatsapp: in.Whatsapp,
 		NPWP: in.NPWP, LogoURL: in.LogoURL, Timezone: in.Timezone,
 		InvoiceFormat: in.InvoiceFormat, InvoiceSeqWidth: int64OrNil(in.InvoiceSeqWidth),
 		IsActive: in.IsActive,

@@ -18,6 +18,8 @@ func StoreFrom(s domain.Store) StoreResponse {
 		Phone:           s.Phone,
 		Whatsapp:        s.Whatsapp,
 		NPWP:            s.NPWP,
+		City:            s.City,
+		Province:        s.Province,
 		LogoURL:         s.LogoURL,
 		Timezone:        s.Timezone,
 		Currency:        s.Currency,

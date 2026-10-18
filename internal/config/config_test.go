@@ -20,8 +20,11 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
 	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
 	// Ensure a previously-set value in the ambient environment cannot mask a rule.
+	// `make test` includes .env and exports it, so a local PORT=8090 would otherwise
+	// turn this into a test of the developer's .env instead of the default.
 	t.Setenv("STORAGE_DRIVER", "local")
 	t.Setenv("ACCESS_TOKEN_TTL", "24h")
+	t.Setenv("PORT", "")
 
 	cfg, err := Load()
 	if err != nil {
@@ -207,6 +210,25 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 		}
 		if cfg.Auth.AllowRegistrationWhenNoStores {
 			t.Error("ALLOW_REGISTRATION=false must CLOSE registration, including bootstrap")
+		}
+	})
+
+	// compose and most runtimes deliver an unset variable as an empty string, so
+	// `ALLOW_REGISTRATION=` has to mean the same thing as leaving the line out.
+	t.Run("empty means unset, not closed", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
+		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+		t.Setenv("ALLOW_REGISTRATION", "")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Auth.AllowRegistration {
+			t.Error("an empty gate must not open registration")
+		}
+		if !cfg.Auth.AllowRegistrationWhenNoStores {
+			t.Error("an empty gate must still allow first-run bootstrap")
 		}
 	})
 }

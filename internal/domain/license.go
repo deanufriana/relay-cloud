@@ -88,6 +88,10 @@ type License struct {
 	// offline tier: a one-time purchase with no end date.
 	ExpiresAt *time.Time
 	RevokedAt *time.Time
+	// AdminNote is the vendor's own record of why this licence is what it is. It is written by
+	// the Super Admin licence endpoint and readable nowhere else, because no tenant-facing
+	// surface has any business showing a vendor's private note to a shop.
+	AdminNote string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

@@ -13,6 +13,7 @@ import (
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
+	"gitlab.com/pos-system3031735/server/internal/pkg/money"
 	"gitlab.com/pos-system3031735/server/internal/pkg/validation"
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
@@ -37,6 +38,8 @@ type RegisterStoreInput struct {
 	Phone    string
 	NPWP     string
 	Whatsapp string
+	City     string
+	Province string
 	Timezone string
 }
 
@@ -63,19 +66,34 @@ type AuthResult struct {
 	RefreshTTL   int         `json:"refreshExpiresIn"`
 	User         AuthUser    `json:"user"`
 	Stores       []AuthStore `json:"stores"`
+	// NextStep tells a client what to do next without making it infer one from the store
+	// count (BR-001.5). Additive: a client that does not know the field keeps working.
+	NextStep string `json:"nextStep"`
 }
+
+// NextStep values. Kept as constants so a client can switch on them instead of comparing
+// strings, and so a typo cannot reach the wire.
+const (
+	// NextStepSelectStore means the caller has more than one store and must choose.
+	NextStepSelectStore = "select_store"
+	// NextStepOpenConsole means the caller has exactly one authorized store.
+	NextStepOpenConsole = "open_console"
+)
 
 // AuthUser is the user projection. passwordHash is absent by construction, not by
 // filtering: the DTO is built field by field (§9.3).
 type AuthUser struct {
-	ID           uuid.UUID  `json:"id"`
-	Username     string     `json:"username"`
-	Email        string     `json:"email"`
-	FullName     string     `json:"fullName"`
-	Phone        string     `json:"phone"`
-	AvatarURL    string     `json:"avatarUrl,omitempty"`
-	IsSuperAdmin bool       `json:"isSuperAdmin"`
-	LastLoginAt  *time.Time `json:"lastLoginAt,omitempty"`
+	ID           uuid.UUID `json:"id"`
+	Username     string    `json:"username"`
+	Email        string    `json:"email"`
+	FullName     string    `json:"fullName"`
+	Phone        string    `json:"phone"`
+	AvatarURL    string    `json:"avatarUrl,omitempty"`
+	IsSuperAdmin bool      `json:"isSuperAdmin"`
+	// Status is required by the contract's User schema and was missing from
+	// /auth/me, so a client could not tell an active account from a disabled one.
+	Status      string     `json:"status"`
+	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 }
 
 // AuthStore is one membership with the role held in that store.
@@ -94,6 +112,10 @@ type MeResult struct {
 }
 
 // MembershipDTO is one entry of the memberships array.
+//
+// TaxRate is the exact decimal string ("0.1100"), matching the contract and the
+// transaction and store projections. It was a float32, which put a binary float in
+// a numeric(5,4) field and disagreed with every other place the same rate appears.
 type MembershipDTO struct {
 	StoreID       uuid.UUID   `json:"storeId"`
 	StoreName     string      `json:"storeName"`
@@ -102,7 +124,7 @@ type MembershipDTO struct {
 	Timezone      string      `json:"timezone"`
 	Currency      string      `json:"currency"`
 	TaxEnabled    bool        `json:"taxEnabled"`
-	TaxRate       float32     `json:"taxRate"`
+	TaxRate       string      `json:"taxRate"`
 	PriceRounding int64       `json:"priceRounding"`
 	InvoiceFormat string      `json:"invoiceFormat"`
 }
@@ -180,14 +202,22 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 	if err := validateRegister(in); err != nil {
 		return nil, err
 	}
+	// Two deployment modes, one of them the default (BR-001.1):
+	//
+	//	ALLOW_REGISTRATION set   -> public signup, always on
+	//	ALLOW_REGISTRATION unset -> bootstrap only: the first store of a fresh install,
+	//	                             and nothing once the database has one
+	//
+	// The previous condition was `count > 0 && !AllowWhenNoStores`, which is true for both
+	// the "operator said nothing" and the "operator closed it" cases, so the default ended
+	// up permanently open: a deployment that never set the flag accepted tenants from the
+	// public internet. Bootstrap is exactly `count == 0 && AllowWhenNoStores`.
 	if !s.cfg.AllowRegistration {
 		count, err := s.repos.Store.Count(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if count > 0 && !s.cfg.AllowWhenNoStores {
-			// Closed registration: an existing deployment must not accept new tenants
-			// from the public internet.
+		if !(count == 0 && s.cfg.AllowWhenNoStores) {
 			return nil, domain.NewValidation("registration is closed")
 		}
 	}
@@ -210,6 +240,8 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		Phone:           strings.TrimSpace(in.Store.Phone),
 		Whatsapp:        strings.TrimSpace(in.Store.Whatsapp),
 		NPWP:            strings.TrimSpace(in.Store.NPWP),
+		City:            strings.TrimSpace(in.Store.City),
+		Province:        strings.TrimSpace(in.Store.Province),
 		Timezone:        tz,
 		Currency:        "IDR",
 		TaxRateBP:       1100, // 0.1100, §5.4 default
@@ -246,10 +278,27 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		if err := seedStore(ctx, repos, storeID); err != nil {
 			return err
 		}
-		return audit(ctx, repos, auth, repository.AuditEntry{
+		// The trial is written here rather than lazily on the first /license/status read:
+		// a registered store must never exist without the entitlement it was promised, and a
+		// transaction is the only place where "either both or neither" is actually true.
+		trial := domain.NewTrialLicense(storeID, time.Now().UTC())
+		if _, err := repos.License.Create(ctx, trial); err != nil {
+			return fmt.Errorf("create trial licence: %w", err)
+		}
+		if err := audit(ctx, repos, auth, repository.AuditEntry{
 			ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &userID,
 			Action: "store.create", EntityType: "store", EntityID: &storeID,
 			After: jsonRaw(map[string]any{"name": store.Name, "owner": owner.Username}),
+		}); err != nil {
+			return err
+		}
+		return audit(ctx, repos, auth, repository.AuditEntry{
+			ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &userID,
+			Action: "license.grant", EntityType: "license", EntityID: &trial.ID,
+			After: jsonRaw(map[string]any{
+				"plan": string(trial.Plan), "mode": string(trial.Mode),
+				"deviceSeats": trial.DeviceSeats, "trialDays": domain.TrialDays,
+			}),
 		})
 	})
 	if err != nil {
@@ -358,7 +407,7 @@ func (s *authService) Me(ctx context.Context, userID uuid.UUID) (*MeResult, erro
 			Status:        m.Status,
 			Timezone:      m.Timezone,
 			Currency:      m.Currency,
-			TaxRate:       bpToFloat32(m.TaxRateBP),
+			TaxRate:       money.FormatRateBP(m.TaxRateBP),
 			PriceRounding: m.PriceRounding,
 			InvoiceFormat: m.InvoiceFmt,
 		})
@@ -476,7 +525,7 @@ func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInpu
 		}
 	}
 
-	access, exp, err := s.tokens.IssueAccessToken(userID, storeID, role)
+	access, exp, err := s.tokens.IssueAccessToken(userID, storeID, role, user.IsSuperAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -506,6 +555,11 @@ func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInpu
 		})
 	}
 
+	next := NextStepOpenConsole
+	if activeStores(memberships) > 1 {
+		next = NextStepSelectStore
+	}
+
 	return &AuthResult{
 		AccessToken:  access,
 		RefreshToken: rawRefresh,
@@ -513,7 +567,19 @@ func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInpu
 		RefreshTTL:   int(s.cfg.RefreshTTL.Seconds()),
 		User:         authUserFrom(user),
 		Stores:       stores,
+		NextStep:     next,
 	}, nil
+}
+
+// activeStores counts the memberships a client may actually open.
+func activeStores(memberships []domain.Membership) int {
+	n := 0
+	for _, m := range memberships {
+		if m.Status == "active" {
+			n++
+		}
+	}
+	return n
 }
 
 // ensureDeviceForUser verifies the terminal exists and belongs to a store the user is an
@@ -540,7 +606,7 @@ func authUserFrom(u domain.User) AuthUser {
 	return AuthUser{
 		ID: u.ID, Username: u.Username, Email: u.Email, FullName: u.FullName,
 		Phone: u.Phone, AvatarURL: u.AvatarURL, IsSuperAdmin: u.IsSuperAdmin,
-		LastLoginAt: u.LastLoginAt,
+		Status: u.Status, LastLoginAt: u.LastLoginAt,
 	}
 }
 
@@ -602,8 +668,3 @@ func jsonRaw(v any) []byte {
 	}
 	return b
 }
-
-// bpToFloat32 is the ONLY place a tax rate becomes a float, and only for the JSON
-// response, where §9.7 requires the literal 0.11. All arithmetic uses integer basis
-// points.
-func bpToFloat32(bp int64) float32 { return float32(bp) / 10000 }

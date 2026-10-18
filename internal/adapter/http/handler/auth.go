@@ -6,7 +6,9 @@
 package handler
 
 import (
+	"context"
 	"errors"
+	"net/http"
 	"net/netip"
 	"strings"
 
@@ -24,10 +26,16 @@ import (
 // AuthHandler serves §9.1.
 type AuthHandler struct {
 	auth usecase.AuthUsecase
+	// idem makes POST /auth/register replayable. Registration is the one endpoint where a
+	// duplicated request creates a duplicated tenant, and a browser retrying after a
+	// dropped response is ordinary rather than adversarial.
+	idem *usecase.IdempotencyGuard
 }
 
 // NewAuthHandler builds the handler.
-func NewAuthHandler(auth usecase.AuthUsecase) *AuthHandler { return &AuthHandler{auth: auth} }
+func NewAuthHandler(auth usecase.AuthUsecase, idem *usecase.IdempotencyGuard) *AuthHandler {
+	return &AuthHandler{auth: auth, idem: idem}
+}
 
 // Register handles POST /auth/register.
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -39,21 +47,40 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	res, err := h.auth.Register(ctx, usecase.RegisterInput{
+	body := usecase.RegisterInput{
 		Store: usecase.RegisterStoreInput{
 			Name: in.Store.Name, Address: in.Store.Address, Phone: in.Store.Phone,
-			Whatsapp: in.Store.Whatsapp, NPWP: in.Store.NPWP, Timezone: in.Store.Timezone,
+			Whatsapp: in.Store.Whatsapp, NPWP: in.Store.NPWP,
+			City: in.Store.City, Province: in.Store.Province, Timezone: in.Store.Timezone,
 		},
 		Owner: usecase.RegisterOwnerInput{
 			Username: in.Owner.Username, Email: in.Owner.Email,
 			FullName: in.Owner.FullName, Password: in.Owner.Password,
 		},
-	}, authInput(c))
+	}
+
+	// The guard is keyed on the request body, so a replay of the same key with the same
+	// payload returns the original response and a different payload is refused rather than
+	// quietly creating a second tenant. StoreID stays zero: there is no tenant yet.
+	outcome, err := h.idem.Do(ctx, usecase.Request{
+		Endpoint: "POST /auth/register",
+		Key:      c.GetHeader(httpx.HeaderIdempotency),
+		Body:     body,
+	}, func(ctx context.Context) (int, any, error) {
+		res, err := h.auth.Register(ctx, body, authInput(c))
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusCreated, res, nil
+	})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.Created(c, res)
+	if outcome.Replayed {
+		c.Header(httpx.HeaderIdemReplayed, "true")
+	}
+	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
 }
 
 // Login handles POST /auth/login.

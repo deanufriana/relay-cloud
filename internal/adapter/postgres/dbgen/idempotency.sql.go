@@ -29,7 +29,9 @@ func (q *Queries) CountIdempotencyKeys(ctx context.Context, arg CountIdempotency
 
 const createIdempotencyKey = `-- name: CreateIdempotencyKey :one
 INSERT INTO idempotency_keys (key, store_id, endpoint, request_hash, status_code, response_body)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1::text, $2::uuid, $3::text,
+        $4::text, $5::integer,
+        $6::jsonb)
 ON CONFLICT (key, endpoint) DO NOTHING
 RETURNING key, store_id, endpoint, request_hash, status_code, response_body, created_at
 `
@@ -127,7 +129,7 @@ func (q *Queries) DeleteIdempotencyKeysBefore(ctx context.Context, createdAt pgt
 const getIdempotencyKey = `-- name: GetIdempotencyKey :one
 
 SELECT key, store_id, endpoint, request_hash, status_code, response_body, created_at FROM idempotency_keys
-WHERE key = $1 AND endpoint = $2 AND store_id = $3
+WHERE key = $1 AND endpoint = $2 AND store_id IS NOT DISTINCT FROM $3::uuid
 `
 
 type GetIdempotencyKeyParams struct {
@@ -145,6 +147,10 @@ type GetIdempotencyKeyParams struct {
 // Scoped by store_id on purpose. (key, endpoint) is globally unique, but the CALLER is
 // identified by the bearer token, so the lookup must not let one tenant present another
 // tenant's key and receive that tenant's stored response body.
+//
+// IS NOT DISTINCT FROM rather than `=`: public signup has no tenant, so its rows carry a
+// NULL store_id and a zero-uuid lookup has to match them. `= NULL` never matches, which is
+// why this cannot be written as an equality.
 func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error) {
 	row := q.db.QueryRow(ctx, getIdempotencyKey, arg.Key, arg.Endpoint, arg.StoreID)
 	var i IdempotencyKey

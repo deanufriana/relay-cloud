@@ -11,6 +11,12 @@ RUN go mod download
 
 COPY . .
 
+# The local-disk root, pre-created with the ownership the runtime user needs. Docker copies a
+# declared VOLUME's directory out of the image when the volume is first created, so owning it
+# here is what makes /app/data/media writable for the nonroot process. Without this the
+# mountpoint is created root-owned and every upload fails with a bare "permission denied".
+RUN mkdir -p /media && chown 65532:65532 /media
+
 ARG VERSION=dev
 # CGO off produces a static binary for a distroless runtime.
 RUN CGO_ENABLED=0 GOOS=linux go build \
@@ -29,6 +35,8 @@ WORKDIR /app
 # (see specFile), and WORKDIR is /app.
 #
 COPY --from=builder /src/docs/openapi.yaml /app/api/openapi.yaml
+# 65532 is nonroot in gcr.io/distroless/static-debian12.
+COPY --from=builder --chown=65532:65532 /media /app/data/media
 COPY --from=builder /out/api /app/bin/api
 COPY --from=builder /out/migrate /app/bin/migrate
 COPY --from=builder /out/seed /app/bin/seed

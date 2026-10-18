@@ -6,13 +6,16 @@ SELECT count(*) FROM stores WHERE deleted_at IS NULL;
 -- name: CreateStore :one
 INSERT INTO stores (
   id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency,
-  tax_rate, price_rounding, invoice_format, invoice_seq_width
+  tax_rate, price_rounding, invoice_format, invoice_seq_width, city, province,
+  registration_source
 ) VALUES (
   sqlc.arg('id')::uuid, sqlc.arg('name')::text, sqlc.arg('address')::text,
   sqlc.arg('phone')::text, sqlc.arg('whatsapp')::text, sqlc.arg('npwp')::text,
   sqlc.arg('logo_url')::text, sqlc.arg('timezone')::text, sqlc.arg('currency')::text,
   sqlc.arg('tax_rate')::numeric, sqlc.arg('price_rounding')::integer,
-  sqlc.arg('invoice_format')::text, sqlc.arg('invoice_seq_width')::integer
+  sqlc.arg('invoice_format')::text, sqlc.arg('invoice_seq_width')::integer,
+  sqlc.narg('city')::text, sqlc.narg('province')::text,
+  sqlc.arg('registration_source')::text
 )
 RETURNING *;
 
@@ -36,6 +39,8 @@ ORDER BY created_at;
 UPDATE stores SET
   name           = COALESCE(sqlc.narg('name'), name),
   address        = COALESCE(sqlc.narg('address'), address),
+  city           = COALESCE(sqlc.narg('city'), city),
+  province       = COALESCE(sqlc.narg('province'), province),
   phone          = COALESCE(sqlc.narg('phone'), phone),
   whatsapp       = COALESCE(sqlc.narg('whatsapp'), whatsapp),
   npwp           = COALESCE(sqlc.narg('npwp'), npwp),

@@ -29,19 +29,22 @@ func (r *storeRepo) Create(ctx context.Context, s domain.Store) (domain.Store, e
 		return domain.Store{}, err
 	}
 	row, err := r.q.CreateStore(ctx, dbgen.CreateStoreParams{
-		ID:              toUUID(s.ID),
-		Name:            s.Name,
-		Address:         s.Address,
-		Phone:           s.Phone,
-		Whatsapp:        s.Whatsapp,
-		Npwp:            s.NPWP,
-		LogoUrl:         s.LogoURL,
-		Timezone:        s.Timezone,
-		Currency:        s.Currency,
-		TaxRate:         rate,
-		PriceRounding:   int32(s.PriceRounding),
-		InvoiceFormat:   s.InvoiceFormat,
-		InvoiceSeqWidth: int32(s.InvoiceSeqWidth),
+		ID:                 toUUID(s.ID),
+		Name:               s.Name,
+		Address:            s.Address,
+		City:               textOrEmpty(s.City),
+		Province:           textOrEmpty(s.Province),
+		RegistrationSource: registrationSource(s.RegistrationSource),
+		Phone:              s.Phone,
+		Whatsapp:           s.Whatsapp,
+		Npwp:               s.NPWP,
+		LogoUrl:            s.LogoURL,
+		Timezone:           s.Timezone,
+		Currency:           s.Currency,
+		TaxRate:            rate,
+		PriceRounding:      int32(s.PriceRounding),
+		InvoiceFormat:      s.InvoiceFormat,
+		InvoiceSeqWidth:    int32(s.InvoiceSeqWidth),
 	})
 	if err != nil {
 		return domain.Store{}, toDBErr(err)
@@ -100,10 +103,30 @@ func (r *storeRepo) ListAll(ctx context.Context) ([]domain.Store, error) {
 	return out, nil
 }
 
+// registrationSource defaults to self_service because that is what every write path means by
+// "no opinion": a row only says manual when an operator created it through /admin/stores.
+func registrationSource(s string) string {
+	if s == "" {
+		return "self_service"
+	}
+	return s
+}
+
+// textOrEmpty sends an empty string as NULL, so an unfilled optional column stays absent
+// rather than being stored as "" and read back as a value somebody typed.
+func textOrEmpty(s string) pgtype.Text {
+	if s == "" {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: s, Valid: true}
+}
+
 func (r *storeRepo) Update(ctx context.Context, storeID uuid.UUID, p repository.StorePatch) (domain.Store, error) {
 	params := dbgen.UpdateStoreParams{
 		Name:            textOrNil(p.Name),
 		Address:         textOrNil(p.Address),
+		City:            textOrNil(p.City),
+		Province:        textOrNil(p.Province),
 		Phone:           textOrNil(p.Phone),
 		Whatsapp:        textOrNil(p.Whatsapp),
 		Npwp:            textOrNil(p.NPWP),

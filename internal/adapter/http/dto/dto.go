@@ -22,6 +22,10 @@ type RegisterRequest struct {
 		Phone    string `json:"phone"`
 		Whatsapp string `json:"whatsapp"`
 		NPWP     string `json:"npwp"`
+		// City and province are optional and free text: the portal displays them and the
+		// admin tenant directory filters on them. Nothing backfills them for older stores.
+		City     string `json:"city"`
+		Province string `json:"province"`
 		Timezone string `json:"timezone"`
 	} `json:"store"`
 	Owner struct {
@@ -77,6 +81,8 @@ type CreateStoreRequest struct {
 	Phone    string `json:"phone"`
 	Whatsapp string `json:"whatsapp"`
 	NPWP     string `json:"npwp"`
+	City     string `json:"city"`
+	Province string `json:"province"`
 	Timezone string `json:"timezone"`
 }
 
@@ -84,6 +90,8 @@ type CreateStoreRequest struct {
 type UpdateStoreRequest struct {
 	Name            *string `json:"name"`
 	Address         *string `json:"address"`
+	City            *string `json:"city"`
+	Province        *string `json:"province"`
 	Phone           *string `json:"phone"`
 	Whatsapp        *string `json:"whatsapp"`
 	NPWP            *string `json:"npwp"`
@@ -104,6 +112,8 @@ type StoreResponse struct {
 	Phone           string    `json:"phone"`
 	Whatsapp        string    `json:"whatsapp"`
 	NPWP            string    `json:"npwp"`
+	City            string    `json:"city"`
+	Province        string    `json:"province"`
 	LogoURL         string    `json:"logoUrl"`
 	Timezone        string    `json:"timezone"`
 	Currency        string    `json:"currency"`

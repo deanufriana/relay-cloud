@@ -110,6 +110,7 @@ func licenseFrom(row dbgen.License) domain.License {
 		StartsAt:    row.StartsAt.Time.UTC(),
 		ExpiresAt:   tsPtr(row.ExpiresAt),
 		RevokedAt:   tsPtr(row.RevokedAt),
+		AdminNote:   row.AdminNote,
 		CreatedAt:   row.CreatedAt.Time.UTC(),
 		UpdatedAt:   row.UpdatedAt.Time.UTC(),
 	}

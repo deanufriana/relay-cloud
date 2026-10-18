@@ -174,7 +174,7 @@ func Authenticator(auth usecase.AuthUsecase) gin.HandlerFunc {
 		actor := domain.Actor{
 			UserID:       userID,
 			Role:         claims.Role,
-			IsSuperAdmin: false,
+			IsSuperAdmin: claims.SuperAdmin,
 			RequestID:    httpx.RequestID(c),
 			IP:           clientIP(c),
 			UserAgent:    c.Request.UserAgent(),
@@ -266,6 +266,27 @@ func RequireRole(min domain.Role) gin.HandlerFunc {
 			return
 		}
 		if !actor.Role.AtLeast(min) {
+			httpx.Fail(c, domain.ErrForbidden)
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireSuperAdmin gates the /admin surface (BR-002..BR-006).
+//
+// It is a separate check from RequireRole on purpose. A Super Admin is not a store owner who
+// happens to see more: the flag lives on the user, not on a membership, so there is no store to
+// resolve and no role ladder that could reach it. Someone with a valid token but without the flag
+// gets 403, never a partial view of the directory.
+func RequireSuperAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		actor, ok := Actor(c)
+		if !ok {
+			httpx.Fail(c, domain.ErrUnauthenticated)
+			return
+		}
+		if !actor.IsSuperAdmin {
 			httpx.Fail(c, domain.ErrForbidden)
 			return
 		}

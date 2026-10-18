@@ -52,7 +52,7 @@ func TestAccessTokenRoundTrip(t *testing.T) {
 	userID := uuid.Must(uuid.NewV7())
 	storeID := uuid.Must(uuid.NewV7())
 
-	raw, exp, err := iss.IssueAccessToken(userID, storeID, domain.RoleAdmin)
+	raw, exp, err := iss.IssueAccessToken(userID, storeID, domain.RoleAdmin, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestAccessTokenWithoutStoreIsValid(t *testing.T) {
 	// A user with several memberships gets a token with no pinned store; X-Store-Id then
 	// selects one.
 	iss := newIssuer(t)
-	raw, _, err := iss.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.Role(""))
+	raw, _, err := iss.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.Role(""), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAccessTokenWithoutStoreIsValid(t *testing.T) {
 
 func TestTokenRejections(t *testing.T) {
 	iss := newIssuer(t)
-	valid, _, err := iss.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.RoleOwner)
+	valid, _, err := iss.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.RoleOwner, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestTokenRejections(t *testing.T) {
 	t.Run("expired", func(t *testing.T) {
 		past := newIssuer(t)
 		past.now = func() time.Time { return time.Now().Add(-48 * time.Hour) }
-		raw, _, err := past.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.RoleOwner)
+		raw, _, err := past.IssueAccessToken(uuid.Must(uuid.NewV7()), uuid.Nil, domain.RoleOwner, false)
 		if err != nil {
 			t.Fatal(err)
 		}

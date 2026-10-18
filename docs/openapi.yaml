@@ -178,15 +178,31 @@ paths:
   /auth/register:
     post:
       tags: [Auth]
-      summary: Create a store and its owner in one transaction (first-run bootstrap).
+      summary: Create a store and its owner in one transaction, with a 30-day trial.
       description: |
-        Also seeds categories, units, expense categories and settings defaults in the
-        same transaction (§9.2).
+        Creates the owner identity, the first store, the owner membership, the store
+        defaults (categories, units, expense categories, settings) **and the trial licence**
+        in one transaction (§9.2). A signup therefore never leaves a store without an owner,
+        an owner without a store, or a store without its trial.
 
-        By default this route is open **only while the database has zero stores**, so a
-        fresh deployment can bootstrap and a live one cannot be joined by strangers. Set
-        `ALLOW_REGISTRATION` to change that.
+        ### Deployment modes (BR-001.1)
+
+        | `ALLOW_REGISTRATION` | Behaviour |
+        | -------------------- | --------- |
+        | set (e.g. `true`)   | public signup, always open |
+        | unset               | bootstrap only: the first store of an empty database, and nothing after it |
+
+        Either way the route is unauthenticated, rate limited per IP, does not require or
+        consume `X-Device-Id`, and never sends an email: there is no mail transport, so no
+        verification step is claimed.
+
+        `Idempotency-Key` is honoured. The same key with the same body replays the original
+        response (`Idempotency-Replayed: true`) instead of creating a second tenant; the same
+        key with a different body is `409 IDEMPOTENCY_KEY_REUSED`. The record is not scoped to
+        a tenant because there is no tenant yet.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       x-implementation: done
       requestBody:
         required: true
@@ -415,7 +431,7 @@ paths:
 
   /stores/{id}:
     parameters:
-      - $ref: "#/components/parameters/StoreIdPath"
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
     get:
       tags: [Stores]
       summary: Read a store the caller belongs to.
@@ -460,7 +476,7 @@ paths:
 
   /stores/{id}/logo:
     parameters:
-      - $ref: "#/components/parameters/StoreIdPath"
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
     post:
       tags: [Stores]
       summary: Upload the store logo.
@@ -497,7 +513,7 @@ paths:
 
   /stores/{id}/invoice-format/preview:
     parameters:
-      - $ref: "#/components/parameters/StoreIdPath"
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
     post:
       tags: [Stores]
       summary: Render a candidate invoice template before saving it.
@@ -536,6 +552,7 @@ paths:
       tags: [Users]
       summary: List the members of the caller's store. Offset paginated.
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: search
           in: query
           schema: { type: string }
@@ -734,6 +751,7 @@ paths:
       tags: [Categories]
       summary: List categories. Offset paginated.
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       x-implementation: done
@@ -777,6 +795,8 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CategoryRequest" }
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Updated.
@@ -792,6 +812,8 @@ paths:
         `409 STATE_CONFLICT` when products still reference it. Soft delete only, so
         historical receipts and reports keep working.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "204":
           description: Deleted.
@@ -804,6 +826,7 @@ paths:
       summary: List units.
       x-implementation: done
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: search
           in: query
           schema: { type: string }
@@ -856,6 +879,8 @@ paths:
               required: [name]
               properties:
                 name: { type: string }
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Updated.
@@ -866,6 +891,8 @@ paths:
       tags: [Categories]
       summary: Soft-delete a unit.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "204":
           description: Deleted.
@@ -876,6 +903,7 @@ paths:
       tags: [Products]
       summary: List products with filters. Offset paginated.
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: search
           in: query
           description: Trigram match on name and code; an exact barcode match wins.
@@ -934,6 +962,7 @@ paths:
         Returns shared product identity (name, code/suggested SKU) for a barcode.
         Useful for pre-filling product details when adding new products across stores.
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: barcode
           in: query
           required: true
@@ -960,6 +989,8 @@ paths:
       tags: [Products]
       summary: Read a product.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -980,6 +1011,8 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ProductRequest" }
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Updated.
@@ -997,6 +1030,8 @@ paths:
         Always a soft delete, even when the product appears in transactions, so historical
         receipts and profit stay correct; line items carry their own snapshots.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Soft-deleted.
@@ -1023,6 +1058,7 @@ paths:
         money has changed hands, so the server refuses instead.
       x-implementation: done
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1053,6 +1089,7 @@ paths:
       summary: Products where `stock < min_stock`.
       x-implementation: done
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: limit
           in: query
           description: Limit number of returned items (default 100, max 500).
@@ -1129,6 +1166,8 @@ paths:
         `products.stock`, including when negative after an offline oversell, which is what
         makes an oversell recoverable rather than merely detectable.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -1152,6 +1191,7 @@ paths:
         numbers, not text, so an operator's own SUM still works.
       x-implementation: done
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: format
           in: query
           required: true
@@ -1194,6 +1234,7 @@ paths:
         `Idempotency-Key`.
       x-implementation: done
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1324,6 +1365,7 @@ paths:
         `409 PRICE_CHANGED` carrying `currentPrice`.
       x-implementation: complete
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1353,6 +1395,7 @@ paths:
         hides entries. This endpoint therefore takes `cursor` + `limit` and reports no
         total (§8.4).
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - name: status
@@ -1392,6 +1435,8 @@ paths:
       tags: [Transactions]
       summary: Read a transaction with items, refunds and stock movements.
       x-implementation: complete
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -1417,6 +1462,7 @@ paths:
         immutable (§6.2). Requires `Idempotency-Key`.
       x-implementation: complete
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
@@ -1452,6 +1498,7 @@ paths:
         refund of the same quantity is rejected rather than double-refunded.
       x-implementation: complete
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1496,6 +1543,8 @@ paths:
         `settings.printer.paper_size`; `pdf` returns `501` in v1 because PDF layout is
         deferred (§3).
       x-implementation: complete
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Receipt.
@@ -1513,6 +1562,7 @@ paths:
       summary: Export the filtered transaction list.
       x-implementation: complete
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: format
           in: query
           required: true
@@ -1717,6 +1767,8 @@ paths:
       tags: [Expenses]
       summary: List expense categories.
       x-implementation: done
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -1780,6 +1832,8 @@ paths:
         store identity; `settings` holds only what has no hot-path column, so there is no
         denormalised copy to drift (§5.4).
       x-implementation: phase-7
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -1799,6 +1853,8 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/SettingsUpdateRequest" }
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: Updated.
@@ -1827,6 +1883,7 @@ paths:
         is required, because a licence is held by a machine rather than by a person.
       operationId: getLicenseStatus
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: X-Device-Id
           in: header
           required: true
@@ -1852,6 +1909,7 @@ paths:
         are never orphaned. Every call is written to the audit log beside every other change.
       operationId: activateLicense
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: X-Device-Id
           in: header
           required: false
@@ -1902,6 +1960,7 @@ paths:
         naming the store in the body would be a way to spend someone else's key on your licence.
       operationId: redeemLicenseKey
       parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
         - name: X-Device-Id
           in: header
           required: false
@@ -1954,16 +2013,394 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  # ------------------------------------------- super admin (portal enablement) --
+  #
+  # BR-002, BR-003, BR-005, BR-006 of PRD-BACKEND-PORTAL-ENABLEMENT.
+  #
+  # These routes are NOT store-scoped. They cross tenant boundaries on purpose, so there is no
+  # `X-Store-Id` and no current store: authorization is the `sa` claim on the access token,
+  # which is `users.is_super_admin` read at login. A token without the claim gets 403 from the
+  # middleware before the handler runs, and a store owner never reaches this surface at all.
+  /admin/stores:
+    get:
+      tags: [Admin]
+      summary: The tenant directory (BR-002).
+      description: |
+        One row per tenant with the whole operational picture: the owner, the live licence and
+        the terminal picture. Offset pagination, default 20, max 100, ordered by
+        `(createdAt DESC, id DESC)` so a page boundary cannot repeat or skip a tenant.
+
+        `licenseState` and `syncStatus` are the filter vocabulary; the badges on the rows use
+        `license.accessStatus` and `devices.syncStatus` from the same words, so a row can never
+        be filtered under one label and badged under another.
+
+        Carries no transaction lines, no customer data and no credential material.
+      operationId: listAdminTenants
+      parameters:
+        - name: search
+          in: query
+          description: Matches store name, owner username/email/full name, or store phone/WhatsApp.
+          schema: { type: string, maxLength: 120 }
+        - name: licenseState
+          in: query
+          schema: { type: string, enum: [none, scheduled, active, grace, expired] }
+        - name: mode
+          in: query
+          schema: { type: string, enum: [offline, online] }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+        - name: syncStatus
+          in: query
+          schema: { type: string, enum: [none, blocked, never, stale, healthy] }
+        - name: city
+          in: query
+          schema: { type: string }
+        - name: province
+          in: query
+          schema: { type: string }
+        - name: createdFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: createdTo
+          in: query
+          description: Inclusive of the whole day.
+          schema: { type: string, format: date }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of tenants.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminTenantSummary" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Admin]
+      summary: Provision a tenant for an assisted or offline sale (BR-003).
+      description: |
+        Creates the store, its owner (new or an existing identity), the owner membership, the
+        store defaults and the entitlement in **one transaction**. A provisioned tenant gets the
+        same 30-day trial a public signup gets unless `license` attaches something else.
+
+        An existing `ownerId` is attached, never duplicated: one identity may own several shops.
+
+        No email is sent, because there is no mail transport. The operator hands the owner the
+        password out of band or resets it later. Honours `Idempotency-Key`.
+      operationId: provisionTenant
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProvisionTenantRequest" }
+      responses:
+        "201":
+          description: The new tenant, in the same shape `GET /admin/stores/{storeId}` returns.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminTenantDetail" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/stores/{storeId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    get:
+      tags: [Admin]
+      summary: "One tenant in full: store, licence, terminals and the audit tail (BR-002)."
+      operationId: getAdminTenant
+      responses:
+        "200":
+          description: The tenant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminTenantDetail" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Admin]
+      summary: Change administrative metadata (name, city, province, active).
+      description: |
+        Separate from `PATCH /stores/{id}` because that one is store-scoped: an operator editing
+        a tenant that is not theirs has no current store to resolve.
+
+        A tenant cannot be deactivated while it has no active owner membership (BR-003).
+      operationId: updateAdminTenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTenantRequest" }
+      responses:
+        "200":
+          description: The updated store.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/stores/{storeId}/license:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    get:
+      tags: [Admin]
+      summary: A tenant's licence, as the vendor sees it (BR-005).
+      description: |
+        No `X-Device-Id`: this is the browser representation, unlike the terminal's
+        `GET /license/status`, which is about one till's seat.
+
+        A store with no live licence answers `200` with `present: false`, not 404: "never had
+        one" is a state an operator has to be able to see and act on.
+      operationId: getAdminTenantLicense
+      responses:
+        "200":
+          description: The licence.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminLicense" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Admin]
+      summary: Assign or change a licence (BR-005).
+      description: |
+        One upsert that owns the tenant's live licence, so an administrative change and a key
+        redemption cannot both believe they wrote it.
+
+        Only the offline tier may be perpetual: an online licence without `expiresAt` or
+        `months` is a `400`, because "never expires but also sync to us" is not a product.
+
+        Audited with actor, old and new values, and the administrative note.
+      operationId: setAdminTenantLicense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetLicenseRequest" }
+      responses:
+        "200":
+          description: The licence as written.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminLicense" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/stores/{storeId}/license/revoke:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    post:
+      tags: [Admin]
+      summary: Revoke a tenant's licence with a required reason (BR-005).
+      description: |
+        The one action an operator cannot undo for a shop, so the reason is required and the
+        audit entry records the old licence, the new state and the reason.
+
+        Revocation never blocks a sale. It closes management features; the register keeps
+        trading, which is the offline-first promise in the licence engine.
+      operationId: revokeAdminTenantLicense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        "200":
+          description: Revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/stores/{storeId}/devices:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    get:
+      tags: [Admin]
+      summary: A tenant's terminals (BR-006).
+      description: |
+        Never returns raw offline credentials or their hashes.
+      operationId: listAdminTenantDevices
+      responses:
+        "200":
+          description: The terminals.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminDevice" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/stores/{storeId}/devices/{deviceId}/release-seat:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+      - name: deviceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Admin]
+      summary: Release a lost terminal's licence seat (BR-006).
+      description: |
+        Three things happen together, and none of them is the same as blocking a terminal:
+        the seat is freed, the terminal's offline sync credential is revoked so a stolen till
+        cannot keep talking to the server, and the device row is left intact so the sales it
+        made stay attributable to it.
+
+        `confirmPendingDataLoss` is required. Whatever the terminal had not yet uploaded is
+        stranded and nothing in this API can recover it; the operator is the only person who can
+        see that on the till, so the API will not assume it.
+
+        Audited as `license.seat.release`, which is a distinct action from a sync block.
+      operationId: releaseDeviceSeat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReleaseSeatRequest" }
+      responses:
+        "200":
+          description: |
+            Released. `pendingDataOnTerminal` says what happened to unsynced work.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: released }
+                  deviceId: { type: string, format: uuid }
+                  pendingDataOnTerminal: { type: string, example: stranded }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/stores/{storeId}/audit:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    get:
+      tags: [Admin]
+      summary: A tenant's audit trail (BR-008).
+      description: |
+        Keyset pagination on `(createdAt, id)`, newest first, because a trail grows while it is
+        being read. When there may be more, `nextCursor` carries `createdAt|id`; pass it back as
+        `after` and `afterId`.
+      operationId: listAdminTenantAudit
+      parameters:
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: entityType
+          in: query
+          schema: { type: string }
+        - name: actorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: after
+          in: query
+          description: RFC 3339 cursor instant; pair with `afterId`.
+          schema: { type: string, format: date-time }
+        - name: afterId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEntry" }
+                  nextCursor: { type: string }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/license-keys:
+    get:
+      tags: [Admin]
+      summary: Activation-key history, redacted (BR-005).
+      description: |
+        Metadata only. The raw key is shown once at minting and never stored, so no key material
+        can appear here; the `id` is the handle.
+      operationId: listAdminLicenseKeys
+      parameters:
+        - name: used
+          in: query
+          description: Redeemed or not.
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of key history.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/LicenseKeySummary" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # -------------------------------------------------------- reports (§9.10)
   /reports/dashboard:
     get:
       tags: [Reports]
       summary: Everything the dashboard needs in one call.
-      x-implementation: phase-5
+      x-implementation: done
+      description: |
+        One call for the whole dashboard: today against yesterday, and a trailing 30 business
+        days of context. "Today" is resolved in the store's timezone, not the server's.
       parameters:
-        - name: date
-          in: query
-          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/StoreIdHeader'
       responses:
         "200":
           description: OK.
@@ -1978,19 +2415,22 @@ paths:
       description: |
         Returns one row per day **including days with no data**, so the chart has no
         holes. Every figure is server-computed; the frontend currently hardcodes them.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - name: days
           in: query
           schema: { type: integer, enum: [7, 30, 90], default: 7 }
       responses:
         "200":
-          description: OK.
+          description: One point per day, including days with nothing on them.
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: "#/components/schemas/TrendPoint" }
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TrendPoint" }
 
   /reports/profit:
     get:
@@ -2001,7 +2441,7 @@ paths:
         non-voided items. Ignoring cost of goods makes a store selling at cost look
         profitable, which is the defect the frontend has today. `netProfit` may be
         negative and is never clamped.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -2016,7 +2456,7 @@ paths:
     get:
       tags: [Reports]
       summary: Amount and count per payment method, reported separately.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -2025,15 +2465,13 @@ paths:
           description: OK.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/PaymentBreakdownRow" }
+              schema: { $ref: "#/components/schemas/PaymentBreakdown" }
 
   /reports/expense-breakdown:
     get:
       tags: [Reports]
       summary: Amount and percentage per expense category.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -2042,15 +2480,13 @@ paths:
           description: OK.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/ExpenseBreakdownRow" }
+              schema: { $ref: "#/components/schemas/ExpenseBreakdown" }
 
   /reports/top-products:
     get:
       tags: [Reports]
       summary: Best sellers by quantity, revenue and profit.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -2063,14 +2499,17 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: "#/components/schemas/TopProductRow" }
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/TopProductRow" }
 
   /reports/cashier-performance:
     get:
       tags: [Reports]
       summary: Per-cashier totals. Owner/admin only.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -2080,8 +2519,11 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: "#/components/schemas/CashierPerformanceRow" }
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/CashierPerformanceRow" }
         "403":
           $ref: "#/components/responses/Forbidden"
 
@@ -2089,7 +2531,10 @@ paths:
     get:
       tags: [Reports]
       summary: Stock value at cost and at retail, with a per-category split.
-      x-implementation: phase-5
+      description: |
+        Negative stock is reported as it is. An offline oversell is a real gap (§7.7) and
+        clamping it here would hide a debt the owner has to settle.
+      x-implementation: done
       responses:
         "200":
           description: OK.
@@ -2104,7 +2549,10 @@ paths:
       description: |
         `oversold[]` surfaces products whose stock went negative through offline sync.
         Without this screen the reconciliation data would be write-only.
-      x-implementation: phase-5
+
+        The three families are disjoint: an oversold product is reported as oversold, not also
+        as "low stock, negative". Each row carries the bucket it belongs to.
+      x-implementation: done
       responses:
         "200":
           description: OK.
@@ -2112,11 +2560,88 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/InventoryAlerts" }
 
+  /reports/multi-store/dashboard:
+    get:
+      tags: [Reports]
+      summary: Aggregate across every store the caller actively owns (BR-007).
+      description: |
+        The store list comes from the caller's OWNER memberships, never from a parameter. A
+        `storeId` in the query is a filter on that list, not a way into it, so naming a shop the
+        caller does not own cannot widen what they see.
+
+        `storeCount` is the number of shops the caller may see; the per-store rows are only the
+        ones that traded in the window, so a quiet shop is visible as a missing row and a
+        total that does not add up to the count.
+      operationId: multiStoreDashboard
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: One rollup per trading store plus the aggregate total.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MultiStoreDashboard" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /reports/multi-store/sales-trend:
+    get:
+      tags: [Reports]
+      summary: Aggregate timeline plus a per-store breakdown.
+      description: |
+        The timeline is gap-filled across the union of stores, because a chain's quiet Tuesday is
+        still a Tuesday. The per-store rows say which shop made a day bad.
+      operationId: multiStoreSalesTrend
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: The aggregate timeline and the per-store rows.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MultiStoreTrend" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /reports/device-performance:
+    get:
+      tags: [Reports]
+      summary: Period totals grouped by POS terminal.
+      description: |
+        Owner and admin only: it says which till took how much.
+
+        `deviceId` is null for a sale posted by a terminal that has since been deleted. Those
+        rows are reported under "Tanpa Terminal" rather than dropped, because sales nobody can
+        attribute are exactly what an owner investigating a till needs to see.
+      operationId: devicePerformance
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/StoreIdHeader"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        "200":
+          description: One row per terminal.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/DevicePerformanceRow" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /reports/export:
     get:
       tags: [Reports]
       summary: Export a report as XLSX or CSV.
-      x-implementation: phase-5
+      x-implementation: done
       parameters:
         - name: type
           in: query
@@ -2590,11 +3115,31 @@ components:
         `/sync/*` may instead present their long-lived `offlineCredential`.
 
   parameters:
+    StoreIdHeader:
+      name: X-Store-Id
+      in: header
+      required: false
+      description: |
+        Current store for store-scoped routes that do not carry a `{storeId}` path segment.
+        The server resolves the tenant from this header and authorizes the caller against it:
+        missing, malformed, inactive or non-member store answers `400`/`403` with a stable
+        `code`. The header selects a context, it never grants one - a browser store switch
+        cannot widen the caller's permissions. Routes with `{storeId}` in the path authorize
+        that exact store and ignore this header.
+      schema: { type: string, format: uuid }
     StoreIdPath:
       name: id
       in: path
       required: true
       description: Store id.
+      schema: { type: string, format: uuid }
+    StoreIdPathAdmin:
+      name: storeId
+      in: path
+      required: true
+      description: |
+        The tenant being administered. Authorizes nothing by itself: access to /admin is the
+        `sa` claim, and this id says which tenant the request is about.
       schema: { type: string, format: uuid }
     UserIdPath:
       name: id
@@ -2860,6 +3405,15 @@ components:
             phone: { type: string }
             whatsapp: { type: string }
             npwp: { type: string }
+            city:
+              type: string
+              description: |
+                Free text, collected at signup and shown in the admin tenant directory. No
+                backfill: a store created before this field existed has no city, and inventing
+                one is worse than leaving it empty.
+            province:
+              type: string
+              description: Free text; the tenant directory filters on it.
             timezone: { type: string, default: Asia/Jakarta }
         owner:
           type: object
@@ -2930,6 +3484,13 @@ components:
         stores:
           type: array
           items: { $ref: "#/components/schemas/AuthStore" }
+        nextStep:
+          type: string
+          enum: [select_store, open_console]
+          description: |
+            What the client should do next, so it does not have to infer it from the store
+            count (BR-001.5). `select_store` means more than one authorized store;
+            `open_console` means exactly one.
 
     AuthStore:
       type: object
@@ -3014,6 +3575,295 @@ components:
         status: { type: string, enum: [active, inactive] }
 
     # ---------------------------------------------------------------- stores
+    Meta:
+      type: object
+      description: |
+        Offset pagination metadata. `total` and `totalPages` are always present, including at
+        zero, so a client can tell "no matches" from "a server that forgot to count".
+      properties:
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+        hasMore: { type: boolean }
+        nextCursor: { type: string }
+
+    AdminTenantSummary:
+      type: object
+      description: |
+        One directory row (BR-002). Deliberately free of transaction lines, customer data,
+        passwords, refresh tokens and activation-key hashes.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        city: { type: string }
+        province: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        isActive: { type: boolean }
+        registrationSource: { type: string, enum: [self_service, manual] }
+        createdAt: { type: string, format: date-time }
+        owner: { $ref: "#/components/schemas/AdminTenantOwner" }
+        license: { $ref: "#/components/schemas/AdminTenantLicense" }
+        devices: { $ref: "#/components/schemas/AdminTenantDevices" }
+
+    AdminTenantOwner:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: string }
+        # `none` when the tenant has no owner membership, which is a problem the directory
+        # has to be able to show rather than hide behind an absent object.
+        status: { type: string, enum: [active, inactive, none] }
+        role: { type: string, enum: [owner] }
+
+    AdminTenantLicense:
+      type: object
+      description: |
+        The live licence, flattened. `state` is the domain ladder and keeps its published
+        values for compatibility, which means `grace` means "has not started yet" — not a
+        post-expiry window. `accessStatus` is the honest label, and `graceUntil` is the real
+        post-expiry grace instant (BR-005).
+      properties:
+        present: { type: boolean }
+        state:
+          type: string
+          enum: [none, grace, active, expired, revoked]
+          description: >
+            `grace` here means scheduled, not yet started. Do not label it "Grace Period" in a
+            UI; use `accessStatus`.
+        accessStatus:
+          type: string
+          enum: [none, full, scheduled, register_only, revoked, pending]
+          description: >
+            What the shop may actually do. `register_only` means the licence has expired and
+            management features are closed while the register keeps trading.
+        plan: { type: string, enum: [trial, standard] }
+        mode: { type: string, enum: [offline, online] }
+        startsAt: { type: string, format: date-time }
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null means perpetual, which only the offline tier may be.
+        perpetual: { type: boolean }
+        graceUntil: { type: string, format: date-time, nullable: true }
+        deviceSeats: { type: integer }
+        activeSeats: { type: integer }
+        remainingSeats: { type: integer }
+        adminNote: { type: string }
+
+    AdminTenantDevices:
+      type: object
+      properties:
+        count: { type: integer }
+        blockedCount: { type: integer }
+        staleCount: { type: integer }
+        lastSyncAt: { type: string, format: date-time, nullable: true }
+        syncStatus: { type: string, enum: [none, blocked, never, stale, healthy] }
+
+    AdminStoreDetail:
+      type: object
+      description: The store row as the admin surface returns it.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        province: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        timezone: { type: string }
+        currency: { type: string }
+        taxRate: { type: string, examples: ["0.1100"] }
+        priceRounding: { type: integer }
+        invoiceFormat: { type: string }
+        invoiceSeqWidth: { type: integer }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminTenantDetail:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/AdminTenantSummary"
+        - type: object
+          properties:
+            store: { $ref: "#/components/schemas/AdminStoreDetail" }
+            deviceList:
+              type: array
+              items: { $ref: "#/components/schemas/AdminDevice" }
+            audit:
+              type: array
+              items: { $ref: "#/components/schemas/AuditEntry" }
+
+    AdminLicense:
+      type: object
+      description: A licence as the vendor sees it, with the fields only this surface shows.
+      properties:
+        storeId: { type: string, format: uuid }
+        licenseId: { type: string, format: uuid }
+        present: { type: boolean }
+        state: { type: string, enum: [none, grace, active, expired, revoked] }
+        accessStatus: { type: string }
+        plan: { type: string, enum: [trial, standard] }
+        mode: { type: string, enum: [offline, online] }
+        startsAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        perpetual: { type: boolean }
+        graceUntil: { type: string, format: date-time, nullable: true }
+        deviceSeats: { type: integer }
+        activeSeats: { type: integer }
+        remainingSeats: { type: integer }
+        adminNote: { type: string }
+
+    AdminDevice:
+      type: object
+      description: |
+        One terminal. Never carries an offline credential or its hash (BR-006.6).
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        platform: { type: string, enum: [web, android, ios, desktop] }
+        appVersion: { type: string }
+        lastSyncAt: { type: string, format: date-time, nullable: true }
+        stale:
+          type: boolean
+          description: No sync in 7 days, or never synced at all.
+        syncBlocked: { type: boolean }
+        blockedReason: { type: string }
+        holdsSeat: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    AuditEntry:
+      type: object
+      description: A diff of changed fields, never a row snapshot (§5.4).
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        before:
+          type: object
+          additionalProperties: true
+        after:
+          type: object
+          additionalProperties: true
+        createdAt: { type: string, format: date-time }
+
+    LicenseKeySummary:
+      type: object
+      description: |
+        Activation-key history with no key material: the table stores only the hash and this
+        projection cannot select it (BR-005).
+      properties:
+        id: { type: string, format: uuid }
+        plan: { type: string, enum: [trial, standard] }
+        mode: { type: string, enum: [offline, online] }
+        months: { type: integer }
+        deviceSeats: { type: integer }
+        usedAt: { type: string, format: date-time, nullable: true }
+        usedStoreId: { type: string, format: uuid }
+        usedStoreName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ProvisionTenantRequest:
+      type: object
+      required: [store]
+      properties:
+        store: { $ref: "#/components/schemas/AdminStoreInput" }
+        ownerId:
+          type: string
+          format: uuid
+          description: |
+            Attach an existing global identity instead of creating one. When set, the
+            username/email/fullName/password fields are ignored.
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: string }
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: |
+            Required only when `ownerId` is empty. Never logged and never emailed: this
+            deployment has no mail transport, so the operator hands it over out of band.
+        license: { $ref: "#/components/schemas/SetLicenseRequest" }
+
+    AdminStoreInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+        province: { type: string }
+        phone: { type: string }
+        whatsapp: { type: string }
+        npwp: { type: string }
+        timezone: { type: string, default: Asia/Jakarta }
+        taxRate: { type: string, examples: ["0.1100"] }
+        priceRounding: { type: integer, enum: [0, 10, 50, 100, 1000] }
+        invoiceFormat: { type: string }
+        invoiceSeqWidth: { type: integer, minimum: 1, maximum: 10 }
+        isActive: { type: boolean }
+
+    UpdateTenantRequest:
+      type: object
+      properties:
+        name: { type: string }
+        city: { type: string, description: Empty string clears the value. }
+        province: { type: string, description: Empty string clears the value. }
+        isActive:
+          type: boolean
+          description: |
+            A tenant cannot be deactivated while it has no active owner membership.
+
+    SetLicenseRequest:
+      type: object
+      properties:
+        plan: { type: string, enum: [trial, standard], default: standard }
+        mode: { type: string, enum: [offline, online], default: online }
+        startsAt:
+          type: string
+          format: date-time
+          description: |
+            Defaults to now. A future start schedules the licence: `state` reads `grace` (its
+            legacy "not started" value) and `accessStatus` reads `scheduled`.
+        expiresAt:
+          type: string
+          format: date-time
+          description: |
+            Omit for the perpetual tier, which only an offline licence may be. An online
+            licence without an expiry is a 400.
+        months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Friendlier alternative to `expiresAt`; `expiresAt` wins when both are given.
+        deviceSeats: { type: integer, minimum: 1, maximum: 500, default: 2 }
+        adminNote:
+          type: string
+          description: The vendor's own record of why this licence is what it is.
+
+    ReleaseSeatRequest:
+      type: object
+      required: [reason, confirmPendingDataLoss]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500 }
+        confirmPendingDataLoss:
+          type: boolean
+          description: |
+            The operator stating that the shop has been told this terminal's unsynced sales are
+            not recoverable. Required, because the operator is the only one who can see that on
+            the till.
+
     Store:
       type: object
       properties:
@@ -3023,6 +3873,8 @@ components:
         phone: { type: string }
         whatsapp: { type: string }
         npwp: { type: string }
+        city: { type: string }
+        province: { type: string }
         logoUrl: { type: string }
         timezone: { type: string }
         currency: { type: string, examples: [IDR] }
@@ -3061,6 +3913,8 @@ components:
         phone: { type: string }
         whatsapp: { type: string }
         npwp: { type: string }
+        city: { type: string }
+        province: { type: string }
         timezone: { type: string, default: Asia/Jakarta }
 
     UpdateStoreRequest:
@@ -3684,7 +4538,13 @@ components:
             todayItemsSold: { type: integer }
             avgTransaction: { type: integer, format: int64 }
             salesTrendPct: { type: number }
+        period:
+          allOf: [{ $ref: "#/components/schemas/DateRangeView" }]
+          description: The trailing 30 business days the period figures cover.
         revenue: { type: integer, format: int64 }
+        cogs: { type: integer, format: int64 }
+        grossProfit: { type: integer, format: int64 }
+        opex: { type: integer, format: int64 }
         netProfit: { type: integer, format: int64 }
         itemsSold: { type: integer }
         expenses: { type: integer, format: int64 }
@@ -3759,19 +4619,127 @@ components:
 
     CashierPerformanceRow:
       type: object
+      description: |
+        One cashier's period. The name is the snapshot taken at sale time, so a user renamed
+        since March still appears as they were in March.
       properties:
-        cashierId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
         name: { type: string }
         transactionCount: { type: integer }
         revenue: { type: integer, format: int64 }
-        avgTransaction: { type: integer, format: int64 }
+        itemsSold: { type: integer }
+        discountTotal: { type: integer, format: int64 }
+        taxTotal: { type: integer, format: int64 }
+
+    DateRangeView:
+      type: object
+      description: |
+        The window a report answered, echoed so a screen never has to guess it.
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+
+    PaymentBreakdown:
+      type: object
+      description: |
+        Amount and count are kept apart: "Rp 2.400.000" is what the shop took,
+        "1.200.000 across 4 sales" is what it means, and a reader needs both (BR-007.5).
+      properties:
+        period: { $ref: "#/components/schemas/DateRangeView" }
+        total: { type: integer, format: int64 }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              method: { type: string, enum: [cash, qris] }
+              amount: { type: integer, format: int64 }
+              transactionCount: { type: integer }
+              avgAmount: { type: integer, format: int64 }
+              discountTotal: { type: integer, format: int64 }
+              taxTotal: { type: integer, format: int64 }
+
+    ExpenseBreakdown:
+      type: object
+      properties:
+        period: { $ref: "#/components/schemas/DateRangeView" }
+        total: { type: integer, format: int64 }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              categoryName: { type: string }
+              amount: { type: integer, format: int64 }
+              count: { type: integer }
+              percentage: { type: number }
+
+    DevicePerformanceRow:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null when the terminal has been deleted; the sale is still reported.
+        deviceName: { type: string, examples: ["Tanpa Terminal"] }
+        platform: { type: string }
+        transactionCount: { type: integer }
+        revenue: { type: integer, format: int64 }
+        lastBusinessDate: { type: string, format: date }
+
+    MultiStoreDashboard:
+      type: object
+      properties:
+        period: { $ref: "#/components/schemas/DateRangeView" }
+        total: { type: integer, format: int64 }
+        storeCount: { type: integer }
+        stores:
+          type: array
+          items:
+            type: object
+            properties:
+              storeId: { type: string, format: uuid }
+              storeName: { type: string }
+              revenue: { type: integer, format: int64 }
+              taxTotal: { type: integer, format: int64 }
+              transactionCount: { type: integer }
+              itemsSold: { type: integer }
+              cogs: { type: integer, format: int64 }
+              grossProfit:
+                type: integer
+                format: int64
+                description: >
+                  The same formula as /reports/profit: (revenue - taxTotal) - cogs. The tax
+                  was collected on the shop's behalf and was never its money.
+
+    MultiStoreTrend:
+      type: object
+      properties:
+        period: { $ref: "#/components/schemas/DateRangeView" }
+        timeline:
+          type: array
+          description: The aggregate, gap-filled across the union of stores.
+          items: { $ref: "#/components/schemas/TrendPoint" }
+        byStore:
+          type: array
+          items:
+            type: object
+            properties:
+              storeId: { type: string, format: uuid }
+              storeName: { type: string }
+              date: { type: string, format: date }
+              revenue: { type: integer, format: int64 }
+              transactionCount: { type: integer }
 
     InventoryValue:
       type: object
       properties:
         totalItems: { type: integer }
+        totalUnits: { type: integer }
         totalValueAtCost: { type: integer, format: int64 }
         totalValueAtRetail: { type: integer, format: int64 }
+        oversoldCount: { type: integer }
         byCategory:
           type: array
           items:
@@ -3785,23 +4753,36 @@ components:
 
     InventoryAlerts:
       type: object
+      description: |
+        Three disjoint buckets. Every row carries the bucket it belongs to, so a client can
+        render the three lists without inferring which one a row came from.
       properties:
         lowStock:
           type: array
-          items: { $ref: "#/components/schemas/Product" }
+          items: { $ref: "#/components/schemas/InventoryAlertRow" }
         outOfStock:
           type: array
-          items: { $ref: "#/components/schemas/Product" }
+          items: { $ref: "#/components/schemas/InventoryAlertRow" }
         oversold:
           type: array
-          items:
-            type: object
-            description: A sale drove stock negative; the ledger makes it recoverable, never preventable.
-            properties:
-              productId: { type: string, format: uuid }
-              name: { type: string }
-              stock: { type: integer }
-              transactionCount: { type: integer }
+          description: A sale drove stock negative; the ledger makes it recoverable, never preventable.
+          items: { $ref: "#/components/schemas/InventoryAlertRow" }
+
+    InventoryAlertRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        categoryName: { type: string }
+        unitName: { type: string }
+        stock:
+          type: integer
+          description: Negative for an oversold product, and never clamped.
+        minStock: { type: integer }
+        buyPrice: { type: integer, format: int64 }
+        sellPrice: { type: integer, format: int64 }
+        alertKind: { type: string, enum: [low_stock, out_of_stock, oversold] }
 
     # ----------------------------------------------------------------- sync
     Device:

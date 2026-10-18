@@ -89,6 +89,13 @@ func uuidPtr(p pgtype.UUID) *uuid.UUID {
 	return &u
 }
 
+func uuidOrNilPtr(u *uuid.UUID) pgtype.UUID {
+	if u == nil {
+		return pgtype.UUID{}
+	}
+	return toUUID(*u)
+}
+
 func textOrNil(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}
@@ -129,6 +136,14 @@ func int64OrNil(v *int64) pgtype.Int8 {
 // int64ToInt4 was byte-identical to int32OrNil and called two lines away from it in
 // storeFrom. One name for one behaviour: this is now the alias.
 var int64ToInt4 = int32OrNil
+
+// textOf reads a nullable column into the plain string the domain uses.
+func textOf(t pgtype.Text) string {
+	if !t.Valid {
+		return ""
+	}
+	return t.String
+}
 
 func roleOrNil(r *domain.Role) pgtype.Text {
 	if r == nil {
@@ -197,22 +212,25 @@ func storeFrom(r dbgenStore) (domain.Store, error) {
 		return domain.Store{}, err
 	}
 	return domain.Store{
-		ID:              mustUUID(r.ID),
-		Name:            r.Name,
-		Address:         r.Address,
-		Phone:           r.Phone,
-		Whatsapp:        r.Whatsapp,
-		NPWP:            r.Npwp,
-		LogoURL:         r.LogoUrl,
-		Timezone:        r.Timezone,
-		Currency:        r.Currency,
-		TaxRateBP:       bp,
-		PriceRounding:   int64(r.PriceRounding),
-		InvoiceFormat:   r.InvoiceFormat,
-		InvoiceSeqWidth: int(r.InvoiceSeqWidth),
-		IsActive:        r.IsActive,
-		CreatedAt:       r.CreatedAt.Time.UTC(),
-		UpdatedAt:       r.UpdatedAt.Time.UTC(),
+		ID:                 mustUUID(r.ID),
+		Name:               r.Name,
+		Address:            r.Address,
+		Phone:              r.Phone,
+		Whatsapp:           r.Whatsapp,
+		NPWP:               r.Npwp,
+		City:               textOf(r.City),
+		Province:           textOf(r.Province),
+		RegistrationSource: r.RegistrationSource,
+		LogoURL:            r.LogoUrl,
+		Timezone:           r.Timezone,
+		Currency:           r.Currency,
+		TaxRateBP:          bp,
+		PriceRounding:      int64(r.PriceRounding),
+		InvoiceFormat:      r.InvoiceFormat,
+		InvoiceSeqWidth:    int(r.InvoiceSeqWidth),
+		IsActive:           r.IsActive,
+		CreatedAt:          r.CreatedAt.Time.UTC(),
+		UpdatedAt:          r.UpdatedAt.Time.UTC(),
 	}, nil
 }
 

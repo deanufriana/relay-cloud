@@ -40,7 +40,12 @@ type Deps struct {
 	Txn       usecase.TxnUsecase
 	Settings  usecase.SettingsUsecase
 	License   usecase.LicenseUsecase
-	Idem      *usecase.IdempotencyGuard
+	Report    usecase.ReportUsecase
+	// Admin is the Super Admin surface. It is separate from Store/License because it crosses
+	// tenant boundaries on purpose, and a route wired to it must never resolve scope from the
+	// caller's current store.
+	Admin usecase.AdminUsecase
+	Idem  *usecase.IdempotencyGuard
 
 	// Member is the narrow membership lookup the tenancy middleware uses.
 	Member MemberLookup
@@ -97,7 +102,7 @@ func New(d Deps) *gin.Engine {
 	userLimiter := httpx.NewRateLimiter(d.Config.Auth.CheckoutRateLimit, d.Config.Auth.RateWindow)
 
 	hs := &handlerSet{
-		auth:      handler.NewAuthHandler(d.Auth),
+		auth:      handler.NewAuthHandler(d.Auth, d.Idem),
 		store:     handler.NewStoreHandler(d.Store),
 		user:      handler.NewUserHandler(d.User, d.Config.Limits.MaxPerPage),
 		catalogue: handler.NewCatalogueHandler(d.Catalogue, d.Config.Limits.MaxPerPage),
@@ -107,6 +112,8 @@ func New(d Deps) *gin.Engine {
 		txn:      handler.NewTxnHandler(d.Txn, d.Idem),
 		settings: handler.NewSettingsHandler(d.Settings),
 		license:  handler.NewLicenseHandler(d.License),
+		admin:    handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
+		report:   handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
@@ -187,7 +194,10 @@ func New(d Deps) *gin.Engine {
 	users.GET("/:id", hs.user.Get)
 	users.PATCH("/:id", maxBodyMiddleware(maxBody), hs.user.Update)
 	users.DELETE("/:id", adminOnly, hs.user.Delete)
-	users.POST("/:id/reset-password", adminOnly, maxBodyMiddleware(maxBody), hs.auth.ResetPassword)
+	// The admin reset takes {newPassword} alone; the self-service handler on
+	// /auth/reset-password also demands a reset token this route cannot have, so pointing
+	// there made every admin reset answer 400 on a missing "token" field.
+	users.POST("/:id/reset-password", adminOnly, maxBodyMiddleware(maxBody), hs.user.ResetPassword)
 	users.POST("/:id/memberships", adminOnly, maxBodyMiddleware(maxBody), hs.user.AddMembership)
 	users.PATCH("/:id/memberships/:storeId", adminOnly, maxBodyMiddleware(maxBody), hs.user.UpdateMembership)
 	users.DELETE("/:id/memberships/:storeId", adminOnly, hs.user.RemoveMembership)
@@ -267,6 +277,46 @@ func New(d Deps) *gin.Engine {
 	// super-admin check lives in the usecase, the same shape POST /stores uses.
 	v1.POST("/license/keys", auth, maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
+	// ---------------------------------------------------------- reports (§9.10) --
+	//
+	// Store-scoped like everything else: the tenant is the caller's current store, and every
+	// report reads through it. cashier-performance and device-performance rank people and tills
+	// by money taken, so they are owner-and-above; the rest is open to every role, because a
+	// cashier asking "how much did I sell today" is a legitimate question.
+	reports := v1.Group("/reports", auth, requireStore)
+	reports.GET("/dashboard", hs.report.Dashboard)
+	reports.GET("/sales-trend", hs.report.SalesTrend)
+	reports.GET("/profit", hs.report.Profit)
+	reports.GET("/payment-breakdown", hs.report.PaymentBreakdown)
+	reports.GET("/expense-breakdown", hs.report.ExpenseBreakdown)
+	reports.GET("/top-products", hs.report.TopProducts)
+	reports.GET("/cashier-performance", adminOnly, hs.report.CashierPerformance)
+	reports.GET("/inventory-value", hs.report.InventoryValue)
+	reports.GET("/inventory-alerts", hs.report.InventoryAlerts)
+	reports.GET("/device-performance", adminOnly, hs.report.DevicePerformance)
+	reports.GET("/multi-store/dashboard", hs.report.MultiStoreDashboard)
+	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
+
+	// ------------------------------------------------- super admin (BR-002+) --
+	//
+	// Deliberately NOT under requireStore: these routes cross tenant boundaries by design, and
+	// a caller has no "current store" that would mean anything here. Authorization is
+	// RequireSuperAdmin, which reads the token claim rather than a store membership.
+	superAdmin := middleware.RequireSuperAdmin()
+	adminGroup := v1.Group("/admin", auth, superAdmin)
+	adminGroup.GET("/stores", hs.admin.ListTenants)
+	adminGroup.POST("/stores", maxBodyMiddleware(maxBody), hs.admin.ProvisionTenant)
+	adminGroup.GET("/stores/:storeId", hs.admin.GetTenant)
+	adminGroup.PATCH("/stores/:storeId", maxBodyMiddleware(maxBody), hs.admin.UpdateTenant)
+	adminGroup.GET("/stores/:storeId/license", hs.admin.TenantLicense)
+	adminGroup.PUT("/stores/:storeId/license", maxBodyMiddleware(maxBody), hs.admin.SetTenantLicense)
+	adminGroup.POST("/stores/:storeId/license/revoke", maxBodyMiddleware(maxBody), hs.admin.RevokeTenantLicense)
+	adminGroup.GET("/stores/:storeId/devices", hs.admin.TenantDevices)
+	adminGroup.POST("/stores/:storeId/devices/:deviceId/release-seat",
+		maxBodyMiddleware(maxBody), hs.admin.ReleaseSeat)
+	adminGroup.GET("/stores/:storeId/audit", hs.admin.ListAudit)
+	adminGroup.GET("/license-keys", hs.admin.ListLicenseKeys)
+
 	r.NoRoute(func(c *gin.Context) {
 		httpx.Fail(c, domain.ErrNotFound)
 	})
@@ -286,6 +336,8 @@ type handlerSet struct {
 	txn       *handler.TxnHandler
 	settings  *handler.SettingsHandler
 	license   *handler.LicenseHandler
+	admin     *handler.AdminHandler
+	report    *handler.ReportHandler
 }
 
 func maxBodyMiddleware(max int64) gin.HandlerFunc {

@@ -103,22 +103,30 @@ func (u User) Active() bool { return u.Status == "active" }
 // Store is the tenant root. Tax, rounding and invoice formatting live here rather than
 // in settings because checkout reads them on the hot path (§5.4).
 type Store struct {
-	ID              uuid.UUID
-	Name            string
-	Address         string
-	Phone           string
-	Whatsapp        string
-	NPWP            string
-	LogoURL         string
-	Timezone        string
-	Currency        string
-	TaxRateBP       int64 // numeric(5,4) carried as basis points: 0.1100 -> 1100
-	PriceRounding   int64 // 0 = none, else 10/50/100/1000
-	InvoiceFormat   string
-	InvoiceSeqWidth int
-	IsActive        bool
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID       uuid.UUID
+	Name     string
+	Address  string
+	Phone    string
+	Whatsapp string
+	NPWP     string
+	// City and Province are collected at public registration and shown in the admin
+	// tenant directory. Empty for a store created before the fields existed; nothing
+	// backfills them, because inventing a location is worse than an empty cell.
+	City     string
+	Province string
+	// RegistrationSource is self_service or manual. Set explicitly on every write path; it is
+	// what the back office filters on to tell a walk-in tenant from one we created for them.
+	RegistrationSource string
+	LogoURL            string
+	Timezone           string
+	Currency           string
+	TaxRateBP          int64 // numeric(5,4) carried as basis points: 0.1100 -> 1100
+	PriceRounding      int64 // 0 = none, else 10/50/100/1000
+	InvoiceFormat      string
+	InvoiceSeqWidth    int
+	IsActive           bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // Location returns the store's timezone, falling back to Asia/Jakarta when the value is

@@ -34,7 +34,20 @@ type harness struct {
 	cfg    config.Config
 }
 
+// newHarness is a server with public signup OPEN, because most cases create their own store.
+// The flag is set through the environment on purpose: config.Validate re-derives it from
+// whether the operator set ALLOW_REGISTRATION, so a config literal alone cannot say so.
 func newHarness(t *testing.T) *harness {
+	t.Helper()
+	t.Setenv("ALLOW_REGISTRATION", "true")
+	return newHarnessWith(t, nil)
+}
+
+// newHarnessWith builds a server whose config the caller may adjust first, for the few
+// cases that need a deployment mode the default harness does not use (closed registration,
+// for instance). A second server rather than a toggle, because the point is to prove the
+// wiring, not to mutate a running one.
+func newHarnessWith(t *testing.T, mutate func(*config.Config)) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	logger.SetDefault(logger.New("error", "json"))
@@ -50,7 +63,8 @@ func newHarness(t *testing.T) *harness {
 			// production default of 12, and using anything lower would mean the tests stop
 			// exercising the validation that production runs.
 			ResetTTL: 30 * time.Minute, BcryptCost: 10,
-			// Registration is open in tests so each case can create its own store.
+			// Registration is open in tests so each case can create its own store; newHarness
+			// sets ALLOW_REGISTRATION so Validate leaves this true.
 			AllowRegistration:             true,
 			AllowRegistrationWhenNoStores: true,
 			// The suite performs dozens of logins and registrations from one IP in a few
@@ -74,6 +88,9 @@ func newHarness(t *testing.T) *harness {
 		CORS: config.CORS{AllowedOrigins: []string{"http://localhost:5173"}},
 		Jobs: config.Jobs{IdempotencyTTL: 168 * time.Hour, AuditRetention: 17520 * time.Hour},
 		Log:  config.Log{Level: "error"},
+	}
+	if mutate != nil {
+		mutate(&cfg)
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("test config invalid: %v", err)

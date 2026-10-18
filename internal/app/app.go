@@ -104,6 +104,8 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		Txn:         usecase.NewTxnService(repos),
 		Settings:    usecase.NewSettingsService(repos, dbx),
 		License:     usecase.NewLicenseService(repos, signer, nil),
+		Admin:       usecase.NewAdminService(repos, dbx, tokens),
+		Report:      usecase.NewReportService(repos),
 		Idem:        usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
 		Member:      dbx.MemberRoleLookup(),
 		Health:      handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),

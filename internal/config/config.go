@@ -238,9 +238,12 @@ func (c *Config) Validate() error {
 func (c *Config) ChangeLimitMax() int { return c.Sync.ChangeLimitMax }
 
 // registrationConfigured reports whether the operator set ALLOW_REGISTRATION explicitly.
+//
+// Empty counts as unset on purpose: container runtimes and compose both deliver an unset
+// variable as an empty string, and a bare `ALLOW_REGISTRATION=` must mean the same thing as
+// leaving the line out. Only a real value ("true", "false") is an opinion.
 func (a Auth) registrationConfigured() bool {
-	_, present := os.LookupEnv("ALLOW_REGISTRATION")
-	return present
+	return os.Getenv("ALLOW_REGISTRATION") != ""
 }
 
 func trimAll(in []string) []string {

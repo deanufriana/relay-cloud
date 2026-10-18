@@ -8,15 +8,21 @@
 -- Scoped by store_id on purpose. (key, endpoint) is globally unique, but the CALLER is
 -- identified by the bearer token, so the lookup must not let one tenant present another
 -- tenant's key and receive that tenant's stored response body.
+--
+-- IS NOT DISTINCT FROM rather than `=`: public signup has no tenant, so its rows carry a
+-- NULL store_id and a zero-uuid lookup has to match them. `= NULL` never matches, which is
+-- why this cannot be written as an equality.
 -- name: GetIdempotencyKey :one
 SELECT * FROM idempotency_keys
-WHERE key = $1 AND endpoint = $2 AND store_id = $3;
+WHERE key = $1 AND endpoint = $2 AND store_id IS NOT DISTINCT FROM sqlc.narg('store_id')::uuid;
 
 -- The insert is the concurrency guard: the loser of a race gets a unique violation and
 -- then re-reads the winner's stored response.
 -- name: CreateIdempotencyKey :one
 INSERT INTO idempotency_keys (key, store_id, endpoint, request_hash, status_code, response_body)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES (sqlc.arg('key')::text, sqlc.narg('store_id')::uuid, sqlc.arg('endpoint')::text,
+        sqlc.arg('request_hash')::text, sqlc.arg('status_code')::integer,
+        sqlc.arg('response_body')::jsonb)
 ON CONFLICT (key, endpoint) DO NOTHING
 RETURNING *;
 

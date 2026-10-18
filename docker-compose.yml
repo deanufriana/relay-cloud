@@ -42,6 +42,10 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      # Public signup. Unset (the default) is bootstrap-only; set it to true to open
+      # signups on a live deployment. It has to be listed here or the operator's .env
+      # value never reaches the container.
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-}
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /app/data/media
     ports:

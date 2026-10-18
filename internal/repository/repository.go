@@ -38,6 +38,13 @@ type Repository struct {
 	Stock           StockRepo
 	Idempotency     IdempotencyRepo
 	Txn             TxnRepo
+	// Report is the read-only reporting surface (§9.10, BR-007).
+	Report ReportRepo
+
+	// Admin is the Super Admin tenant directory (BR-002). It is its own repo rather than more
+	// methods on StoreRepo because its rows are a projection across stores, licences, devices
+	// and memberships: no store-scoped method returns it, and no tenant-scoped caller may.
+	Admin AdminRepo
 }
 
 // TxManager runs fn against a single database transaction with a Repository bound to
@@ -64,6 +71,8 @@ type StoreRepo interface {
 type StorePatch struct {
 	Name            *string
 	Address         *string
+	City            *string
+	Province        *string
 	Phone           *string
 	Whatsapp        *string
 	NPWP            *string
@@ -85,6 +94,9 @@ type UserRepo interface {
 	// caller can run a dummy compare when the row is absent (timing-leak defence).
 	GetByLogin(ctx context.Context, handle string) (domain.User, error)
 	Update(ctx context.Context, id uuid.UUID, p UserPatch) (domain.User, error)
+	// SetSuperAdmin is the vendor-wide back-office flag. It is deliberately not part of
+	// UserPatch: no tenant-facing update path may grant the surface that reads every tenant.
+	SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin bool) error
 	TouchLastLogin(ctx context.Context, id uuid.UUID) error
 	SoftDelete(ctx context.Context, id uuid.UUID) error
 }
@@ -166,6 +178,12 @@ type LicenseRepo interface {
 	// UpsertSeat is idempotent on (license_id, device_id): checking a licence fifty times a
 	// day must not spend fifty seats.
 	UpsertSeat(ctx context.Context, licenseID, storeID, deviceID uuid.UUID) (domain.LicenseSeat, error)
+	// Set is the Super Admin assign-or-change write (BR-005): one upsert that owns the store's
+	// live licence, so a change and a key redemption cannot both believe they wrote it.
+	Set(ctx context.Context, l domain.License) (domain.License, error)
+	// ReleaseSeat frees one terminal's seat without deleting the device or the sales it made
+	// (BR-006.3). ErrNotFound means the device held no live seat.
+	ReleaseSeat(ctx context.Context, storeID, deviceID uuid.UUID) error
 
 	// Activation keys are global, not store-scoped: a key is minted by the vendor and redeemed
 	// by whichever store bought it. RedeemKey is the one store-scoped write, and it takes the
@@ -214,6 +232,116 @@ type OfflineCredential struct {
 // AuditRepo writes audit entries. GET requests are never audited (§5.4).
 type AuditRepo interface {
 	Create(ctx context.Context, e AuditEntry) error
+	// List returns a tenant's audit trail newest first, keyed on (created_at, id) so paging
+	// cannot repeat or skip an entry. Scoped by storeID for the same reason everything else is:
+	// the id is not a boundary.
+	List(ctx context.Context, storeID uuid.UUID, f AuditFilter) ([]AuditEntry, error)
+}
+
+// AuditFilter narrows an audit trail read. A nil field means "no filter on this dimension",
+// which is different from a filter that matched nothing.
+type AuditFilter struct {
+	EntityType *string
+	EntityID   *uuid.UUID
+	ActorID    *uuid.UUID
+	Action     *string
+	From       *time.Time
+	To         *time.Time
+	// AfterCreatedAt/AfterID are the keyset cursor: entries strictly older than this pair.
+	AfterCreatedAt *time.Time
+	AfterID        *uuid.UUID
+	Limit          int
+}
+
+// AdminRepo is the Super Admin read surface: the tenant directory and the licence-key history.
+// Every method is cross-tenant by definition, which is why it is a separate interface from every
+// other repo in this file and why the only callers are the admin usecase.
+type AdminRepo interface {
+	// ListTenants returns one page of directory rows plus the total matching count.
+	ListTenants(ctx context.Context, f TenantFilter) ([]TenantSummary, int64, error)
+	// ListLicenseKeys returns activation-key history. key_hash is not part of the row and
+	// cannot be selected: the table stores only the hash.
+	ListLicenseKeys(ctx context.Context, used *bool, limit, offset int) ([]LicenseKeySummary, error)
+}
+
+// TenantFilter is the directory's filter set. Pointers because "unset" and "set to the zero
+// value" are different questions: isActive=nil means any, isActive=false means inactive only.
+type TenantFilter struct {
+	Search       *string
+	LicenseState *string
+	Mode         *string
+	IsActive     *bool
+	SyncStatus   *string
+	City         *string
+	Province     *string
+	CreatedFrom  *time.Time
+	CreatedTo    *time.Time
+	Limit        int
+	Offset       int
+}
+
+// TenantSummary is one directory row: the operational picture of a tenant in a single object.
+// It deliberately carries no transaction lines, no customer data and no credentials (BR-002).
+type TenantSummary struct {
+	ID                 uuid.UUID
+	Name               string
+	City               string
+	Province           string
+	Phone              string
+	Whatsapp           string
+	IsActive           bool
+	CreatedAt          time.Time
+	RegistrationSource string
+	Owner              TenantOwner
+	License            TenantLicense
+	Devices            TenantDevices
+}
+
+// TenantOwner is the primary owner of a tenant, when one exists.
+type TenantOwner struct {
+	UserID   uuid.UUID
+	Username string
+	Email    string
+	FullName string
+	Phone    string
+	// Status is the membership status, or "none" when the store has no owner membership at
+	// all. A tenant without an active owner is an operational problem the directory must show.
+	Status string
+}
+
+// TenantLicense is the tenant's live licence, flattened for the directory.
+type TenantLicense struct {
+	Present     bool
+	Plan        string
+	Mode        string
+	StartsAt    *time.Time
+	ExpiresAt   *time.Time
+	GraceUntil  *time.Time
+	AdminNote   string
+	DeviceSeats int
+	ActiveSeats int64
+}
+
+// TenantDevices is the terminal picture: how many, how many are blocked, how many are stale and
+// when the last one spoke.
+type TenantDevices struct {
+	Count        int64
+	BlockedCount int64
+	StaleCount   int64
+	LastSyncAt   *time.Time
+}
+
+// LicenseKeySummary is activation-key history with no key material in it.
+type LicenseKeySummary struct {
+	ID            uuid.UUID
+	Plan          string
+	Mode          string
+	Months        int
+	DeviceSeats   int
+	UsedAt        *time.Time
+	UsedStoreID   *uuid.UUID
+	UsedStoreName string
+	CreatedAt     time.Time
 }
 
 // AuditEntry stores DIFFS of changed fields, never full row snapshots.
@@ -228,6 +356,9 @@ type AuditEntry struct {
 	After      []byte // JSON diff
 	IPAddress  *string
 	UserAgent  string
+	// CreatedAt is set on write and populated on read; a zero value means the adapter did not
+	// supply one, which no current reader distinguishes from the epoch.
+	CreatedAt time.Time
 }
 
 // SettingRepo stores the non-hot-path settings. Tax, rounding, invoice format and store
