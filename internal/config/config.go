@@ -22,12 +22,22 @@ type Config struct {
 	Database Database
 	Auth     Auth
 	Storage  Storage
+	Updates  Updates
 	Limits   Limits
 	Sync     Sync
 	CORS     CORS
 	Log      Log
 	Jobs     Jobs
 	Licence  Licence
+}
+
+// Updates is the read-only directory the desktop updater reads. Empty disables the
+// /updates routes, so a deployment that does not publish desktop releases is unaffected.
+//
+// It is deliberately not under Storage: the updater is a public static tree with no signed
+// URLs, and mixing it into the user-upload storage root would expose unrelated files.
+type Updates struct {
+	Dir string `env:"UPDATE_DIR"`
 }
 
 // Licence configures the Ed25519 key that signs licence claims.

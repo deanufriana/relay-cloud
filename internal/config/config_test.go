@@ -25,6 +25,7 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	t.Setenv("STORAGE_DRIVER", "local")
 	t.Setenv("ACCESS_TOKEN_TTL", "24h")
 	t.Setenv("PORT", "")
+	t.Setenv("UPDATE_DIR", "/srv/senjapos/updates")
 
 	cfg, err := Load()
 	if err != nil {
@@ -50,6 +51,27 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	// read it. The live value is pinned in usecase/businessdate_test.go.
 	if len(cfg.CORS.AllowedOrigins) == 0 {
 		t.Error("CORS must default to the dev origin rather than allow everything")
+	}
+	if cfg.Updates.Dir != "/srv/senjapos/updates" {
+		t.Errorf("UPDATE_DIR = %q, want the configured updater directory", cfg.Updates.Dir)
+	}
+}
+
+// Empty UPDATE_DIR disables the updater routes, which is what lets a server-only deployment
+// ignore this feature entirely.
+func TestLoadDefaultsUpdatesToDisabled(t *testing.T) {
+	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
+	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+	t.Setenv("STORAGE_DRIVER", "local")
+	t.Setenv("ACCESS_TOKEN_TTL", "24h")
+	t.Setenv("UPDATE_DIR", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("valid config rejected: %v", err)
+	}
+	if cfg.Updates.Dir != "" {
+		t.Errorf("UPDATE_DIR = %q, want empty by default", cfg.Updates.Dir)
 	}
 }
 

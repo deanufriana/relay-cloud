@@ -10,6 +10,9 @@
 # LocalDisk storage root
 /data/
 
+# Desktop updater artifacts, published on the server, never committed
+/updates/
+
 # Runtime logs
 *.log
 

@@ -17,6 +17,7 @@ data.
 | Stores, store profile, invoice-template guards | done |
 | Users and store memberships, RBAC | done |
 | Health, readiness, metrics, signed media | done |
+| Desktop updater: public `latest.json` + immutable versioned artifacts | server side done, off unless `UPDATE_DIR` is set; no release published yet ([task](docs/TASK-UPDATER-SERVER.md)) |
 | Categories and units CRUD (§9.4) | done |
 | Products CRUD, low stock, delete, stock ledger (§9.5) | done |
 | Stock adjust through the ledger, with idempotency (§9.5) | done |

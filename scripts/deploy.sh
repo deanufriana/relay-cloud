@@ -59,7 +59,8 @@ echo "==> Verifying remote directory..."
 ssh ${SSH_OPTS} "${SSH_TARGET}" "mkdir -p ${DEPLOY_PATH}"
 
 echo "==> Syncing application files to server..."
-# Synchronize code and compose files, preserving existing remote .env and media uploads
+# Synchronize code and compose files, preserving existing remote .env, media uploads and
+# published updater artifacts. `--delete` without these exclusions would erase them.
 rsync -avz --delete \
   -e "ssh ${SSH_OPTS}" \
   --exclude='.git/' \
@@ -68,6 +69,7 @@ rsync -avz --delete \
   --exclude='.agents/' \
   --exclude='bin/' \
   --exclude='data/' \
+  --exclude='updates/' \
   --exclude='coverage.out' \
   --exclude='.env' \
   --exclude='*.test' \

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -145,6 +146,46 @@ func New(d Deps) *gin.Engine {
 	}
 	if d.Media != nil {
 		r.GET("/media/*path", d.Media.Get)
+	}
+
+	// ------------------------------------------------------------- updater --
+	// Public by design: the desktop updater runs in the native process and has no API
+	// token. Signature verification of the artifact, not authentication, is the trust
+	// boundary. Registered outside v1 and before Authenticate/RateLimit, like /media.
+	//
+	// The manifest is no-store because it is the release commit point: a cached copy would
+	// keep a whole fleet pinned to an old version. Artifacts are versioned in their
+	// filenames, so they are immutable and may be cached forever.
+	if dir := d.Config.Updates.Dir; dir != "" {
+		manifest := func(c *gin.Context) {
+			// Set the type explicitly: ServeFile otherwise consults the host's mime.types,
+			// which differs between the dev machine and the distroless image.
+			c.Header("Content-Type", "application/json")
+			c.Header("Cache-Control", "no-store")
+			c.File(filepath.Join(dir, "latest.json"))
+		}
+
+		// One flat file per release, named <app>_<version>_<arch>.<ext>. No subdirectories:
+		// the name check rejects separators, so it cannot escape the files directory.
+		artifact := func(c *gin.Context) {
+			name := c.Param("name")
+			if !validUpdateName(name) {
+				httpx.Fail(c, domain.ErrNotFound)
+				return
+			}
+			// An updater downloads bytes, never renders them. Pinning octet-stream also
+			// keeps the answer identical on macOS (x-msdownload), Linux and distroless.
+			c.Header("Content-Type", "application/octet-stream")
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			c.File(filepath.Join(dir, "files", name))
+		}
+
+		// HEAD as well as GET: `curl -I` is the documented health check, and a HEAD that
+		// fell through to NoRoute would report a healthy release as missing.
+		r.GET("/updates/latest.json", manifest)
+		r.HEAD("/updates/latest.json", manifest)
+		r.GET("/updates/files/:name", artifact)
+		r.HEAD("/updates/files/:name", artifact)
 	}
 
 	v1 := r.Group(d.Config.Server.BasePath)
@@ -338,6 +379,24 @@ type handlerSet struct {
 	license   *handler.LicenseHandler
 	admin     *handler.AdminHandler
 	report    *handler.ReportHandler
+}
+
+// validUpdateName scopes /updates/files/:name to one flat filename. Anything containing a
+// path separator (or Windows' backslash) would let the request name a file outside the
+// published directory, so those are refused before any filesystem call.
+func validUpdateName(name string) bool {
+	if name == "" || name == "." || name == ".." || len(name) > 255 {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func maxBodyMiddleware(max int64) gin.HandlerFunc {
