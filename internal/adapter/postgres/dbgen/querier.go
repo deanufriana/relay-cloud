@@ -275,6 +275,9 @@ type Querier interface {
 	ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error)
 	// Grouped by the snapshot, not by product_id: a product row can be soft-deleted and the sale
 	// still happened, and grouping on the id would drop it out of history.
+	// The refund is restricted to the SAME window as the sale. Summing every refund the item ever
+	// had would let a refund from last month appear against this month's units sold, and could
+	// report more refunded than sold for the period.
 	ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error)
 	RevokeLicense(ctx context.Context, storeID pgtype.UUID) error
 	// Freeing a seat is not the same as blocking a terminal (BR-006.3): the device row survives, the

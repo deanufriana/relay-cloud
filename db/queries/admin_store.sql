@@ -77,6 +77,10 @@ LEFT JOIN LATERAL (
   WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
+  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
+  -- `search` is a LIKE over names, so it cannot be reused to find one store: two shops called
+  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
+  AND (sqlc.narg('store_id')::uuid IS NULL OR s.id = sqlc.narg('store_id')::uuid)
   AND (sqlc.narg('search')::text IS NULL
        OR s.name ILIKE '%' || sqlc.narg('search')::text || '%'
        OR o.username ILIKE '%' || sqlc.narg('search')::text || '%'
@@ -150,6 +154,10 @@ LEFT JOIN LATERAL (
   FROM devices d WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
+  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
+  -- `search` is a LIKE over names, so it cannot be reused to find one store: two shops called
+  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
+  AND (sqlc.narg('store_id')::uuid IS NULL OR s.id = sqlc.narg('store_id')::uuid)
   AND (sqlc.narg('search')::text IS NULL
        OR s.name ILIKE '%' || sqlc.narg('search')::text || '%'
        OR o.username ILIKE '%' || sqlc.narg('search')::text || '%'

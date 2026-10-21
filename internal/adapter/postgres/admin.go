@@ -22,6 +22,7 @@ func (r *adminRepo) ListTenants(
 	ctx context.Context, f repository.TenantFilter,
 ) ([]repository.TenantSummary, int64, error) {
 	rows, err := r.q.ListAdminStores(ctx, dbgen.ListAdminStoresParams{
+		StoreID:      uuidOrNilPtr(f.StoreID),
 		Search:       textOrNil(f.Search),
 		IsActive:     boolOrNil(f.IsActive),
 		Mode:         textOrNil(f.Mode),
@@ -49,6 +50,7 @@ func (r *adminRepo) ListTenants(
 		// that matches nothing produces. One extra round trip in that case, never on the
 		// normal path.
 		counted, err := r.q.CountAdminStores(ctx, dbgen.CountAdminStoresParams{
+			StoreID:      uuidOrNilPtr(f.StoreID),
 			Search:       textOrNil(f.Search),
 			IsActive:     boolOrNil(f.IsActive),
 			Mode:         textOrNil(f.Mode),
@@ -97,9 +99,8 @@ func tenantFrom(row dbgen.ListAdminStoresRow) repository.TenantSummary {
 	if row.OwnerID.Valid {
 		s.Owner.UserID = mustUUID(row.OwnerID)
 	}
-	if row.OwnerStatus == "" {
-		s.Owner.Status = "none"
-	}
+	// OwnerStatus is already coalesced to 'none' in SQL, so a store with no owner membership
+	// arrives saying so rather than as an empty string the Go side has to interpret.
 	// starts_at is NULL only when there is no live licence at all: the lateral join produces
 	// all-NULL plan/mode for a tenant that never had one.
 	if row.Plan != "" {

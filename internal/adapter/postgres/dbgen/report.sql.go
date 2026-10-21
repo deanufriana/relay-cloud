@@ -796,20 +796,22 @@ SELECT
 FROM transaction_items i
 JOIN transactions t ON t.id = i.transaction_id
 LEFT JOIN LATERAL (
-  SELECT sum(r.qty) AS qty FROM transaction_refunds r WHERE r.item_id = i.id
+  SELECT sum(r.qty) AS qty FROM transaction_refunds r
+  WHERE r.item_id = i.id
+    AND r.business_date BETWEEN $1::date AND $2::date
 ) rf ON true
-WHERE i.store_id = $1
+WHERE i.store_id = $3
   AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
+  AND t.business_date BETWEEN $1::date AND $2::date
 GROUP BY i.product_code, i.product_name
 ORDER BY qty_sold DESC, revenue DESC
 LIMIT $4
 `
 
 type ReportTopProductsParams struct {
-	StoreID  pgtype.UUID
 	FromDate pgtype.Date
 	ToDate   pgtype.Date
+	StoreID  pgtype.UUID
 	Limit    int32
 }
 
@@ -824,11 +826,14 @@ type ReportTopProductsRow struct {
 
 // Grouped by the snapshot, not by product_id: a product row can be soft-deleted and the sale
 // still happened, and grouping on the id would drop it out of history.
+// The refund is restricted to the SAME window as the sale. Summing every refund the item ever
+// had would let a refund from last month appear against this month's units sold, and could
+// report more refunded than sold for the period.
 func (q *Queries) ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error) {
 	rows, err := q.db.Query(ctx, reportTopProducts,
-		arg.StoreID,
 		arg.FromDate,
 		arg.ToDate,
+		arg.StoreID,
 		arg.Limit,
 	)
 	if err != nil {

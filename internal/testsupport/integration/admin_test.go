@@ -568,6 +568,65 @@ func TestAdminReleaseSeatNeedsConfirmationAndRevokesTheCredential(t *testing.T) 
 	}
 }
 
+// The detail view is an exact tenant lookup, not a name search. Two shops whose names contain
+// each other must not be able to shadow one another, because the failure is silent: the detail
+// would show the wrong owner and report an existing licence as absent.
+func TestAdminTenantDetailIsExactWhenNamesOverlap(t *testing.T) {
+	h := newHarness(t)
+	_, _, ownerID := h.adminTenant(t)
+	adminToken := h.superAdminToken(t, "", ownerID)
+
+	// "Cabang" contains the base name, so a LIKE on either matches both rows. The shorter-named
+	// shop is created FIRST on purpose: the directory sorts newest first, so a name-based lookup
+	// returns the longer-named shop, and that is exactly the row a buggy detail view would pick.
+	base := "Toko " + suffix()
+	status, shorter := h.do(http.MethodPost, "/api/v1/admin/stores", adminToken, map[string]any{
+		"store":    map[string]any{"name": base},
+		"username": "shorter." + suffix(), "email": "shorter." + suffix() + "@test.local",
+		"fullName": "Shorter", "password": testPassword,
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("provision the shorter-named shop = %d: %v", status, shorter)
+	}
+	shorterID := shorter["id"].(string)
+
+	status, longer := h.do(http.MethodPost, "/api/v1/admin/stores", adminToken, map[string]any{
+		"store":    map[string]any{"name": base + " Cabang"},
+		"username": "longer." + suffix(), "email": "longer." + suffix() + "@test.local",
+		"fullName": "Longer", "password": testPassword,
+		"license": map[string]any{"plan": "standard", "mode": "offline", "deviceSeats": 4},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("provision the longer-named shop = %d: %v", status, longer)
+	}
+	longerID := longer["id"].(string)
+
+	// The shorter name is a substring of the longer one, so a LIKE lookup for either matches
+	// both. Each detail must still be about its own tenant.
+	for id, wantName := range map[string]string{shorterID: base, longerID: base + " Cabang"} {
+		status, detail := h.do(http.MethodGet, "/api/v1/admin/stores/"+id, adminToken, nil)
+		if status != http.StatusOK {
+			t.Fatalf("detail %s = %d: %v", id, status, detail)
+		}
+		if detail["id"] != id || detail["name"] != wantName {
+			t.Errorf("detail for %s returned id=%v name=%v, want its own tenant", id, detail["id"], detail["name"])
+		}
+		if owner, _ := detail["owner"].(map[string]any); owner["username"] == nil || owner["username"] == "" {
+			t.Errorf("detail %s has no owner: %v", id, detail["owner"])
+		}
+		lic, _ := detail["license"].(map[string]any)
+		if lic["present"] != true {
+			t.Errorf("detail %s reports no licence, but every tenant gets one: %v", id, detail["license"])
+		}
+	}
+
+	// The longer shop's attached entitlement must survive the round trip.
+	_, detail := h.do(http.MethodGet, "/api/v1/admin/stores/"+longerID, adminToken, nil)
+	if detail["license"].(map[string]any)["deviceSeats"].(float64) != 4 {
+		t.Errorf("detail lost the licence it was provisioned with: %v", detail["license"])
+	}
+}
+
 // BR-005: key history exists, is redacted, and never carries key material.
 func TestAdminLicenseKeyHistoryIsRedacted(t *testing.T) {
 	h := newHarness(t)

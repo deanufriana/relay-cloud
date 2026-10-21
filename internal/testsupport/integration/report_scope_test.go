@@ -204,6 +204,36 @@ func TestMultiStoreReportsOnlyAggregateOwnedStores(t *testing.T) {
 	}
 }
 
+// An unbounded date range is an unbounded allocation: the timeline builds one point per day, so
+// a 200-year window is 73,000 objects from one request. The single-store trend is bounded by its
+// 7/30/90 enum; the range-based one has to say no.
+func TestMultiStoreTrendRefusesAnUnboundedRange(t *testing.T) {
+	h := newHarness(t)
+	_, ownerToken, _ := h.adminTenant(t)
+	e := &reportEnv{
+		h: h, token: ownerToken, storeID: storeOf(t, ownerToken),
+		products: map[string]uuid.UUID{},
+	}
+
+	status, body := h.doInStore(http.MethodGet,
+		"/api/v1/reports/multi-store/sales-trend?from=1900-01-01&to=2100-01-01",
+		ownerToken, e.storeID, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("a 200-year timeline = %d, want 400: %v", status, body)
+	}
+
+	// A range an owner would actually ask for still works.
+	status, body = h.doInStore(http.MethodGet,
+		"/api/v1/reports/multi-store/sales-trend?from="+e.storeDay(t, -30)+"&to="+e.today(t),
+		ownerToken, e.storeID, nil)
+	if status != http.StatusOK {
+		t.Fatalf("a 31-day timeline = %d, want 200: %v", status, body)
+	}
+	if points, _ := body["timeline"].([]any); len(points) != 31 {
+		t.Errorf("timeline has %d points, want 31", len(points))
+	}
+}
+
 // otherTenantID returns a store id that exists in the shared database and that this caller does
 // not own: the second tenant this test created.
 func (e *reportEnv) otherTenantID(t *testing.T) string {

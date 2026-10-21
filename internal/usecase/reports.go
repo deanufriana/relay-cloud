@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -18,12 +19,17 @@ import (
 // would be one refactor away from a second set of formulas.
 
 const (
-	// DefaultTrendDays and MaxTrendDays bound the trend query. A year-long daily timeline is a
-	// table, not a chart, and the query has to stay bounded.
+	// DefaultTrendDays is the window used when a caller does not choose one. The upper bound is
+	// the enum below, not a separate constant: two rules describing the same window can drift.
 	DefaultTrendDays = 30
-	MaxTrendDays     = 90
 	// MaxTopProducts keeps the export and the screen in agreement.
 	MaxTopProducts = 50
+	// MaxTrendSpanDays bounds a date-range timeline. The single-store trend is bounded
+	// implicitly by its 7/30/90 enum; the multi-store one takes a range, and an unbounded range
+	// is an unbounded allocation: GapFill builds one point per day, so a 200-year window is
+	// 73,050 objects per request. A year and a day covers any comparison an owner actually
+	// makes.
+	MaxTrendSpanDays = 366
 )
 
 // ReportUsecase is the reporting surface.
@@ -328,10 +334,8 @@ func (s *reportService) SalesTrend(
 	if days <= 0 {
 		days = DefaultTrendDays
 	}
-	if days > MaxTrendDays {
-		return nil, domain.NewValidation("days out of range",
-			domain.FieldError{Field: "days", Message: "must be 7, 30 or 90"})
-	}
+	// The enum is the contract: 7, 30 or 90 days, and nothing else. A year-long daily timeline
+	// is a table, not a chart.
 	if days != 7 && days != 30 && days != 90 {
 		return nil, domain.NewValidation("days out of range",
 			domain.FieldError{Field: "days", Message: "must be 7, 30 or 90"})
@@ -613,6 +617,13 @@ func (s *reportService) MultiStoreTrend(
 	from, to, err := s.resolveRangeFor(ctx, owned, in)
 	if err != nil {
 		return MultiStoreTrendView{}, err
+	}
+	if span := int(to.Sub(from).Hours()/24) + 1; span > MaxTrendSpanDays {
+		return MultiStoreTrendView{}, domain.NewValidation("range too long",
+			domain.FieldError{
+				Field:   "from",
+				Message: fmt.Sprintf("a timeline covers at most %d days", MaxTrendSpanDays),
+			})
 	}
 	rows, err := s.repos.Report.MultiStoreTrend(ctx, owned, from, to)
 	if err != nil {

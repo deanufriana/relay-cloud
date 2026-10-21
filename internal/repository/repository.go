@@ -267,6 +267,11 @@ type AdminRepo interface {
 // TenantFilter is the directory's filter set. Pointers because "unset" and "set to the zero
 // value" are different questions: isActive=nil means any, isActive=false means inactive only.
 type TenantFilter struct {
+	// StoreID is an exact tenant lookup, not a search. The detail endpoint uses it because
+	// `Search` is a LIKE over names: "Toko Budi" and "Toko Budi Cabang" would match each
+	// other, and a detail view that picked the wrong row would report the wrong owner and no
+	// licence at all.
+	StoreID      *uuid.UUID
 	Search       *string
 	LicenseState *string
 	Mode         *string

@@ -127,8 +127,13 @@ SELECT
   coalesce(sum(rf.qty), 0)::bigint      AS qty_refunded
 FROM transaction_items i
 JOIN transactions t ON t.id = i.transaction_id
+-- The refund is restricted to the SAME window as the sale. Summing every refund the item ever
+-- had would let a refund from last month appear against this month's units sold, and could
+-- report more refunded than sold for the period.
 LEFT JOIN LATERAL (
-  SELECT sum(r.qty) AS qty FROM transaction_refunds r WHERE r.item_id = i.id
+  SELECT sum(r.qty) AS qty FROM transaction_refunds r
+  WHERE r.item_id = i.id
+    AND r.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
 ) rf ON true
 WHERE i.store_id = sqlc.arg('store_id')
   AND t.status <> 'voided'

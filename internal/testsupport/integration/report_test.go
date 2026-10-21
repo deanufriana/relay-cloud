@@ -445,6 +445,57 @@ func TestInventoryAlertsAreThreeDisjointBuckets(t *testing.T) {
 	}
 }
 
+// A refund belongs to the period it happened in, not to the period of the sale. "Top products
+// this month" must not show units refunded last month against this month's sales.
+func TestTopProductsScopesRefundsToTheReportedPeriod(t *testing.T) {
+	e := newReportEnv(t)
+	loc := e.location(t)
+	oldDay := time.Now().In(loc).AddDate(0, 0, -40)
+	saleAt := time.Date(oldDay.Year(), oldDay.Month(), oldDay.Day(), 11, 0, 0, 0, loc)
+	saleDay := saleAt.Format("2006-01-02")
+
+	// A sale dated 40 days ago, then a refund today.
+	status, txn := e.checkout(t, map[string]any{
+		"items":           []map[string]any{{"productId": e.products["Kopi"].String(), "qty": 3}},
+		"paymentMethod":   "cash",
+		"paidAmount":      1_000_000,
+		"offlineSync":     true,
+		"clientCreatedAt": saleAt.Format(time.RFC3339),
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("backdated sale = %d: %v", status, txn)
+	}
+	if txn["businessDate"] != saleDay {
+		t.Fatalf("sale landed on %v, want %s", txn["businessDate"], saleDay)
+	}
+	itemID := txn["items"].([]any)[0].(map[string]any)["id"].(string)
+	status, refunded := e.h.doInStore(http.MethodPost,
+		"/api/v1/transactions/"+txn["id"].(string)+"/refund", e.token, e.storeID,
+		map[string]any{"reason": "test refund", "items": []map[string]any{{"itemId": itemID, "qty": 1}}})
+	if status != http.StatusOK {
+		t.Fatalf("refund = %d: %v", status, refunded)
+	}
+
+	// The old window sees the sale but none of the refund.
+	old := e.report(t, "/top-products?from="+saleDay+"&to="+saleDay+"&limit=10")
+	rows, _ := old["data"].([]any)
+	if len(rows) != 1 {
+		t.Fatalf("top products for the sale day = %v, want one row", old)
+	}
+	row := rows[0].(map[string]any)
+	if row["qtySold"].(float64) != 3 || row["qtyRefunded"].(float64) != 0 {
+		t.Errorf("old window: qtySold=%v qtyRefunded=%v, want 3 and 0: the refund happened today",
+			row["qtySold"], row["qtyRefunded"])
+	}
+
+	// Today's window has the refund but no sale, so the product must not appear at all: a row
+	// with zero sold and one refunded is not a best seller.
+	today := e.report(t, "/top-products?from="+e.today(t)+"&to="+e.today(t))
+	if rows, _ := today["data"].([]any); len(rows) != 0 {
+		t.Errorf("today's top products = %v, want none: no sales happened today", today)
+	}
+}
+
 func intPtr(v int) *int { return &v }
 
 func money(t *testing.T, txn map[string]any) int64 {

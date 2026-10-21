@@ -392,7 +392,7 @@ func (s *adminService) ListTenants(
 	}
 	data := make([]TenantSummary, 0, len(rows))
 	for _, r := range rows {
-		data = append(data, s.summaryFrom(r, nil))
+		data = append(data, s.summaryFrom(r))
 	}
 	return TenantPage{
 		Data: data, Total: total, Page: page, PerPage: perPage,
@@ -410,24 +410,23 @@ func (s *adminService) GetTenant(
 	if err != nil {
 		return TenantDetail{}, err
 	}
+	// An exact id, not a name search. The directory's `search` is a LIKE, so looking a tenant up
+	// by name would match every shop whose name contains it ("Toko Budi" and "Toko Budi
+	// Cabang" are each other's first hit) and the detail would then show the wrong owner and
+	// no licence at all.
 	rows, _, err := s.repos.Admin.ListTenants(ctx, repository.TenantFilter{
-		Search: strPtrIfSet(store.Name), Limit: 1,
+		StoreID: &storeID, Limit: 1,
 	})
-	// The directory filter is a LIKE, not an id lookup, so it is only a fallback; the detail is
-	// built from the store row and the per-store reads below, which are exact.
-	summary := TenantSummary{ID: store.ID}
-	if len(rows) == 1 && rows[0].ID == storeID {
-		summary = s.summaryFrom(rows[0], nil)
-	} else {
-		summary.RegistrationSource = store.RegistrationSource
-		summary.IsActive = store.IsActive
-		summary.CreatedAt = store.CreatedAt
-		summary.Name = store.Name
-		summary.City = store.City
-		summary.Province = store.Province
-		summary.Phone = store.Phone
-		summary.Whatsapp = store.Whatsapp
+	if err != nil {
+		return TenantDetail{}, err
 	}
+	if len(rows) != 1 {
+		// The store exists (Store.Get succeeded) but the directory projection did not return
+		// it. Reporting zeros here would silently invent "no licence, no owner", so this is a
+		// server bug and is surfaced as one.
+		return TenantDetail{}, fmt.Errorf("tenant %s missing from the directory projection", storeID)
+	}
+	summary := s.summaryFrom(rows[0])
 
 	devices, err := s.devicesWithSeats(ctx, storeID)
 	if err != nil {
@@ -1006,7 +1005,7 @@ func (s *adminService) licenseDTO(d TenantLicDTO, activeSeats int) TenantLicDTO 
 	return d
 }
 
-func (s *adminService) summaryFrom(r repository.TenantSummary, lic *TenantLicDTO) TenantSummary {
+func (s *adminService) summaryFrom(r repository.TenantSummary) TenantSummary {
 	sum := TenantSummary{
 		ID: r.ID, Name: r.Name, City: r.City, Province: r.Province,
 		Phone: r.Phone, Whatsapp: r.Whatsapp, IsActive: r.IsActive,
@@ -1016,7 +1015,6 @@ func (s *adminService) summaryFrom(r repository.TenantSummary, lic *TenantLicDTO
 			FullName: r.Owner.FullName, Phone: r.Owner.Phone, Status: r.Owner.Status,
 			Role: "owner",
 		},
-		Devices: deviceCounts(nil),
 	}
 	sum.Devices = TenantDevDTO{
 		Count: r.Devices.Count, BlockedCount: r.Devices.BlockedCount,

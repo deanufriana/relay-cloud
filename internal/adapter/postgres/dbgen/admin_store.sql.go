@@ -36,44 +36,49 @@ LEFT JOIN LATERAL (
   FROM devices d WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
-  AND ($1::text IS NULL
-       OR s.name ILIKE '%' || $1::text || '%'
-       OR o.username ILIKE '%' || $1::text || '%'
-       OR o.email ILIKE '%' || $1::text || '%'
-       OR o.full_name ILIKE '%' || $1::text || '%'
-       OR s.phone ILIKE '%' || $1::text || '%'
-       OR s.whatsapp ILIKE '%' || $1::text || '%')
-  AND ($2::boolean IS NULL OR s.is_active = $2::boolean)
-  AND ($3::text IS NULL OR lic.mode = $3::text)
-  AND ($4::text IS NULL OR s.city = $4::text)
-  AND ($5::text IS NULL OR s.province = $5::text)
-  AND ($6::timestamptz IS NULL OR s.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR s.created_at <= $7::timestamptz)
-  AND ($8::text IS NULL
-       OR ($8::text = 'none' AND lic.id IS NULL)
-       OR ($8::text = 'scheduled' AND lic.id IS NOT NULL AND now() < lic.starts_at)
-       OR ($8::text = 'active'
+  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
+  -- ` + "`" + `search` + "`" + ` is a LIKE over names, so it cannot be reused to find one store: two shops called
+  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
+  AND ($1::uuid IS NULL OR s.id = $1::uuid)
+  AND ($2::text IS NULL
+       OR s.name ILIKE '%' || $2::text || '%'
+       OR o.username ILIKE '%' || $2::text || '%'
+       OR o.email ILIKE '%' || $2::text || '%'
+       OR o.full_name ILIKE '%' || $2::text || '%'
+       OR s.phone ILIKE '%' || $2::text || '%'
+       OR s.whatsapp ILIKE '%' || $2::text || '%')
+  AND ($3::boolean IS NULL OR s.is_active = $3::boolean)
+  AND ($4::text IS NULL OR lic.mode = $4::text)
+  AND ($5::text IS NULL OR s.city = $5::text)
+  AND ($6::text IS NULL OR s.province = $6::text)
+  AND ($7::timestamptz IS NULL OR s.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR s.created_at <= $8::timestamptz)
+  AND ($9::text IS NULL
+       OR ($9::text = 'none' AND lic.id IS NULL)
+       OR ($9::text = 'scheduled' AND lic.id IS NOT NULL AND now() < lic.starts_at)
+       OR ($9::text = 'active'
            AND lic.id IS NOT NULL AND now() >= lic.starts_at
            AND (lic.expires_at IS NULL OR now() < lic.expires_at))
-       OR ($8::text = 'grace'
+       OR ($9::text = 'grace'
            AND lic.id IS NOT NULL AND lic.expires_at IS NOT NULL
            AND now() >= lic.expires_at
            AND now() < lic.expires_at + interval '7 days')
-       OR ($8::text = 'expired'
+       OR ($9::text = 'expired'
            AND lic.id IS NOT NULL AND lic.expires_at IS NOT NULL
            AND now() >= lic.expires_at + interval '7 days'))
-  AND ($9::text IS NULL
-       OR ($9::text = 'none' AND coalesce(dev.device_count, 0) = 0)
-       OR ($9::text = 'blocked' AND coalesce(dev.blocked_count, 0) > 0)
-       OR ($9::text = 'never' AND coalesce(dev.device_count, 0) > 0
+  AND ($10::text IS NULL
+       OR ($10::text = 'none' AND coalesce(dev.device_count, 0) = 0)
+       OR ($10::text = 'blocked' AND coalesce(dev.blocked_count, 0) > 0)
+       OR ($10::text = 'never' AND coalesce(dev.device_count, 0) > 0
            AND dev.last_sync_at IS NULL)
-       OR ($9::text = 'stale' AND coalesce(dev.stale_count, 0) > 0)
-       OR ($9::text = 'healthy' AND coalesce(dev.device_count, 0) > 0
+       OR ($10::text = 'stale' AND coalesce(dev.stale_count, 0) > 0)
+       OR ($10::text = 'healthy' AND coalesce(dev.device_count, 0) > 0
            AND dev.last_sync_at IS NOT NULL AND coalesce(dev.stale_count, 0) = 0
            AND coalesce(dev.blocked_count, 0) = 0))
 `
 
 type CountAdminStoresParams struct {
+	StoreID      pgtype.UUID
 	Search       pgtype.Text
 	IsActive     pgtype.Bool
 	Mode         pgtype.Text
@@ -96,6 +101,7 @@ type CountAdminStoresParams struct {
 // agree on an empty result.
 func (q *Queries) CountAdminStores(ctx context.Context, arg CountAdminStoresParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countAdminStores,
+		arg.StoreID,
 		arg.Search,
 		arg.IsActive,
 		arg.Mode,
@@ -168,48 +174,53 @@ LEFT JOIN LATERAL (
   WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
-  AND ($1::text IS NULL
-       OR s.name ILIKE '%' || $1::text || '%'
-       OR o.username ILIKE '%' || $1::text || '%'
-       OR o.email ILIKE '%' || $1::text || '%'
-       OR o.full_name ILIKE '%' || $1::text || '%'
-       OR s.phone ILIKE '%' || $1::text || '%'
-       OR s.whatsapp ILIKE '%' || $1::text || '%')
-  AND ($2::boolean IS NULL OR s.is_active = $2::boolean)
-  AND ($3::text IS NULL OR lic.mode = $3::text)
-  AND ($4::text IS NULL OR s.city = $4::text)
-  AND ($5::text IS NULL OR s.province = $5::text)
-  AND ($6::timestamptz IS NULL OR s.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR s.created_at <= $7::timestamptz)
+  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
+  -- ` + "`" + `search` + "`" + ` is a LIKE over names, so it cannot be reused to find one store: two shops called
+  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
+  AND ($1::uuid IS NULL OR s.id = $1::uuid)
+  AND ($2::text IS NULL
+       OR s.name ILIKE '%' || $2::text || '%'
+       OR o.username ILIKE '%' || $2::text || '%'
+       OR o.email ILIKE '%' || $2::text || '%'
+       OR o.full_name ILIKE '%' || $2::text || '%'
+       OR s.phone ILIKE '%' || $2::text || '%'
+       OR s.whatsapp ILIKE '%' || $2::text || '%')
+  AND ($3::boolean IS NULL OR s.is_active = $3::boolean)
+  AND ($4::text IS NULL OR lic.mode = $4::text)
+  AND ($5::text IS NULL OR s.city = $5::text)
+  AND ($6::text IS NULL OR s.province = $6::text)
+  AND ($7::timestamptz IS NULL OR s.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR s.created_at <= $8::timestamptz)
   -- Licence state, spelled out rather than delegated to the API: the directory has to filter on
   -- it in SQL, and a filter that disagrees with the badge next to it is worse than no filter.
-  AND ($8::text IS NULL
-       OR ($8::text = 'none' AND lic.id IS NULL)
-       OR ($8::text = 'scheduled' AND lic.id IS NOT NULL AND now() < lic.starts_at)
-       OR ($8::text = 'active'
+  AND ($9::text IS NULL
+       OR ($9::text = 'none' AND lic.id IS NULL)
+       OR ($9::text = 'scheduled' AND lic.id IS NOT NULL AND now() < lic.starts_at)
+       OR ($9::text = 'active'
            AND lic.id IS NOT NULL AND now() >= lic.starts_at
            AND (lic.expires_at IS NULL OR now() < lic.expires_at))
-       OR ($8::text = 'grace'
+       OR ($9::text = 'grace'
            AND lic.id IS NOT NULL AND lic.expires_at IS NOT NULL
            AND now() >= lic.expires_at
            AND now() < lic.expires_at + interval '7 days')
-       OR ($8::text = 'expired'
+       OR ($9::text = 'expired'
            AND lic.id IS NOT NULL AND lic.expires_at IS NOT NULL
            AND now() >= lic.expires_at + interval '7 days'))
-  AND ($9::text IS NULL
-       OR ($9::text = 'none' AND coalesce(dev.device_count, 0) = 0)
-       OR ($9::text = 'blocked' AND coalesce(dev.blocked_count, 0) > 0)
-       OR ($9::text = 'never' AND coalesce(dev.device_count, 0) > 0
+  AND ($10::text IS NULL
+       OR ($10::text = 'none' AND coalesce(dev.device_count, 0) = 0)
+       OR ($10::text = 'blocked' AND coalesce(dev.blocked_count, 0) > 0)
+       OR ($10::text = 'never' AND coalesce(dev.device_count, 0) > 0
            AND dev.last_sync_at IS NULL)
-       OR ($9::text = 'stale' AND coalesce(dev.stale_count, 0) > 0)
-       OR ($9::text = 'healthy' AND coalesce(dev.device_count, 0) > 0
+       OR ($10::text = 'stale' AND coalesce(dev.stale_count, 0) > 0)
+       OR ($10::text = 'healthy' AND coalesce(dev.device_count, 0) > 0
            AND dev.last_sync_at IS NOT NULL AND coalesce(dev.stale_count, 0) = 0
            AND coalesce(dev.blocked_count, 0) = 0))
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $11 OFFSET $10
+LIMIT $12 OFFSET $11
 `
 
 type ListAdminStoresParams struct {
+	StoreID      pgtype.UUID
 	Search       pgtype.Text
 	IsActive     pgtype.Bool
 	Mode         pgtype.Text
@@ -278,6 +289,7 @@ type ListAdminStoresRow struct {
 // and a terminal that never synced has no last_sync_at at all.
 func (q *Queries) ListAdminStores(ctx context.Context, arg ListAdminStoresParams) ([]ListAdminStoresRow, error) {
 	rows, err := q.db.Query(ctx, listAdminStores,
+		arg.StoreID,
 		arg.Search,
 		arg.IsActive,
 		arg.Mode,
