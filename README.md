@@ -9,6 +9,10 @@ and is served at `GET /openapi.yaml`.
 Phases 0–2 of §13 are implemented: scaffold, schema, contract, auth + tenancy, and master
 data.
 
+Open engineering items — coverage strategy, known caveats, security follow-ups, and the console
+pages whose endpoints already exist — are collected in
+[`docs/ENGINEERING-BACKLOG.md`](docs/ENGINEERING-BACKLOG.md).
+
 | Area | State |
 | ---- | ----- |
 | Schema (23 tables, migrations up/down, embedded) | done |
