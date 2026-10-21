@@ -132,6 +132,13 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	if !role.Valid() {
 		fields = append(fields, domain.FieldError{Field: "role", Message: string(in.Role)})
 	}
+	// Checked only once the role is known to be valid, so a typo stays a 400 and a real
+	// escalation attempt is a 403.
+	if len(fields) == 0 {
+		if err := assertCanAssignRole(actor, role); err != nil {
+			return domain.MemberUser{}, err
+		}
+	}
 	status := "active"
 	if in.Status != nil {
 		status = *in.Status
@@ -276,9 +283,11 @@ func (s *userService) Delete(ctx context.Context, actor domain.Actor, userID uui
 	if err := s.repos.Member.SoftDelete(ctx, actor.StoreID, userID); err != nil {
 		return err
 	}
-	if err := s.repos.User.SoftDelete(ctx, userID); err != nil {
-		return err
-	}
+	// The identity is NOT deleted. One user may be a member of several stores (BR-004.3), so
+	// deleting the global row here would remove them from every other shop as well — the exact
+	// mistake BR-004.4 calls out. Removing them from their last store leaves an identity with no
+	// memberships, which is harmless and recoverable; deleting the identity is a separate
+	// account action that this API does not offer.
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
 		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "user.delete", EntityType: "user", EntityID: &userID,
@@ -331,6 +340,9 @@ func (s *userService) AddMembership(ctx context.Context, actor domain.Actor, use
 		}
 		return domain.NewValidation("invalid role", domain.FieldError{Field: "role", Message: msg})
 	}
+	if err := assertCanAssignRole(actor, role); err != nil {
+		return err
+	}
 	if _, err := s.repos.User.Get(ctx, userID); err != nil {
 		return err
 	}
@@ -365,11 +377,20 @@ func (s *userService) UpdateMembership(ctx context.Context, actor domain.Actor, 
 		return domain.NewValidation("invalid status", domain.FieldError{Field: "status", Message: *in.Status})
 	}
 
-	// Demoting or deactivating the last active owner would lock the store out.
 	before, err := s.repos.Member.Get(ctx, storeID, userID)
 	if err != nil {
 		return err
 	}
+	if err := assertCanManageMember(actor, before.Role); err != nil {
+		return err
+	}
+	if in.Role != nil {
+		if err := assertCanAssignRole(actor, *in.Role); err != nil {
+			return err
+		}
+	}
+
+	// Demoting or deactivating the last active owner would lock the store out.
 	losingOwner := before.Role == domain.RoleOwner && before.Status == "active" &&
 		((in.Role != nil && *in.Role != domain.RoleOwner) || (in.Status != nil && *in.Status != "active"))
 	if losingOwner {
@@ -430,6 +451,31 @@ func (s *userService) RemoveMembership(ctx context.Context, actor domain.Actor, 
 		Action: "member.remove", EntityType: "store_member", EntityID: &userID,
 		Before: jsonRaw(map[string]any{"role": string(member.Role)}),
 	})
+}
+
+// assertCanAssignRole is BR-004.2: an owner may appoint anyone, an admin may appoint only a
+// kasir. A role that can create its own peers is a role that can become one.
+func assertCanAssignRole(actor domain.Actor, role domain.Role) error {
+	if actor.IsSuperAdmin || actor.Role.AtLeast(domain.RoleOwner) {
+		return nil
+	}
+	if role == domain.RoleKasir {
+		return nil
+	}
+	return domain.ErrForbidden
+}
+
+// assertCanManageMember is the same ceiling seen from the other side: an admin may not modify
+// a member whose current role is above kasir, even to demote them. Otherwise an admin can
+// remove the shop's other admins and end up the only one.
+func assertCanManageMember(actor domain.Actor, current domain.Role) error {
+	if actor.IsSuperAdmin || actor.Role.AtLeast(domain.RoleOwner) {
+		return nil
+	}
+	if current == domain.RoleKasir {
+		return nil
+	}
+	return domain.ErrForbidden
 }
 
 // assertCanSee allows self-access, super admins, and admins of a store the target user

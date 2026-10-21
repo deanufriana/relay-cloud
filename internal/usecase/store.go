@@ -148,7 +148,10 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 		Phone: in.Phone, Whatsapp: in.Whatsapp,
 		NPWP: in.NPWP, LogoURL: in.LogoURL, Timezone: in.Timezone,
 		InvoiceFormat: in.InvoiceFormat, InvoiceSeqWidth: int64OrNil(in.InvoiceSeqWidth),
-		IsActive: in.IsActive,
+		// PriceRounding was validated below and then never put in the patch, so the settings
+		// screen's rounding control saved nothing and the response echoed the old value.
+		PriceRounding: in.PriceRounding,
+		IsActive:      in.IsActive,
 	}
 
 	if in.Timezone != nil {

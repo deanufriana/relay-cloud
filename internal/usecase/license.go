@@ -176,7 +176,7 @@ func (s *licenseService) Status(
 	if err != nil {
 		return LicenseView{}, err
 	}
-	if err := s.sign(view); err != nil {
+	if err := s.sign(&view); err != nil {
 		return LicenseView{}, err
 	}
 	return view, nil
@@ -262,10 +262,14 @@ func (s *licenseService) resolve(
 
 // sign attaches the public key and the signed claim.
 //
+// It takes a pointer because it writes back: a value receiver would sign a copy and hand the
+// caller an empty claim, which is a failure that looks like success on every layer above it
+// and only shows up as "management features closed" on a terminal with no network.
+//
 // The payload is marshalled once and signed as-is: re-marshalling to verify would depend on
 // field order and rounding agreeing twice, which is exactly the class of bug a signature is
 // supposed to make impossible.
-func (s *licenseService) sign(view LicenseView) error {
+func (s *licenseService) sign(view *LicenseView) error {
 	payload := licensePayload{
 		Version:     1,
 		StoreID:     view.StoreID,
@@ -375,7 +379,7 @@ func (s *licenseService) Activate(
 	if err != nil {
 		return LicenseView{}, err
 	}
-	if err := s.sign(view); err != nil {
+	if err := s.sign(&view); err != nil {
 		return LicenseView{}, err
 	}
 	return view, nil
@@ -465,7 +469,7 @@ func (s *licenseService) RedeemKey(
 	if err != nil {
 		return LicenseView{}, err
 	}
-	if err := s.sign(view); err != nil {
+	if err := s.sign(&view); err != nil {
 		return LicenseView{}, err
 	}
 	return view, nil

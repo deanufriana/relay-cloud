@@ -158,3 +158,119 @@ func TestMonthlyTemplateSurvivesDayRollover(t *testing.T) {
 	require.Equal(t, "INV-202610-0001", first)
 	require.Equal(t, "INV-202610-0002", second)
 }
+
+// Render covers every placeholder, because the invoice format is a contract with the shop's
+// existing books: an operator who picks "{YYYYMMDD}/{seq}" expects exactly that.
+func TestRenderEveryPlaceholder(t *testing.T) {
+	at := time.Date(2026, 3, 7, 15, 4, 5, 0, time.UTC)
+	cases := []struct {
+		format string
+		want   string
+	}{
+		{"{prefix}-{YYYYMMDD}-{seq:4}", "INV-20260307-0007"},
+		{"{prefix}/{YYYYMM}/{seq}", "INV/202603/0007"},
+		{"{prefix}-{YY}{MM}{DD}-{seq:3}", "INV-260307-007"},
+		{"{prefix}-{YYYY}-{seq:2}", "INV-2026-07"},
+		// A per-placeholder width overrides the store default.
+		{"{prefix}-{seq:6}", "INV-000007"},
+	}
+	for _, tc := range cases {
+		got, err := Render(tc.format, at, 7, 4)
+		if err != nil {
+			t.Errorf("Render(%q) = %v", tc.format, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("Render(%q) = %q, want %q", tc.format, got, tc.want)
+		}
+	}
+}
+
+// A sequence below one is clamped rather than rendered as 0 or negative: invoice 0000 would be
+// reused the moment the counter wrapped.
+func TestRenderClampsTheSequenceAndWidth(t *testing.T) {
+	at := time.Date(2026, 3, 7, 0, 0, 0, 0, time.UTC)
+	got, err := Render("{prefix}-{seq:4}", at, 0, 0)
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	// Width 0 is out of range, so the default (4) applies and the sequence is at least 1.
+	if got != "INV-0001" {
+		t.Errorf("Render = %q, want INV-0001", got)
+	}
+
+	got, err = Render("{prefix}-{seq}", at, 3, 99)
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	if got != "INV-0003" {
+		t.Errorf("Render with an out-of-range width = %q, want the default width", got)
+	}
+}
+
+// A bad format is an error, never a best-effort string: an invoice number is a legal record.
+func TestRenderRejectsBadFormats(t *testing.T) {
+	at := time.Now()
+	for _, format := range []string{"", "{nope}", "{seq:x}", "{seq", "text}"} {
+		if _, err := Render(format, at, 1, 4); err == nil {
+			t.Errorf("Render(%q) was accepted", format)
+		}
+	}
+}
+
+// The period key decides when the counter restarts. Testing {YYYYMM} before {YYYY} is the
+// ordering bug this guards: a monthly format bucketed yearly would repeat numbers.
+func TestPeriodKeyOrdering(t *testing.T) {
+	at := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
+	cases := map[string]string{
+		"{prefix}-{YYYYMMDD}-{seq}": "2026-03-07",
+		"{prefix}-{DD}-{seq}":       "2026-03-07",
+		"{prefix}-{YYYYMM}-{seq}":   "2026-03",
+		"{prefix}-{MM}-{seq}":       "2026-03",
+		"{prefix}-{YYYY}-{seq}":     "2026",
+		"{prefix}-{seq}":            "all",
+	}
+	for format, want := range cases {
+		if got := PeriodKey(format, at); got != want {
+			t.Errorf("PeriodKey(%q) = %q, want %q", format, got, want)
+		}
+	}
+}
+
+// Skeleton is the shape guard: two formats that produce the same digit pattern are the same
+// shape, and an operator switching between them would collide with existing invoice numbers.
+func TestSkeletonCollapsesDigitsAndRejectsBadFormats(t *testing.T) {
+	same := []string{
+		"{prefix}-{YYYYMMDD}-{seq:4}",
+		"{prefix}-{YYYY}-{seq:4}",
+	}
+	first := Skeleton(same[0])
+	if first == "" {
+		t.Fatal("Skeleton returned nothing for a valid format")
+	}
+	if Skeleton(same[1]) != first {
+		t.Errorf("two date placeholders produced different shapes: %q vs %q",
+			first, Skeleton(same[1]))
+	}
+	if Skeleton("{nope}") != "" {
+		t.Error("Skeleton accepted an invalid format")
+	}
+}
+
+func TestCollapseShape(t *testing.T) {
+	// The marker is the package's own, not a literal: it is chosen so no real invoice text can
+	// contain it by accident.
+	m := ShapeMarker
+	cases := map[string]string{
+		"INV-20261003-0042": "INV-" + m + "-" + m,
+		"":                  "",
+		"no digits":         "no digits",
+		"a1b22c333":         "a" + m + "b" + m + "c" + m,
+		"1234":              m,
+	}
+	for in, want := range cases {
+		if got := CollapseShape(in); got != want {
+			t.Errorf("CollapseShape(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

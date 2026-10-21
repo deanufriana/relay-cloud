@@ -282,6 +282,47 @@ func (q *Queries) ListMembershipsByUser(ctx context.Context, userID pgtype.UUID)
 	return items, nil
 }
 
+const reviveStoreMember = `-- name: ReviveStoreMember :one
+UPDATE store_members
+SET deleted_at = NULL, status = $1::text,
+    role = $2::text, updated_at = now()
+WHERE store_id = $3::uuid AND user_id = $4::uuid
+  AND deleted_at IS NOT NULL
+RETURNING id, store_id, user_id, role, status, created_at, updated_at, deleted_at
+`
+
+type ReviveStoreMemberParams struct {
+	Status  string
+	Role    string
+	StoreID pgtype.UUID
+	UserID  pgtype.UUID
+}
+
+// Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
+// row including soft-deleted ones, so a plain insert would collide forever and a shop could
+// never re-hire the cashier it let go. Reviving keeps one row per (store, user) for the audit
+// trail instead of accumulating duplicates.
+func (q *Queries) ReviveStoreMember(ctx context.Context, arg ReviveStoreMemberParams) (StoreMember, error) {
+	row := q.db.QueryRow(ctx, reviveStoreMember,
+		arg.Status,
+		arg.Role,
+		arg.StoreID,
+		arg.UserID,
+	)
+	var i StoreMember
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.UserID,
+		&i.Role,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const softDeleteStoreMember = `-- name: SoftDeleteStoreMember :exec
 UPDATE store_members SET deleted_at = now(), status = 'inactive', updated_at = now()
 WHERE store_id = $1 AND user_id = $2 AND deleted_at IS NULL

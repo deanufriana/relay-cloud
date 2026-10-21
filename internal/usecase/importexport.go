@@ -601,10 +601,13 @@ func parseProductCSV(data []byte) ([]parsedRow, error) {
 		p.unit = get(ColUnit)
 		p.barcode = get(ColBarcode)
 		p.description = get(ColDescription)
-		p.buyPrice = parseIDRLoose(get(ColBuyPrice))
-		p.sellPrice = parseIDRLoose(get(ColSellPrice))
-		p.stock = int(parseIDRLoose(get(ColStock)))
-		p.minStock = int(parseIDRLoose(get(ColMinStock)))
+		// The same validating parsers the XLSX path uses. parseIDRLoose strips everything that
+		// is not a digit, so a file with "-5" in Harga Jual imported as 5 and a typo like "abc"
+		// imported as 0 — silently, on a money column, which is the worst place to be quiet.
+		p.buyPrice, p.parseErrs = parseIDR(get(ColBuyPrice), line, ColBuyPrice, p.parseErrs)
+		p.sellPrice, p.parseErrs = parseIDR(get(ColSellPrice), line, ColSellPrice, p.parseErrs)
+		p.stock, p.parseErrs = parseInt(get(ColStock), line, ColStock, p.parseErrs)
+		p.minStock, p.parseErrs = parseInt(get(ColMinStock), line, ColMinStock, p.parseErrs)
 		if strings.EqualFold(get(ColStatus), StatusNonaktif) {
 			p.isActive = false
 		}
@@ -616,8 +619,13 @@ func parseProductCSV(data []byte) ([]parsedRow, error) {
 // parseIDR accepts the three forms an Indonesian operator actually types: 12000, "12.000"
 // and "Rp 12.000" (§10.2). Anything else is a row error naming the field.
 func parseIDR(raw string, row int, field string, acc []RowError) (int64, []RowError) {
+	// The sign has to be read from the RAW cell: parseIDRLoose keeps digits only, so "-5" comes
+	// back as 5 and a `v < 0` test can never fire. Before this, a negative price or stock in a
+	// spreadsheet imported as its positive value, silently, on a money column.
+	trimmed := strings.TrimSpace(raw)
+	negative := strings.Contains(trimmed, "-")
 	v := parseIDRLoose(raw)
-	if v < 0 || (strings.TrimSpace(raw) != "" && !isNumericish(raw)) {
+	if negative || (trimmed != "" && !isNumericish(raw)) {
 		acc = append(acc, RowError{Row: row, Field: field, Message: "harus angka bulat", Value: raw})
 		return 0, acc
 	}

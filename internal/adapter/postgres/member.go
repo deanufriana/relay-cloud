@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -25,6 +26,18 @@ func (r *memberRepo) Create(ctx context.Context, m domain.StoreMember) (domain.S
 		Status:  m.Status,
 	})
 	if err != nil {
+		// store_members is UNIQUE (store_id, user_id) over soft-deleted rows too, so adding
+		// someone who was removed used to collide forever and a shop could never re-hire the
+		// cashier it let go. The collision is either "already an active member", which stays a
+		// duplicate error, or "a row to revive".
+		if errors.Is(toDBErr(err), domain.ErrDuplicate) {
+			if revived, reviveErr := r.q.ReviveStoreMember(ctx, dbgen.ReviveStoreMemberParams{
+				StoreID: toUUID(m.StoreID), UserID: toUUID(m.UserID),
+				Role: string(m.Role), Status: m.Status,
+			}); reviveErr == nil {
+				return memberFrom(revived), nil
+			}
+		}
 		return domain.StoreMember{}, toDBErr(err)
 	}
 	return memberFrom(row), nil

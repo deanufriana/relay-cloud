@@ -279,6 +279,11 @@ type Querier interface {
 	// had would let a refund from last month appear against this month's units sold, and could
 	// report more refunded than sold for the period.
 	ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error)
+	// Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
+	// row including soft-deleted ones, so a plain insert would collide forever and a shop could
+	// never re-hire the cashier it let go. Reviving keeps one row per (store, user) for the audit
+	// trail instead of accumulating duplicates.
+	ReviveStoreMember(ctx context.Context, arg ReviveStoreMemberParams) (StoreMember, error)
 	RevokeLicense(ctx context.Context, storeID pgtype.UUID) error
 	// Freeing a seat is not the same as blocking a terminal (BR-006.3): the device row survives, the
 	// seat it held does not, so the history of what it sold is still attributable to it. The

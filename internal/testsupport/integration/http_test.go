@@ -230,6 +230,24 @@ func (h *harness) doHeaders(method, path, token string, headers map[string]strin
 	return resp.StatusCode, resp.Header, out
 }
 
+// registerStoreWith creates a store whose owner has a chosen username, for the flows that need
+// to log in by that handle (email login, password reset). The public body cannot pick every
+// field, so this fills in the rest.
+func (h *harness) registerStoreWith(t *testing.T, suffix, handle string) map[string]any {
+	t.Helper()
+	status, body := h.do(http.MethodPost, "/api/v1/auth/register", "", map[string]any{
+		"store": map[string]any{"name": "Toko " + suffix, "timezone": "Asia/Jakarta"},
+		"owner": map[string]any{
+			"username": handle, "email": handle + "@test.local",
+			"fullName": "Owner " + suffix, "password": testPassword,
+		},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("register %s: %d %v", handle, status, body)
+	}
+	return body
+}
+
 // registerStore creates a store with an owner and returns the auth result.
 func (h *harness) registerStore(suffix string) map[string]any {
 	h.t.Helper()

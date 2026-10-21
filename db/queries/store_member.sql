@@ -65,3 +65,14 @@ RETURNING *;
 -- name: SoftDeleteStoreMember :exec
 UPDATE store_members SET deleted_at = now(), status = 'inactive', updated_at = now()
 WHERE store_id = $1 AND user_id = $2 AND deleted_at IS NULL;
+-- name: ReviveStoreMember :one
+-- Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
+-- row including soft-deleted ones, so a plain insert would collide forever and a shop could
+-- never re-hire the cashier it let go. Reviving keeps one row per (store, user) for the audit
+-- trail instead of accumulating duplicates.
+UPDATE store_members
+SET deleted_at = NULL, status = sqlc.arg('status')::text,
+    role = sqlc.arg('role')::text, updated_at = now()
+WHERE store_id = sqlc.arg('store_id')::uuid AND user_id = sqlc.arg('user_id')::uuid
+  AND deleted_at IS NOT NULL
+RETURNING *;

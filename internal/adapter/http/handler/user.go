@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -87,10 +88,17 @@ func (h *UserHandler) Create(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
-	member, err := h.users.Create(ctx, middleware.MustActor(c), usecase.CreateUserInput{
+	// Status is only forwarded when the caller sent one: an absent field must mean "active"
+	// (the usecase's default), not "the empty string", which would fail validation.
+	create := usecase.CreateUserInput{
 		Username: in.Username, Email: in.Email, FullName: in.FullName,
 		Password: in.Password, Phone: in.Phone, Role: domain.Role(in.Role),
-	})
+	}
+	if strings.TrimSpace(in.Status) != "" {
+		status := in.Status
+		create.Status = &status
+	}
+	member, err := h.users.Create(ctx, middleware.MustActor(c), create)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
