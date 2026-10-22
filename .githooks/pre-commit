@@ -80,8 +80,13 @@ if command -v golangci-lint >/dev/null 2>&1; then
         fail=1
     fi
 else
-    dim "note: golangci-lint is not installed, so that check did not run."
-    dim "      CI still runs it (pinned to $(grep -oE 'GOLANGCI_LINT_VERSION: *\"[^\"]+\"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1))."
+    # A note, not a skip. This used to print a dim line and let the commit through, and
+    # the CI lint job then stayed red through a whole feature while every local commit
+    # reported "ok". The hook is opt-in (`make hooks`) and CI enforces the same check, so
+    # a missing linter is a setup problem to fix rather than a check to drop.
+    red "golangci-lint is not installed, and CI runs it (pinned to $(grep -oE 'GOLANGCI_LINT_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1))."
+    echo "  fix with: make tools"
+    fail=1
 fi
 
 if [ "$fail" -ne 0 ]; then

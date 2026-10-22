@@ -30,13 +30,17 @@ Coding agents must review and strictly follow the workspace rules:
 ```sh
 make test               # unit only, no DB — run this first, it's fast (<2s)
 make test-integration   # real postgres via testcontainers, ~20m
-make lint               # go vet + golangci-lint
+make lint               # go vet + golangci-lint (fails if the linter is missing)
+make verify             # everything CI runs: sqlc staleness + lint + unit + integration
+make cover              # combined coverage, generated sqlc code excluded
+make tools              # install the pinned golangci-lint
 make generate           # regenerate dbgen after editing db/queries/*.sql
 make verify-sqlc        # CI's staleness check
 make run                # start API server locally
 ```
 
-`make test` needs no database. `make test-integration` needs Docker.
+`make test` needs no database. `make test-integration` needs Docker, or a `TEST_DATABASE_URL`
+pointing at a throwaway database. `make verify` is the one to run before a push.
 
 ### Targeted test execution
 
@@ -155,7 +159,8 @@ PRD §14 is the contract; the mechanical path is:
 7. **Audit & Idempotency**:
    - Audit row for any mutation (`_ = audit(...)`).
    - `Idempotency-Key` for POST/PATCH/DELETE endpoints.
-8. **Verification**: Run `make test`, `make lint`, and `make verify-sqlc`.
+8. **Verification**: Run `make verify` before pushing — it is `verify-sqlc`, `lint` and the
+   integration suite, in CI's order. `make test` alone is the unit half.
 
 ---
 
@@ -165,9 +170,13 @@ Run `make hooks` once after cloning. It sets `core.hooksPath` to `.githooks`, wh
 `pre-commit` runs gofmt, `go vet`, `go test -short` and golangci-lint — ~2s, and the same
 checks CI runs. `core.hooksPath` is per-clone git config and cannot be committed, which is why
 it needs one command rather than arriving with the repo. Bypass with `git commit --no-verify`;
-the hook never rewrites your files, so a rejection leaves your edits intact. Note that
-`make lint` _does_ silently skip golangci-lint when it is absent — the hook deliberately does
-not, because a gate that quietly does nothing is how the CI lint job went unrun for a year.
+the hook never rewrites your files, so a rejection leaves your edits intact.
+
+**A missing golangci-lint is now a hard failure, in the hook and in `make lint`.** Both used to
+print a note and carry on, which is how the CI lint job stayed red through an entire feature
+while every local commit reported "ok". Install the pinned version with `make tools` (it reads
+the version from `.gitlab-ci.yml`, so local and CI cannot drift). If you would rather not have
+the linter locally, do not install the hook: `make hooks` is optional, and CI still enforces it.
 
 Config resolution is **shell export > `.env` > the Makefile `?=` defaults**. The binary
 parses `os.Environ()` only — there is no dotenv loader — so `cp .env.example .env` works

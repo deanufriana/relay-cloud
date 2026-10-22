@@ -177,6 +177,12 @@ Ordered by what I would fix first.
    database named by `TEST_DATABASE_URL`. That is correct for a throwaway CI service, and it is how
    the dev database was polluted earlier in this project. `make test-integration` should refuse a
    URL whose database name is not the expected test one, or print it loudly.
+
+   A concrete instance: `TestAdminDirectoryFiltersByLocation` asserted "exactly one Medan tenant",
+   which is true only on a fresh database — it passed in CI and failed the second time `make cover`
+   ran locally. It now scopes the query by the unique store name and asserts the location filter's
+   *behaviour* (every row matches, the elsewhere tenant is absent) rather than a row count. Any new
+   test that counts rows across the whole deployment has the same trap.
 4. **No test for `middleware.RateLimit`.** Login limiting is a security control and has no test.
 5. **`vp lint`'s oxlint plugin is disabled on this machine** (`vite.config.ts`). CI does run it;
    worth confirming it passes there, because a locally-disabled rule is a rule nobody sees until a
@@ -184,6 +190,13 @@ Ordered by what I would fix first.
 6. **Web has no test job in CI at all** — `.gitlab-ci.yml` only publishes Pages. A `verify` job
    running `vp run ready` would have caught the empty-`tooling`-package breakage that reached a
    local run, and costs about ten lines.
+
+7. **Local gates and CI disagreed, and the local one won.** `make lint` and the pre-commit hook
+   both printed a note and skipped golangci-lint when the binary was absent. The CI lint job had
+   therefore been red since the updater commit while every local commit reported "ok", and three
+   more findings from the coverage work landed on top. Both are strict now, the version is read
+   from `.gitlab-ci.yml` so local and CI cannot drift, and `make tools` installs it. The lesson is
+   general: a gate that can quietly do nothing is a gate that will.
 
 ---
 

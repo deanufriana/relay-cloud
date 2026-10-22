@@ -64,22 +64,48 @@ func TestAdminDirectoryDateFiltersAreInclusive(t *testing.T) {
 // City and province filter the directory, which is the only reason the signup collects them.
 func TestAdminDirectoryFiltersByLocation(t *testing.T) {
 	e := newAdminEnv(t)
+	handle := suffix()
 	_, provisioned := e.do(t, http.MethodPost, "/admin/stores", map[string]any{
-		"store":    map[string]any{"name": "Medan " + suffix(), "city": "Medan", "province": "Sumatera Utara"},
-		"username": "medan." + suffix(), "email": "medan." + suffix() + "@test.local",
+		"store":    map[string]any{"name": "Medan " + handle, "city": "Medan", "province": "Sumatera Utara"},
+		"username": "medan." + handle, "email": "medan." + handle + "@test.local",
 		"fullName": "Medan Owner", "password": testPassword,
 	})
 	if provisioned["id"] == nil {
 		t.Fatalf("provision = %v", provisioned)
 	}
 
-	status, body := e.do(t, http.MethodGet, "/admin/stores?city=Medan&province=Sumatera%20Utara", nil)
+	// Scoped by the unique name as well as the location, so the assertion holds when the
+	// suite is re-run against the same database. Without the search term this asserted
+	// "exactly one Medan tenant", which is only true on a fresh database — the kind of test
+	// that passes in CI and fails the second time a developer runs it.
+	status, body := e.do(t, http.MethodGet,
+		"/admin/stores?search="+handle+"&city=Medan&province=Sumatera%20Utara", nil)
 	if status != http.StatusOK {
 		t.Fatalf("location filter = %d: %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
 	if len(rows) != 1 || rows[0].(map[string]any)["id"] != provisioned["id"] {
 		t.Errorf("location filter returned %v, want just the Medan tenant", rows)
+	}
+
+	// The location filter alone must still exclude a tenant elsewhere.
+	_, elsewhere := e.do(t, http.MethodPost, "/admin/stores", map[string]any{
+		"store":    map[string]any{"name": "Jakarta " + handle, "city": "Jakarta", "province": "DKI Jakarta"},
+		"username": "jkt." + handle, "email": "jkt." + handle + "@test.local",
+		"fullName": "Jakarta Owner", "password": testPassword,
+	})
+	if elsewhere["id"] == nil {
+		t.Fatalf("provision the Jakarta tenant = %v", elsewhere)
+	}
+	_, filtered := e.do(t, http.MethodGet, "/admin/stores?city=Medan&province=Sumatera%20Utara&perPage=100", nil)
+	for _, raw := range filtered["data"].([]any) {
+		row := raw.(map[string]any)
+		if row["city"] != "Medan" || row["province"] != "Sumatera Utara" {
+			t.Errorf("location filter returned a tenant from %v/%v", row["city"], row["province"])
+		}
+		if row["id"] == elsewhere["id"] {
+			t.Error("the Jakarta tenant matched a Medan filter")
+		}
 	}
 }
 

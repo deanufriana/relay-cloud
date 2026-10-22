@@ -4,6 +4,10 @@ SHELL := /bin/bash
 BIN := $(CURDIR)/bin
 SQLC ?= $(shell command -v sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
+# Read from .gitlab-ci.yml rather than defined twice: a local linter on a different
+# version can disagree with CI in both directions, and then "passes locally" means
+# nothing. This is the version the pre-commit gate and `make lint` expect.
+GOLANGCI_LINT_VERSION := $(shell grep -oE 'GOLANGCI_LINT_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1)
 
 # Precedence: shell export > .env > the ?= defaults below. README documents both
 # `cp .env.example .env` and `export DATABASE_URL=...`, so neither may be ignored.
@@ -86,19 +90,32 @@ test-integration:
 ## test-all: unit plus integration
 test-all: test test-integration
 
-## cover: unit tests with a coverage summary
+## cover: combined coverage summary (unit + integration, generated code excluded)
+## Needs TEST_DATABASE_URL, or Docker for testcontainers; see make test-integration.
 cover:
-	go test ./... -short -coverprofile=coverage.out
-	go tool cover -func=coverage.out | tail -1
+	go test ./... -tags=integration -count=1 -timeout=20m \
+		-coverpkg=./internal/... -coverprofile=coverage.out
+	@# sqlc output is not ours to cover, and it drags the number down by ~1.3 points.
+	@awk 'NR==1 || $$0 !~ /\/dbgen\//' coverage.out > coverage.real.out
+	@go tool cover -func=coverage.real.out | tail -1
 
-## lint: golangci-lint plus go vet
+## lint: go vet plus golangci-lint (fails if the linter is missing; `make tools` installs it)
 lint:
 	go vet ./...
-	@if [ -n "$(GOLANGCI_LINT)" ]; then \
-		$(GOLANGCI_LINT) run ./...; \
-	else \
-		echo "golangci-lint not installed; skipping (go vet ran)"; \
+	@if [ -z "$(GOLANGCI_LINT)" ]; then \
+		echo "golangci-lint is not installed; CI pins $(GOLANGCI_LINT_VERSION)."; \
+		echo "install it with: make tools"; \
+		exit 1; \
 	fi
+	$(GOLANGCI_LINT) run ./...
+
+## tools: install the pinned developer tools (golangci-lint, sqlc)
+tools:
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	@echo "golangci-lint $(GOLANGCI_LINT_VERSION) installed to $$(go env GOPATH)/bin"
+
+## verify: everything CI runs, in the order it runs it
+verify: verify-sqlc lint test-all
 
 ## hooks: install the pre-commit gate (run once after cloning)
 hooks:

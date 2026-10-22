@@ -100,7 +100,11 @@ Dependencies point one way: `http handler → usecase → repository interface �
 | `make seed` | demo store and users |
 | `make test` | unit tests, no database |
 | `make test-integration` | repository and HTTP tests against a real PostgreSQL |
-| `make lint` | `go vet` + golangci-lint |
+| `make test-all` | both of the above |
+| `make lint` | `go vet` + golangci-lint; fails if the linter is missing |
+| `make tools` | install the pinned golangci-lint (version read from `.gitlab-ci.yml`) |
+| `make verify` | what CI runs: spec/sqlc staleness, lint, unit and integration |
+| `make cover` | combined coverage summary, generated sqlc code excluded |
 | `make build` | binaries into `./bin` |
 
 ## Rules the code enforces
