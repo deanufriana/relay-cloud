@@ -217,7 +217,7 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		if err != nil {
 			return nil, err
 		}
-		if !(count == 0 && s.cfg.AllowWhenNoStores) {
+		if count != 0 || !s.cfg.AllowWhenNoStores {
 			return nil, domain.NewValidation("registration is closed")
 		}
 	}

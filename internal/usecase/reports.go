@@ -574,7 +574,7 @@ func (s *reportService) MultiStoreDashboard(
 	}
 	if len(owned) == 0 {
 		return MultiStoreDashboardView{
-			Period: DateRangeView{From: in.From, To: in.To}, Stores: []StoreRollup{},
+			Period: DateRangeView(in), Stores: []StoreRollup{},
 		}, nil
 	}
 	from, to, err := s.resolveRangeFor(ctx, owned, in)
@@ -612,7 +612,7 @@ func (s *reportService) MultiStoreTrend(
 		return MultiStoreTrendView{}, err
 	}
 	if len(owned) == 0 {
-		return MultiStoreTrendView{Period: DateRangeView{From: in.From, To: in.To}}, nil
+		return MultiStoreTrendView{Period: DateRangeView(in)}, nil
 	}
 	from, to, err := s.resolveRangeFor(ctx, owned, in)
 	if err != nil {

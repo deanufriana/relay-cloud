@@ -89,10 +89,10 @@ func TestUpdaterServesImmutableArtifacts(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rr.Code)
 	}
 	if rr.Body.String() != string(payload) {
-		t.Errorf("body = %q, want the artifact bytes", rr.Body.String())
+		t.Errorf("body = %q, want the artefact bytes", rr.Body.String())
 	}
 	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
-		t.Errorf("Cache-Control = %q, want an immutable versioned artifact", cc)
+		t.Errorf("Cache-Control = %q, want an immutable versioned artefact", cc)
 	}
 	// A PE image has no registered extension type, so the sniffed answer is the safe
 	// generic one the updater expects.

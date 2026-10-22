@@ -1143,7 +1143,7 @@ var licenseStates = []string{"none", "scheduled", "active", "grace", "expired"}
 // be filtered under one label and badged under another.
 var syncStates = []string{"none", "blocked", "never", "stale", "healthy"}
 
-// offsetPage normalizes directory pagination: BR-002 fixes the default at 20 and the ceiling at
+// offsetPage normalises directory pagination: BR-002 fixes the default at 20 and the ceiling at
 // 100, and an out-of-range request is clamped rather than refused so a stale bookmark still loads.
 func offsetPage(page, perPage int) (int, int) {
 	if page < 1 {

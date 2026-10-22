@@ -150,11 +150,11 @@ func New(d Deps) *gin.Engine {
 
 	// ------------------------------------------------------------- updater --
 	// Public by design: the desktop updater runs in the native process and has no API
-	// token. Signature verification of the artifact, not authentication, is the trust
+	// token. Signature verification of the artefact, not authentication, is the trust
 	// boundary. Registered outside v1 and before Authenticate/RateLimit, like /media.
 	//
 	// The manifest is no-store because it is the release commit point: a cached copy would
-	// keep a whole fleet pinned to an old version. Artifacts are versioned in their
+	// keep a whole fleet pinned to an old version. Artefacts are versioned in their
 	// filenames, so they are immutable and may be cached forever.
 	if dir := d.Config.Updates.Dir; dir != "" {
 		manifest := func(c *gin.Context) {
@@ -167,7 +167,7 @@ func New(d Deps) *gin.Engine {
 
 		// One flat file per release, named <app>_<version>_<arch>.<ext>. No subdirectories:
 		// the name check rejects separators, so it cannot escape the files directory.
-		artifact := func(c *gin.Context) {
+		artefact := func(c *gin.Context) {
 			name := c.Param("name")
 			if !validUpdateName(name) {
 				httpx.Fail(c, domain.ErrNotFound)
@@ -184,8 +184,8 @@ func New(d Deps) *gin.Engine {
 		// fell through to NoRoute would report a healthy release as missing.
 		r.GET("/updates/latest.json", manifest)
 		r.HEAD("/updates/latest.json", manifest)
-		r.GET("/updates/files/:name", artifact)
-		r.HEAD("/updates/files/:name", artifact)
+		r.GET("/updates/files/:name", artefact)
+		r.HEAD("/updates/files/:name", artefact)
 	}
 
 	v1 := r.Group(d.Config.Server.BasePath)
