@@ -229,11 +229,13 @@ func StoreResolver(member MemberLookup) gin.HandlerFunc {
 			httpx.Fail(c, domain.ErrStoreAccessDenied)
 			return
 		}
-		if _, err := member.ActiveMembership(c.Request.Context(), target, actor.UserID); err != nil {
+		role, err := member.ActiveMembership(c.Request.Context(), target, actor.UserID)
+		if err != nil {
 			httpx.Fail(c, domain.ErrStoreAccessDenied)
 			return
 		}
 		actor.StoreID = target
+		actor.Role = role
 		c.Set(httpx.CtxActor, actor)
 		c.Request = c.Request.WithContext(logger.With(c.Request.Context(),
 			slog.String("storeId", target.String())))

@@ -116,7 +116,7 @@ func (s *txnService) Checkout(
 		Items:           in.Items,
 		StoreID:         actor.StoreID,
 		CashierID:       actor.UserID,
-		CashierName:     actorCashierName(actor),
+		CashierName:     s.cashierName(ctx, actor),
 		CustomerID:      in.CustomerID,
 		CustomerName:    walkInName,
 		DeviceID:        in.DeviceID,
@@ -392,10 +392,18 @@ func normaliseDiscountType(s string) string {
 	return s
 }
 
-// actorCashierName returns the cashier display name for the snapshot. The JWT carries only
-// the role, so the name comes from the user row; a missing name degrades to empty rather than
-// failing a sale over cosmetics.
-func actorCashierName(actor domain.Actor) string { return actor.FullName() }
+// cashierName returns the cashier display name for the snapshot. The JWT carries only
+// the role, so it falls back to reading the user row; a missing name degrades to empty
+// rather than failing a sale over cosmetics.
+func (s *txnService) cashierName(ctx context.Context, actor domain.Actor) string {
+	if name := actor.FullName(); name != "" {
+		return name
+	}
+	if u, err := s.repos.User.Get(ctx, actor.UserID); err == nil {
+		return u.FullName
+	}
+	return ""
+}
 
 func jsonUnmarshal(raw []byte, target any) error { return json.Unmarshal(raw, target) }
 

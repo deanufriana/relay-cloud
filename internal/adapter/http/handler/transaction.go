@@ -257,7 +257,7 @@ func (h *TxnHandler) Export(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	h.download(c, contentType, "transaksi."+string(format), data)
+	download(c, contentType, "transaksi."+string(format), data)
 }
 
 // Void handles POST /transactions/:id/void. Requires Idempotency-Key.
@@ -361,7 +361,7 @@ func uuidError(field, value string) error {
 }
 
 // download writes a file response with an attachment disposition.
-func (h *TxnHandler) download(c *gin.Context, contentType, filename string, data []byte) {
+func download(c *gin.Context, contentType, filename string, data []byte) {
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
 	c.Data(http.StatusOK, contentType, data)
 }

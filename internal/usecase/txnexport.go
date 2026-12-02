@@ -64,21 +64,36 @@ func (s *txnService) ExportTxnBytes(
 
 	// Export pages through the same keyset path the list endpoint uses, so a sale written
 	// mid-export cannot shift rows under the cursor.
-	f.Limit = txnExportRowLimit
-	page, err := s.repos.Txn.List(ctx, actor.StoreID, f)
-	if err != nil {
-		return nil, "", err
-	}
-
-	rows := make([]exportRow, 0, len(page.Items))
-	for _, txn := range page.Items {
-		// A list response has no items; fetch them, because an export without line items
-		// cannot be reconciled against the stock ledger.
-		full, err := s.repos.Txn.Get(ctx, actor.StoreID, txn.ID)
+	f.Limit = 500
+	var rows []exportRow
+	exportedTxns := 0
+	for exportedTxns < txnExportRowLimit {
+		if remaining := txnExportRowLimit - exportedTxns; remaining < f.Limit {
+			f.Limit = remaining
+		}
+		page, err := s.repos.Txn.List(ctx, actor.StoreID, f)
 		if err != nil {
 			return nil, "", err
 		}
-		rows = append(rows, exportRowsFor(full)...)
+		for _, txn := range page.Items {
+			// A list response has no items; fetch them, because an export without line items
+			// cannot be reconciled against the stock ledger.
+			full, err := s.repos.Txn.Get(ctx, actor.StoreID, txn.ID)
+			if err != nil {
+				return nil, "", err
+			}
+			rows = append(rows, exportRowsFor(full)...)
+		}
+		exportedTxns += len(page.Items)
+		if !page.HasMore || page.NextCursor == "" {
+			break
+		}
+		cursorDate, cursorID, err := domain.DecodeCursor(page.NextCursor)
+		if err != nil {
+			return nil, "", err
+		}
+		f.CursorDate = &cursorDate
+		f.CursorID = &cursorID
 	}
 
 	switch format {

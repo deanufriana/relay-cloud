@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -150,18 +149,33 @@ func (h *ProductHandler) Create(c *gin.Context) {
 		return
 	}
 
-	created, err := h.products.Create(ctx, middleware.MustActor(c), domain.NewProductInput{
+	actor := middleware.MustActor(c)
+	key := c.GetHeader(httpx.HeaderIdempotency)
+	input := domain.NewProductInput{
 		ID: in.ID, Code: in.Code, Barcode: in.Barcode, Name: in.Name,
 		CategoryID: in.CategoryID, UnitID: in.UnitID,
 		BuyPrice: in.BuyPrice, SellPrice: in.SellPrice, MinStock: in.MinStock,
 		IsActive: in.IsActive, ImageURL: in.ImageURL, Description: in.Description,
 		OpeningStock: in.OpeningStock,
+	}
+
+	outcome, err := h.idem.Do(ctx, usecase.Request{
+		StoreID:  actor.StoreID,
+		Endpoint: "POST /products",
+		Key:      key,
+		Body:     in,
+	}, func(ctx context.Context) (int, any, error) {
+		created, err := h.products.Create(ctx, actor, input)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusCreated, dto.ProductFrom(created), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.Created(c, dto.ProductFrom(created))
+	writeOutcome(c, outcome)
 }
 
 // Update handles PATCH /products/:id.
@@ -208,12 +222,26 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		patch.UnitID = &id
 	}
 
-	updated, err := h.products.Update(ctx, middleware.MustActor(c), id, patch)
+	actor := middleware.MustActor(c)
+	key := c.GetHeader(httpx.HeaderIdempotency)
+
+	outcome, err := h.idem.Do(ctx, usecase.Request{
+		StoreID:  actor.StoreID,
+		Endpoint: "PATCH /products/{id}",
+		Key:      key,
+		Body:     map[string]any{"productId": id.String(), "patch": in},
+	}, func(ctx context.Context) (int, any, error) {
+		updated, err := h.products.Update(ctx, actor, id, patch)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, dto.ProductFrom(updated), nil
+	})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, dto.ProductFrom(updated))
+	writeOutcome(c, outcome)
 }
 
 // Delete handles DELETE /products/:id. Always a soft delete (§6.3).
@@ -274,7 +302,7 @@ func (h *ProductHandler) StockAdjust(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	h.writeOutcome(c, outcome)
+	writeOutcome(c, outcome)
 }
 
 // Movements handles GET /products/:id/movements: the ledger for one product.
@@ -312,7 +340,7 @@ func (h *ProductHandler) Export(c *gin.Context) {
 		return
 	}
 	filename := "barang." + string(format)
-	h.download(c, contentType, filename, data)
+	download(c, contentType, filename, data)
 }
 
 // ImportTemplate handles GET /products/import-template.
@@ -322,7 +350,7 @@ func (h *ProductHandler) ImportTemplate(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	h.download(c,
+	download(c,
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		"template-import-barang.xlsx", data)
 }
@@ -378,20 +406,7 @@ func (h *ProductHandler) Import(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	h.writeOutcome(c, outcome)
-}
-
-// writeOutcome emits either a fresh response or the stored one, flagging the replay.
-func (h *ProductHandler) writeOutcome(c *gin.Context, outcome usecase.Outcome) {
-	if outcome.Replayed {
-		c.Header(httpx.HeaderIdemReplayed, "true")
-	}
-	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
-}
-
-func (h *ProductHandler) download(c *gin.Context, contentType, filename string, data []byte) {
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
-	c.Data(http.StatusOK, contentType, data)
+	writeOutcome(c, outcome)
 }
 
 func limitParam(c *gin.Context, def int) int {

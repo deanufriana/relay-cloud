@@ -436,13 +436,13 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 				}
 			}
 
-			// Split the line proportionally: price × qty for revenue, buy_price × qty for
-			// COGS. The tax share uses the same proportion of the transaction's tax so the two
-			// stay consistent to the rupiah.
-			lineAmount := itemTxn.Price * int64(qty)
-			lineTax := int64(0)
-			if txn.Total > 0 {
-				lineTax = txn.TaxAmount * lineAmount / txn.Total
+			// Split the transaction's actual total and tax proportionally against subtotal so
+			// discounts and rounding are respected, and buy_price × qty for COGS.
+			rawLine := itemTxn.Price * int64(qty)
+			var lineAmount, lineTax int64
+			if txn.Subtotal > 0 {
+				lineAmount = txn.Total * rawLine / txn.Subtotal
+				lineTax = txn.TaxAmount * rawLine / txn.Subtotal
 			}
 			lineCOGS := itemTxn.BuyPrice * int64(qty)
 

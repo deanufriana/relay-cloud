@@ -87,9 +87,13 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 		return Outcome{Status: status, Body: mustJSON(body)}, nil
 	}
 
-	hash, err := hashBody(req.Body)
-	if err != nil {
-		return Outcome{}, err
+	hash := req.HashBody
+	if hash == "" {
+		var err error
+		hash, err = hashBody(req.Body)
+		if err != nil {
+			return Outcome{}, err
+		}
 	}
 
 	if existing, err := g.lookup(ctx, req, hash); err != nil {

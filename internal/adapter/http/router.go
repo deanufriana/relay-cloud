@@ -277,7 +277,7 @@ func New(d Deps) *gin.Engine {
 	products.POST("/:id/stock-adjust", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.StockAdjust)
 	products.GET("/:id/movements", hs.product.Movements)
 	if d.Images != nil {
-		products.POST("/:id/image", maxBodyMiddleware(maxBody), d.Images.Upload)
+		products.POST("/:id/image", maxBodyMiddleware(d.Config.Limits.MaxImageBytes+(64<<10)), d.Images.Upload)
 	}
 
 	// -------------------------------------------------------- transactions --

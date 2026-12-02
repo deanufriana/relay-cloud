@@ -357,18 +357,33 @@ func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) 
 // Refresh rotates the refresh token: the presented one is revoked and a new pair issued.
 func (s *authService) Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error) {
 	hash := HashToken(refreshToken)
-	stored, err := s.repos.Token.GetRefreshTokenByHash(ctx, hash)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, domain.ErrUnauthenticated
+	var stored repository.RefreshToken
+	err := s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		var err error
+		stored, err = repos.Token.GetRefreshTokenByHash(ctx, hash)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrUnauthenticated
+			}
+			return err
 		}
+		if stored.RevokedAt != nil || stored.ExpiresAt.Before(time.Now().UTC()) {
+			return domain.ErrUnauthenticated
+		}
+		user, err := repos.User.Get(ctx, stored.UserID)
+		if err != nil {
+			return err
+		}
+		if !user.Active() {
+			return domain.ErrUnauthenticated
+		}
+		return repos.Token.RevokeRefreshToken(ctx, stored.ID)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if stored.RevokedAt != nil || stored.ExpiresAt.Before(time.Now().UTC()) {
-		return nil, domain.ErrUnauthenticated
-	}
-	if err := s.repos.Token.RevokeRefreshToken(ctx, stored.ID); err != nil {
-		return nil, err
+	if auth.Actor.DeviceID == nil && stored.DeviceID != nil {
+		auth.Actor.DeviceID = stored.DeviceID
 	}
 	return s.issue(ctx, stored.UserID, auth)
 }
@@ -407,6 +422,7 @@ func (s *authService) Me(ctx context.Context, userID uuid.UUID) (*MeResult, erro
 			Status:        m.Status,
 			Timezone:      m.Timezone,
 			Currency:      m.Currency,
+			TaxEnabled:    m.TaxRateBP > 0,
 			TaxRate:       money.FormatRateBP(m.TaxRateBP),
 			PriceRounding: m.PriceRounding,
 			InvoiceFormat: m.InvoiceFmt,

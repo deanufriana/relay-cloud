@@ -53,16 +53,16 @@ func TestComputeProfitAppliesTheDocumentedFormula(t *testing.T) {
 	}
 }
 
-// The subtotal is derived, never stored: it is revenue less the tax and less the discount, both
-// of which are already out of `total`. Subtracting them again would double-count the discount.
+// The subtotal is derived, never stored: revenue = subtotal - discount + tax, so
+// subtotal = revenue - tax + discount. Subtracting discount instead would understate it.
 func TestComputeProfitSubtotalIsNotDoubleCounted(t *testing.T) {
 	got := ComputeProfit(ProfitInput{
-		Revenue: 100_000, TaxTotal: 10_000, DiscountTotal: 20_000,
+		Revenue: 90_000, TaxTotal: 10_000, DiscountTotal: 20_000,
 	}, "2026-10-01", "2026-10-01", nowForTest)
-	if got.Subtotal != 70_000 {
-		t.Errorf("subtotal = %d, want 70000 (100000 - 10000 tax - 20000 discount)", got.Subtotal)
+	if got.Subtotal != 100_000 {
+		t.Errorf("subtotal = %d, want 100000 (90000 - 10000 tax + 20000 discount)", got.Subtotal)
 	}
-	if got.Revenue != 100_000 {
+	if got.Revenue != 90_000 {
 		t.Errorf("revenue = %d, want the gross figure untouched", got.Revenue)
 	}
 }

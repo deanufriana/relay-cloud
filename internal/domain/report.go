@@ -82,9 +82,8 @@ func ComputeProfit(in ProfitInput, from, to string, now time.Time) ProfitReport 
 	report := ProfitReport{
 		From: from, To: to, GeneratedAt: now,
 		// Derived from the NET figures, so the columns on the report agree with each other:
-		// revenue minus tax minus discount must be the subtotal an owner sees, whatever was
-		// refunded.
-		Subtotal:         netRevenue - netTax - in.DiscountTotal,
+		// revenue = subtotal - discount + tax, so subtotal = revenue - tax + discount.
+		Subtotal:         netRevenue - netTax + in.DiscountTotal,
 		Revenue:          netRevenue,
 		DiscountTotal:    in.DiscountTotal,
 		TaxTotal:         netTax,
