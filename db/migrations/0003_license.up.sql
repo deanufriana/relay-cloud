@@ -23,7 +23,8 @@ CREATE TABLE licenses (
   revoked_at   timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
-  deleted_at   timestamptz
+  deleted_at   timestamptz,
+  UNIQUE (store_id, id)
 );
 -- At most one live licence per store. Two live rows would make "which one am I reading?"
 -- a question, and the answer would change with the query plan.
@@ -35,7 +36,7 @@ CREATE INDEX licenses_store_idx ON licenses (store_id) WHERE deleted_at IS NULL;
 -- idempotent: a terminal that checks its licence a thousand times still holds one seat.
 CREATE TABLE license_seats (
   id           uuid PRIMARY KEY,
-  license_id   uuid NOT NULL REFERENCES licenses(id) ON DELETE CASCADE,
+  license_id   uuid NOT NULL,
   store_id     uuid NOT NULL REFERENCES stores(id),
   device_id    uuid NOT NULL,
   first_seen_at timestamptz NOT NULL DEFAULT now(),
@@ -43,7 +44,8 @@ CREATE TABLE license_seats (
   -- Releasing a seat frees it without deleting the history of what this terminal sold.
   revoked_at   timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now(),
-  updated_at   timestamptz NOT NULL DEFAULT now()
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (store_id, license_id) REFERENCES licenses(store_id, id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX license_seats_unique_idx ON license_seats (license_id, device_id);
 CREATE INDEX license_seats_store_idx ON license_seats (store_id) WHERE revoked_at IS NULL;

@@ -43,4 +43,4 @@ ALTER TABLE transactions ADD CONSTRAINT transactions_money_identity CHECK (
 
 -- A 100% discount leaves nothing to round. Guard the interaction at the database level so a
 -- bug in the application cannot produce a negative total that satisfies the arithmetic.
-ALTER TABLE transactions ADD CONSTRAINT transactions_total_non_negative CHECK (total >= 0);
+-- (transactions.total already has CHECK (total >= 0) in 0001_init.up.sql.)

@@ -2,17 +2,13 @@
 package http
 
 import (
-	"bytes"
 	"context"
-	"encoding/json/v2"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"strings"
 	"time"
 	"uuid"
 
@@ -40,6 +36,7 @@ type Deps struct {
 	Settings  usecase.SettingsUsecase
 	License   usecase.LicenseUsecase
 	Report    usecase.ReportUsecase
+	Device    usecase.DeviceUsecase
 	Admin     usecase.AdminUsecase // cross-tenant; never scope from caller's store
 	Idem      *usecase.IdempotencyGuard
 
@@ -70,8 +67,6 @@ func New(d Deps) *gin.Engine {
 
 	r.Use(middleware.RequestID())
 	r.Use(middleware.Logger())
-	// Accepts snake_case alongside camelCase (§8). Runs before handler binding.
-	r.Use(NormaliseRequestBody(12))
 
 	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
 		// Log the panic with stack here; never echo it to the client.
@@ -84,6 +79,7 @@ func New(d Deps) *gin.Engine {
 	r.Use(httpx.MetricsMiddleware(d.MetricsR))
 
 	loginLimiter := httpx.NewRateLimiter(d.Config.Auth.LoginRateLimit, d.Config.Auth.LoginRateWindow)
+	refreshLimiter := httpx.NewRateLimiter(60, time.Minute)
 	userLimiter := httpx.NewRateLimiter(d.Config.Auth.CheckoutRateLimit, d.Config.Auth.RateWindow)
 
 	hs := &handlerSet{
@@ -99,6 +95,7 @@ func New(d Deps) *gin.Engine {
 		license:  handler.NewLicenseHandler(d.License),
 		admin:    handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
 		report:   handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage),
+		device:   handler.NewDeviceHandler(d.Device),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
@@ -182,9 +179,11 @@ func New(d Deps) *gin.Engine {
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.Register)
 	authGroup.POST("/login", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.Login)
-	authGroup.POST("/refresh", maxBodyMiddleware(maxBody), hs.auth.Refresh)
+	authGroup.POST("/refresh", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.auth.Refresh)
 	authGroup.POST("/forgot-password", maxBodyMiddleware(maxBody), hs.auth.ForgotPassword)
-	authGroup.POST("/reset-password", maxBodyMiddleware(maxBody), hs.auth.ResetPassword)
+	authGroup.POST("/reset-password", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.ResetPassword)
 
 	authed := v1.Group("", auth, middleware.RateLimit(userLimiter, middleware.UserKey))
 	authed.POST("/auth/logout", maxBodyMiddleware(maxBody), hs.auth.Logout)
@@ -203,8 +202,8 @@ func New(d Deps) *gin.Engine {
 	stores.POST("/:id/invoice-format/preview", requireStore, adminOnly,
 		maxBodyMiddleware(maxBody), hs.store.PreviewInvoiceFormat)
 
-	// Super-admin check lives in the usecase.
-	v1.POST("/stores", auth, maxBodyMiddleware(maxBody), hs.store.Create)
+	// Super-admin only at the router layer (also checked in the usecase).
+	v1.POST("/stores", auth, middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.store.Create)
 
 	// users
 	users := v1.Group("/users", auth, requireStore)
@@ -248,7 +247,7 @@ func New(d Deps) *gin.Engine {
 	products.POST("/:id/stock-adjust", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.StockAdjust)
 	products.GET("/:id/movements", hs.product.Movements)
 	if d.Images != nil {
-		products.POST("/:id/image", maxBodyMiddleware(d.Config.Limits.MaxImageBytes+(64<<10)), d.Images.Upload)
+		products.POST("/:id/image", kasirOrAbove, maxBodyMiddleware(d.Config.Limits.MaxImageBytes+(64<<10)), d.Images.Upload)
 	}
 
 	// transactions (§9.7): static routes must precede /:id
@@ -274,23 +273,28 @@ func New(d Deps) *gin.Engine {
 	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)
 	license.POST("/revoke", ownerOnly, hs.license.Revoke)
 
-	// Super-admin check lives in the usecase.
-	v1.POST("/license/keys", auth, maxBodyMiddleware(maxBody), hs.license.CreateKey)
+	// Super-admin only at the router layer (also checked in the usecase).
+	v1.POST("/license/keys", auth, middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
 	// reports (§9.10)
 	reports := v1.Group("/reports", auth, requireStore)
 	reports.GET("/dashboard", hs.report.Dashboard)
 	reports.GET("/sales-trend", hs.report.SalesTrend)
-	reports.GET("/profit", hs.report.Profit)
+	reports.GET("/profit", adminOnly, hs.report.Profit)
 	reports.GET("/payment-breakdown", hs.report.PaymentBreakdown)
 	reports.GET("/expense-breakdown", hs.report.ExpenseBreakdown)
 	reports.GET("/top-products", hs.report.TopProducts)
 	reports.GET("/cashier-performance", adminOnly, hs.report.CashierPerformance)
-	reports.GET("/inventory-value", hs.report.InventoryValue)
+	reports.GET("/inventory-value", adminOnly, hs.report.InventoryValue)
 	reports.GET("/inventory-alerts", hs.report.InventoryAlerts)
 	reports.GET("/device-performance", adminOnly, hs.report.DevicePerformance)
 	reports.GET("/multi-store/dashboard", hs.report.MultiStoreDashboard)
 	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
+
+	// sync (§9.11): terminal registration & listing
+	syncGroup := v1.Group("/sync", auth, requireStore)
+	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
+	syncGroup.GET("/devices", adminOnly, hs.device.List)
 
 	// super admin (BR-002+): cross-tenant, deliberately outside requireStore
 	superAdmin := middleware.RequireSuperAdmin()
@@ -328,6 +332,7 @@ type handlerSet struct {
 	license   *handler.LicenseHandler
 	admin     *handler.AdminHandler
 	report    *handler.ReportHandler
+	device    *handler.DeviceHandler
 }
 
 // validUpdateName restricts /updates/files/:name to a flat filename (no path traversal).
@@ -351,99 +356,6 @@ func maxBodyMiddleware(max int64) gin.HandlerFunc {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
 		c.Next()
 	}
-}
-
-// NormaliseRequestBody rewrites snake_case JSON keys to camelCase (§8) up to maxDepth.
-func NormaliseRequestBody(maxDepth int) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if c.Request.Body == nil || c.Request.Method == http.MethodGet ||
-			c.Request.Method == http.MethodDelete || c.Request.Method == http.MethodHead {
-			c.Next()
-			return
-		}
-		ct := c.GetHeader("Content-Type")
-		if !strings.HasPrefix(ct, "application/json") {
-			c.Next()
-			return
-		}
-		// Bound before ReadAll because per-route maxBodyMiddleware runs after this global middleware.
-		const maxJSONBytes = 1 << 20
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBytes)
-		raw, err := io.ReadAll(c.Request.Body)
-		if err != nil {
-			if _, ok := errors.AsType[*http.MaxBytesError](err); ok || strings.Contains(err.Error(), "http: request body too large") {
-				httpx.Fail(c, domain.ErrPayloadTooLarge)
-				return
-			}
-			httpx.Fail(c, domain.ErrValidation)
-			return
-		}
-		_ = c.Request.Body.Close()
-		if len(bytes.TrimSpace(raw)) == 0 {
-			c.Request.Body = io.NopCloser(bytes.NewReader(nil))
-			c.Next()
-			return
-		}
-		var generic any
-		if err := json.Unmarshal(raw, &generic); err != nil {
-			// Hand the original bytes back so ShouldBindJSON produces the usual
-			// validation error rather than a confusing synthetic one.
-			c.Request.Body = io.NopCloser(bytes.NewReader(raw))
-			c.Next()
-			return
-		}
-		normalised := normaliseKeys(generic, 0, maxDepth)
-		out, err := json.Marshal(normalised)
-		if err != nil {
-			httpx.Fail(c, domain.ErrValidation)
-			return
-		}
-		c.Request.Body = io.NopCloser(bytes.NewReader(out))
-		c.Request.ContentLength = int64(len(out))
-		c.Next()
-	}
-}
-
-func normaliseKeys(v any, depth, maxDepth int) any {
-	if depth >= maxDepth {
-		return v
-	}
-	switch t := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(t))
-		for k, val := range t {
-			out[snakeToCamel(k)] = normaliseKeys(val, depth+1, maxDepth)
-		}
-		return out
-	case []any:
-		for i := range t {
-			t[i] = normaliseKeys(t[i], depth+1, maxDepth)
-		}
-		return t
-	default:
-		return v
-	}
-}
-
-func snakeToCamel(s string) string {
-	if !strings.Contains(s, "_") {
-		return s
-	}
-	var b strings.Builder
-	first := true
-	for p := range strings.SplitSeq(s, "_") {
-		if first {
-			b.WriteString(strings.ToLower(p))
-			first = false
-			continue
-		}
-		if p == "" {
-			continue
-		}
-		b.WriteString(strings.ToUpper(p[:1]))
-		b.WriteString(p[1:])
-	}
-	return b.String()
 }
 
 // Server starts the HTTP listener with graceful shutdown (§11.4).

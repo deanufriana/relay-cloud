@@ -72,7 +72,7 @@ type Querier interface {
 	// by the caller: the sale is real and the ledger is already correct.
 	CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
-	CreateTransactionItem(ctx context.Context, arg CreateTransactionItemParams) (TransactionItem, error)
+	CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error)
 	CreateTransactionRefund(ctx context.Context, arg CreateTransactionRefundParams) (TransactionRefund, error)
 	CreateUnit(ctx context.Context, arg CreateUnitParams) (Unit, error)
 	CreateUnitSeed(ctx context.Context, arg CreateUnitSeedParams) (Unit, error)
@@ -123,7 +123,7 @@ type Querier interface {
 	GetProductByCode(ctx context.Context, arg GetProductByCodeParams) (Product, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, error)
-	GetStockForUpdate(ctx context.Context, id pgtype.UUID) (GetStockForUpdateRow, error)
+	GetStockForUpdate(ctx context.Context, arg GetStockForUpdateParams) (GetStockForUpdateRow, error)
 	GetStore(ctx context.Context, id pgtype.UUID) (Store, error)
 	GetStoreMember(ctx context.Context, arg GetStoreMemberParams) (StoreMember, error)
 	GetTransaction(ctx context.Context, arg GetTransactionParams) (Transaction, error)
@@ -137,13 +137,11 @@ type Querier interface {
 	// The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
 	// no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
 	IncrementRefundedQty(ctx context.Context, arg IncrementRefundedQtyParams) (TransactionItem, error)
-	// Convenience: audit writes already go through InsertAuditLog; kept as a named query so a
-	// reviewer can see every mutation has one.
-	InsertAuditForTransaction(ctx context.Context) (int64, error)
 	// §5.4: before_data/after_data hold a DIFF of changed fields, never a full row copy.
 	// Named args are required here so sqlc keeps the column names instead of Column7..9.
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
 	InsertStockMovement(ctx context.Context, arg InsertStockMovementParams) (StockMovement, error)
+	InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error
 	// Super Admin tenant directory (PRD-BACKEND-PORTAL-ENABLEMENT BR-002).
 	//
 	// One query, because a directory row is only useful if it carries the whole operational
@@ -194,7 +192,7 @@ type Querier interface {
 	ListTransactionRefunds(ctx context.Context, arg ListTransactionRefundsParams) ([]TransactionRefund, error)
 	// §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
 	// supporting index (store_id, business_date DESC, id DESC).
-	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error)
+	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error)
 	ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, error)
 	ListUsersByStore(ctx context.Context, arg ListUsersByStoreParams) ([]ListUsersByStoreRow, error)
 	// ------------------------------------------------------------ stock ledger --
@@ -313,6 +311,7 @@ type Querier interface {
 	// §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
 	// with the same projected value that was written to stock_movements.stock_after.
 	SetProductStock(ctx context.Context, arg SetProductStockParams) (Product, error)
+	SetProductStocksBatch(ctx context.Context, arg SetProductStocksBatchParams) error
 	// Super Admin is a vendor-wide flag on the identity, not a store role, so it gets its own
 	// statement rather than a UserPatch field: nothing in the tenant-facing user surface may set it.
 	SetUserSuperAdmin(ctx context.Context, arg SetUserSuperAdminParams) error
@@ -345,6 +344,7 @@ type Querier interface {
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
 	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
+	UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Device, error)
 	// Global catalog (§shared product lookup by barcode)
 	UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error
 	// A terminal holding a seat already is not a new seat: this is what makes checking the

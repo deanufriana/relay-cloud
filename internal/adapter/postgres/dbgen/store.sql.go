@@ -308,7 +308,7 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 const sampleInvoiceNos = `-- name: SampleInvoiceNos :many
 SELECT invoice_no
 FROM transactions
-WHERE store_id = $1 AND deleted_at IS NULL
+WHERE store_id = $1
 ORDER BY created_at DESC
 LIMIT $2
 `

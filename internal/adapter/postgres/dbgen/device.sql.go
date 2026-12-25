@@ -204,3 +204,47 @@ func (q *Queries) UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Dev
 	)
 	return i, err
 }
+
+const upsertDevice = `-- name: UpsertDevice :one
+INSERT INTO devices (id, store_id, name, platform, app_version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (store_id, lower(name)) WHERE deleted_at IS NULL
+DO UPDATE SET
+  platform    = EXCLUDED.platform,
+  app_version = EXCLUDED.app_version,
+  updated_at  = now()
+RETURNING id, store_id, name, platform, app_version, last_sync_at, sync_blocked, blocked_reason, created_at, updated_at, deleted_at
+`
+
+type UpsertDeviceParams struct {
+	ID         pgtype.UUID
+	StoreID    pgtype.UUID
+	Name       string
+	Platform   string
+	AppVersion string
+}
+
+func (q *Queries) UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Device, error) {
+	row := q.db.QueryRow(ctx, upsertDevice,
+		arg.ID,
+		arg.StoreID,
+		arg.Name,
+		arg.Platform,
+		arg.AppVersion,
+	)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.Name,
+		&i.Platform,
+		&i.AppVersion,
+		&i.LastSyncAt,
+		&i.SyncBlocked,
+		&i.BlockedReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}

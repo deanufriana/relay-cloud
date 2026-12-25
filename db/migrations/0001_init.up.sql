@@ -22,6 +22,7 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
+CREATE EXTENSION IF NOT EXISTS "btree_gin";
 
 -- §7.4: single global ordering sequence for the change feed and shift watermarks.
 -- Created first: every replicated table defaults to it.
@@ -97,7 +98,8 @@ CREATE TABLE devices (
   blocked_reason  text NOT NULL DEFAULT '',
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
-  deleted_at      timestamptz
+  deleted_at      timestamptz,
+  UNIQUE (store_id, id)
 );
 CREATE UNIQUE INDEX devices_store_name_key ON devices (store_id, lower(name)) WHERE deleted_at IS NULL;
 CREATE INDEX devices_store_idx ON devices (store_id) WHERE deleted_at IS NULL;
@@ -115,6 +117,7 @@ CREATE TABLE refresh_tokens (
 );
 CREATE INDEX refresh_tokens_user_idx ON refresh_tokens (user_id) WHERE revoked_at IS NULL;
 CREATE INDEX refresh_tokens_device_idx ON refresh_tokens (device_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX refresh_tokens_token_hash_key ON refresh_tokens (token_hash);
 
 -- 365 days, device-bound, /sync/* only (§7.8). Without this a terminal offline >30d
 -- is bricked.
@@ -130,6 +133,8 @@ CREATE TABLE offline_sync_credentials (
 );
 CREATE UNIQUE INDEX offline_sync_cred_device_key
   ON offline_sync_credentials (device_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX offline_sync_cred_hash_key
+  ON offline_sync_credentials (token_hash) WHERE revoked_at IS NULL;
 
 -- ------------------------------------------------------------- 2. catalogue --
 
@@ -142,7 +147,8 @@ CREATE TABLE categories (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  server_seq bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq bigint NOT NULL DEFAULT nextval('global_seq'),
+  UNIQUE (store_id, id)
 );
 CREATE UNIQUE INDEX categories_store_slug_key ON categories (store_id, slug) WHERE deleted_at IS NULL;
 CREATE INDEX categories_store_seq_idx ON categories (store_id, server_seq);
@@ -154,7 +160,8 @@ CREATE TABLE units (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  server_seq bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq bigint NOT NULL DEFAULT nextval('global_seq'),
+  UNIQUE (store_id, id)
 );
 CREATE UNIQUE INDEX units_store_name_key ON units (store_id, lower(name)) WHERE deleted_at IS NULL;
 CREATE INDEX units_store_seq_idx ON units (store_id, server_seq);
@@ -165,8 +172,8 @@ CREATE TABLE products (
   code        text NOT NULL,
   barcode     text NOT NULL DEFAULT '',
   name        text NOT NULL,
-  category_id uuid REFERENCES categories(id),
-  unit_id     uuid REFERENCES units(id),
+  category_id uuid,
+  unit_id     uuid,
   buy_price   bigint NOT NULL DEFAULT 0 CHECK (buy_price >= 0),
   sell_price  bigint NOT NULL DEFAULT 0 CHECK (sell_price >= 0),
   -- Cached projection of SUM(stock_movements.qty_delta). Deliberately unconstrained:
@@ -179,19 +186,23 @@ CREATE TABLE products (
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
-  server_seq  bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq  bigint NOT NULL DEFAULT nextval('global_seq'),
+  UNIQUE (store_id, id),
+  FOREIGN KEY (store_id, category_id) REFERENCES categories(store_id, id),
+  FOREIGN KEY (store_id, unit_id) REFERENCES units(store_id, id)
 );
 CREATE UNIQUE INDEX products_store_code_key ON products (store_id, lower(code)) WHERE deleted_at IS NULL;
-CREATE INDEX products_store_name_trgm ON products USING gin (name gin_trgm_ops);
+CREATE INDEX products_store_barcode_idx ON products (store_id, barcode) WHERE deleted_at IS NULL AND barcode <> '';
+CREATE INDEX products_store_search_trgm ON products USING gin (store_id, name gin_trgm_ops, code gin_trgm_ops) WHERE deleted_at IS NULL;
 CREATE INDEX products_store_seq_idx    ON products (store_id, server_seq);
 CREATE INDEX products_store_idx        ON products (store_id) WHERE deleted_at IS NULL AND is_active;
-CREATE INDEX products_low_stock_idx    ON products (store_id) WHERE deleted_at IS NULL AND is_active;
+CREATE INDEX products_low_stock_idx    ON products (store_id, stock) WHERE deleted_at IS NULL AND is_active AND stock < min_stock;
 
 -- Append-only, commutative ledger. This is what makes out-of-order offline sync safe.
 CREATE TABLE stock_movements (
   id                uuid PRIMARY KEY,
   store_id          uuid NOT NULL REFERENCES stores(id),
-  product_id        uuid NOT NULL REFERENCES products(id),
+  product_id        uuid NOT NULL,
   type              text NOT NULL CHECK (type IN
                       ('sale','sale_return','purchase','adjustment','opname','initial','void_restore')),
   qty_delta         integer NOT NULL,
@@ -200,10 +211,12 @@ CREATE TABLE stock_movements (
   ref_id            uuid,
   note              text NOT NULL DEFAULT '',
   created_by        uuid REFERENCES users(id),
-  device_id         uuid REFERENCES devices(id),
+  device_id         uuid,
   client_created_at timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  server_seq        bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq        bigint NOT NULL DEFAULT nextval('global_seq'),
+  FOREIGN KEY (store_id, product_id) REFERENCES products(store_id, id),
+  FOREIGN KEY (store_id, device_id) REFERENCES devices(store_id, id)
 );
 CREATE INDEX stock_movements_product_idx ON stock_movements (product_id, created_at DESC);
 CREATE INDEX stock_movements_seq_idx      ON stock_movements (store_id, server_seq);
@@ -222,7 +235,8 @@ CREATE TABLE customers (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  server_seq bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq bigint NOT NULL DEFAULT nextval('global_seq'),
+  UNIQUE (store_id, id)
 );
 CREATE INDEX customers_store_idx       ON customers (store_id, name);
 CREATE INDEX customers_store_seq_idx  ON customers (store_id, server_seq);
@@ -231,12 +245,12 @@ CREATE TABLE transactions (
   id               uuid PRIMARY KEY,
   store_id         uuid NOT NULL REFERENCES stores(id),
   invoice_no       text NOT NULL,
-  customer_id      uuid REFERENCES customers(id),
+  customer_id      uuid,
   customer_name    text NOT NULL DEFAULT 'Pelanggan Umum',
   cashier_id       uuid NOT NULL REFERENCES users(id),
   cashier_name     text NOT NULL,
   -- §6.7: the Z-report brackets expected cash per terminal. Added by this migration.
-  device_id        uuid REFERENCES devices(id),
+  device_id        uuid,
 
   subtotal         bigint NOT NULL CHECK (subtotal >= 0),
   discount_type    text NOT NULL DEFAULT 'percent' CHECK (discount_type IN ('percent','fixed')),
@@ -250,6 +264,8 @@ CREATE TABLE transactions (
   total         bigint NOT NULL CHECK (total >= 0),
   paid_amount   bigint NOT NULL CHECK (paid_amount >= 0),
   change_amount bigint NOT NULL DEFAULT 0 CHECK (change_amount >= 0),
+  items_sold    integer NOT NULL DEFAULT 0 CHECK (items_sold >= 0),
+  total_cogs    bigint NOT NULL DEFAULT 0 CHECK (total_cogs >= 0),
 
   payment_method text NOT NULL CHECK (payment_method IN ('cash','qris')),
   status         text NOT NULL DEFAULT 'paid'
@@ -260,15 +276,16 @@ CREATE TABLE transactions (
   client_created_at timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now(),
-  deleted_at        timestamptz,
   server_seq        bigint NOT NULL DEFAULT nextval('global_seq'),
 
   is_synced_offline boolean NOT NULL DEFAULT false,
-  sync_warning      text NOT NULL DEFAULT ''
+  sync_warning      text NOT NULL DEFAULT '',
+  UNIQUE (store_id, id),
+  FOREIGN KEY (store_id, customer_id) REFERENCES customers(store_id, id),
+  FOREIGN KEY (store_id, device_id) REFERENCES devices(store_id, id)
 );
 CREATE UNIQUE INDEX transactions_store_invoice_key ON transactions (store_id, invoice_no);
 CREATE INDEX transactions_store_created_idx ON transactions (store_id, created_at DESC);
-CREATE INDEX transactions_business_date_idx    ON transactions (store_id, business_date DESC);
 -- Keyset cursor predicate from §8.4: (business_date, id) < ($cursor_date, $cursor_id).
 CREATE INDEX transactions_keyset_idx ON transactions (store_id, business_date DESC, id DESC);
 CREATE INDEX transactions_store_seq_idx    ON transactions (store_id, server_seq);
@@ -281,8 +298,8 @@ CREATE INDEX transactions_device_seq_idx  ON transactions (store_id, device_id, 
 CREATE TABLE transaction_items (
   id             uuid PRIMARY KEY,
   store_id       uuid NOT NULL REFERENCES stores(id),
-  transaction_id uuid NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-  product_id     uuid REFERENCES products(id) ON DELETE SET NULL,
+  transaction_id uuid NOT NULL,
+  product_id     uuid,
   product_code   text NOT NULL,
   product_name   text NOT NULL,
   price          bigint NOT NULL CHECK (price >= 0),
@@ -290,9 +307,12 @@ CREATE TABLE transaction_items (
   qty            integer NOT NULL CHECK (qty > 0),
   line_total     bigint NOT NULL CHECK (line_total >= 0),
   refunded_qty   integer NOT NULL DEFAULT 0 CHECK (refunded_qty >= 0 AND refunded_qty <= qty),
-  created_at     timestamptz NOT NULL DEFAULT now()
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (store_id, id),
+  FOREIGN KEY (store_id, transaction_id) REFERENCES transactions(store_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (store_id, product_id) REFERENCES products(store_id, id) ON DELETE SET NULL (product_id)
 );
-CREATE INDEX transaction_items_tx_idx      ON transaction_items (transaction_id);
+CREATE INDEX transaction_items_tx_covering_idx ON transaction_items (transaction_id) INCLUDE (qty, buy_price);
 CREATE INDEX transaction_items_product_idx ON transaction_items (product_id);
 
 -- §6.2: the adjustment posts to the CURRENT business_date and never rewrites the
@@ -301,8 +321,8 @@ CREATE INDEX transaction_items_product_idx ON transaction_items (product_id);
 CREATE TABLE transaction_refunds (
   id               uuid PRIMARY KEY,
   store_id         uuid NOT NULL REFERENCES stores(id),
-  transaction_id   uuid NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-  item_id          uuid REFERENCES transaction_items(id) ON DELETE SET NULL,
+  transaction_id   uuid NOT NULL,
+  item_id          uuid,
   product_code     text NOT NULL DEFAULT '',
   qty              integer NOT NULL DEFAULT 0 CHECK (qty >= 0),
   amount           bigint NOT NULL CHECK (amount >= 0),
@@ -314,10 +334,13 @@ CREATE TABLE transaction_refunds (
   refunded_by_name text NOT NULL DEFAULT '',
   business_date    date NOT NULL,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  server_seq       bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq       bigint NOT NULL DEFAULT nextval('global_seq'),
+  FOREIGN KEY (store_id, transaction_id) REFERENCES transactions(store_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (store_id, item_id) REFERENCES transaction_items(store_id, id) ON DELETE SET NULL (item_id)
 );
-CREATE INDEX transaction_refunds_tx_idx     ON transaction_refunds (transaction_id);
-CREATE INDEX transaction_refunds_date_idx   ON transaction_refunds (store_id, business_date DESC);
+CREATE INDEX transaction_refunds_tx_idx        ON transaction_refunds (transaction_id);
+CREATE INDEX transaction_refunds_date_idx      ON transaction_refunds (store_id, business_date DESC);
+CREATE INDEX transaction_refunds_item_date_idx ON transaction_refunds (item_id, business_date);
 
 -- -------------------------------------------------------------- 4. expenses --
 
@@ -330,7 +353,8 @@ CREATE TABLE expense_categories (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
-  server_seq bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq bigint NOT NULL DEFAULT nextval('global_seq'),
+  UNIQUE (store_id, id)
 );
 CREATE UNIQUE INDEX expense_categories_store_slug_key
   ON expense_categories (store_id, slug) WHERE deleted_at IS NULL;
@@ -339,7 +363,7 @@ CREATE INDEX expense_categories_store_seq_idx ON expense_categories (store_id, s
 CREATE TABLE expenses (
   id                 uuid PRIMARY KEY,
   store_id           uuid NOT NULL REFERENCES stores(id),
-  category_id        uuid REFERENCES expense_categories(id),
+  category_id        uuid,
   category_name      text NOT NULL,
   description        text NOT NULL,
   amount             bigint NOT NULL CHECK (amount > 0),
@@ -355,7 +379,8 @@ CREATE TABLE expenses (
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
   deleted_at         timestamptz,
-  server_seq         bigint NOT NULL DEFAULT nextval('global_seq')
+  server_seq         bigint NOT NULL DEFAULT nextval('global_seq'),
+  FOREIGN KEY (store_id, category_id) REFERENCES expense_categories(store_id, id)
 );
 CREATE INDEX expenses_store_date_idx ON expenses (store_id, spent_on DESC);
 CREATE INDEX expenses_store_seq_idx  ON expenses (store_id, server_seq);
@@ -444,7 +469,7 @@ CREATE TABLE idempotency_keys (
   status_code   integer NOT NULL,
   response_body jsonb NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (key, endpoint)
+  CONSTRAINT idempotency_keys_scope_key UNIQUE NULLS NOT DISTINCT (store_id, key, endpoint)
 );
 CREATE INDEX idempotency_keys_created_idx ON idempotency_keys (created_at);
 CREATE INDEX idempotency_keys_store_idx   ON idempotency_keys (store_id, created_at DESC);
@@ -478,5 +503,6 @@ CREATE TABLE audit_logs (
   user_agent  text NOT NULL DEFAULT '',
   created_at  timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX audit_logs_store_idx ON audit_logs (store_id, created_at DESC);
+CREATE INDEX audit_logs_store_idx ON audit_logs (store_id, created_at DESC, id DESC);
 CREATE INDEX audit_logs_entity_idx ON audit_logs (entity_type, entity_id, created_at DESC);
+CREATE INDEX audit_logs_created_idx ON audit_logs (created_at);

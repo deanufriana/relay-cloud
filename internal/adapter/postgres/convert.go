@@ -399,6 +399,7 @@ func transactionFrom(row dbgen.Transaction) domain.Transaction {
 		ServerSeq:        row.ServerSeq,
 		IsSyncedOffline:  row.IsSyncedOffline,
 		SyncWarning:      row.SyncWarning,
+		ItemsSold:        int64(row.ItemsSold),
 	}
 }
 

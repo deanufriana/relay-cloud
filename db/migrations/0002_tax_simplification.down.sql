@@ -5,7 +5,6 @@
 -- once rounding is a discount, and re-deriving a rounding amount that was never stored would
 -- be guesswork. Going back to 0001 restores the exact previous schema.
 
-ALTER TABLE transactions DROP CONSTRAINT transactions_total_non_negative;
 ALTER TABLE transactions DROP CONSTRAINT transactions_money_identity;
 ALTER TABLE transactions DROP COLUMN rounding_discount;
 

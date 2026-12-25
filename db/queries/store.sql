@@ -71,7 +71,7 @@ RETURNING id, store_id, group_name, key, value;
 -- name: SampleInvoiceNos :many
 SELECT invoice_no
 FROM transactions
-WHERE store_id = sqlc.arg('store_id') AND deleted_at IS NULL
+WHERE store_id = sqlc.arg('store_id')
 ORDER BY created_at DESC
 LIMIT sqlc.arg('limit');
 

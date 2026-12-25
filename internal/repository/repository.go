@@ -117,6 +117,7 @@ type DeviceRepo interface {
 	GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Device, error)
 	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Device, error)
 	Create(ctx context.Context, d domain.Device) (domain.Device, error)
+	Upsert(ctx context.Context, d domain.Device) (domain.Device, error)
 	Update(ctx context.Context, storeID uuid.UUID, id uuid.UUID, p DevicePatch) (domain.Device, error)
 	List(ctx context.Context, storeID uuid.UUID) ([]domain.Device, error)
 }

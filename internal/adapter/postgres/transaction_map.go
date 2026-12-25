@@ -3,49 +3,21 @@ package postgres
 import (
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// transactionListFrom maps a ListTransactions row, which carries an extra items_sold
-// aggregate the plain model does not have.
-func transactionListFrom(row dbgen.ListTransactionsRow) domain.Transaction {
-	return domain.Transaction{
-		ID:               mustUUID(row.ID),
-		StoreID:          mustUUID(row.StoreID),
-		InvoiceNo:        row.InvoiceNo,
-		CustomerID:       uuidPtr(row.CustomerID),
-		CustomerName:     row.CustomerName,
-		CashierID:        mustUUID(row.CashierID),
-		CashierName:      row.CashierName,
-		DeviceID:         uuidPtr(row.DeviceID),
-		Subtotal:         row.Subtotal,
-		DiscountType:     row.DiscountType,
-		DiscountValue:    row.DiscountValue,
-		DiscountAmount:   row.DiscountAmount,
-		TaxRateBP:        numericToBP(row.TaxRate),
-		TaxAmount:        row.TaxAmount,
-		RoundingDiscount: row.RoundingDiscount,
-		Total:            row.Total,
-		PaidAmount:       row.PaidAmount,
-		ChangeAmount:     row.ChangeAmount,
-		PaymentMethod:    row.PaymentMethod,
-		Status:           row.Status,
-		Note:             row.Note,
-		BusinessDate:     row.BusinessDate.Time.UTC(),
-		ClientCreatedAt:  tsPtr(row.ClientCreatedAt),
-		CreatedAt:        row.CreatedAt.Time.UTC(),
-		ServerSeq:        row.ServerSeq,
-		IsSyncedOffline:  row.IsSyncedOffline,
-		SyncWarning:      row.SyncWarning,
-		ItemsSold:        row.ItemsSold,
-	}
-}
+type (
+	dbUUID        = pgtype.UUID
+	dbTimestamptz = pgtype.Timestamptz
+)
 
 // transactionInsertParams builds the INSERT for a checkout. Every money field comes from
 // the server-side pipeline; nothing here is client-supplied.
-func transactionInsertParams(t domain.Transaction) dbgen.CreateTransactionParams {
+func transactionInsertParams(t domain.Transaction, itemsSold int32, totalCOGS int64) dbgen.CreateTransactionParams {
 	// The tax rate is snapshotted on the sale, so a later change to the store's rate cannot
 	// rewrite what this customer was charged. numericFromBP renders it as exact decimal text.
 	rate, _ := numericFromBP(t.TaxRateBP)
@@ -68,6 +40,8 @@ func transactionInsertParams(t domain.Transaction) dbgen.CreateTransactionParams
 		Total:            t.Total,
 		PaidAmount:       t.PaidAmount,
 		ChangeAmount:     t.ChangeAmount,
+		ItemsSold:        itemsSold,
+		TotalCogs:        totalCOGS,
 		PaymentMethod:    t.PaymentMethod,
 		Status:           t.Status,
 		Note:             t.Note,
@@ -78,17 +52,33 @@ func transactionInsertParams(t domain.Transaction) dbgen.CreateTransactionParams
 	}
 }
 
-func transactionItemParams(item repository.CheckoutItem, storeID, txnID uuid.UUID) dbgen.CreateTransactionItemParams {
-	return dbgen.CreateTransactionItemParams{
-		ID:            toUUID(item.ID),
-		StoreID:       toUUID(storeID),
-		TransactionID: toUUID(txnID),
-		ProductID:     uuidOrNil(deref(item.ProductID)),
-		ProductCode:   item.ProductCode,
-		ProductName:   item.ProductName,
-		Price:         item.Price,
-		BuyPrice:      item.BuyPrice,
-		Qty:           int32(item.Qty),
-		LineTotal:     item.LineTotal,
+func transactionItemsBatchParams(items []repository.CheckoutItem, storeID, txnID uuid.UUID) dbgen.CreateTransactionItemsBatchParams {
+	n := len(items)
+	storeUUID := toUUID(storeID)
+	txnUUID := toUUID(txnID)
+	p := dbgen.CreateTransactionItemsBatchParams{
+		Ids:            make([]pgtype.UUID, n),
+		StoreIds:       make([]pgtype.UUID, n),
+		TransactionIds: make([]pgtype.UUID, n),
+		ProductIds:     make([]pgtype.UUID, n),
+		ProductCodes:   make([]string, n),
+		ProductNames:   make([]string, n),
+		Prices:         make([]int64, n),
+		BuyPrices:      make([]int64, n),
+		Qtys:           make([]int32, n),
+		LineTotals:     make([]int64, n),
 	}
+	for i, item := range items {
+		p.Ids[i] = toUUID(item.ID)
+		p.StoreIds[i] = storeUUID
+		p.TransactionIds[i] = txnUUID
+		p.ProductIds[i] = uuidOrNil(deref(item.ProductID))
+		p.ProductCodes[i] = item.ProductCode
+		p.ProductNames[i] = item.ProductName
+		p.Prices[i] = item.Price
+		p.BuyPrices[i] = item.BuyPrice
+		p.Qtys[i] = int32(item.Qty)
+		p.LineTotals[i] = item.LineTotal
+	}
+	return p
 }

@@ -1,5 +1,5 @@
 // Package dto holds HTTP request/response shapes (§8).
-// snake_case inputs are normalised in the router; responses are lowerCamelCase.
+// Requests and responses use lowerCamelCase JSON.
 package dto
 
 import (

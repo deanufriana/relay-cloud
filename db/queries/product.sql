@@ -113,7 +113,7 @@ RETURNING *;
 
 -- name: CountProductTransactions :one
 SELECT count(*) FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
   AND EXISTS (
     SELECT 1 FROM transaction_items ti
     WHERE ti.transaction_id = t.id AND ti.product_id = sqlc.arg('product_id')::uuid
@@ -133,7 +133,7 @@ FOR UPDATE;
 -- name: GetStockForUpdate :one
 SELECT id, name, code, stock, buy_price, sell_price, is_active, deleted_at
 FROM products
-WHERE id = $1
+WHERE store_id = $1 AND id = $2
 FOR UPDATE;
 
 -- name: InsertStockMovement :one
@@ -143,12 +143,42 @@ INSERT INTO stock_movements (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
+-- name: InsertStockMovementsBatch :exec
+INSERT INTO stock_movements (
+  id, store_id, product_id, type, qty_delta, stock_after,
+  ref_type, ref_id, note, created_by, device_id, client_created_at
+)
+SELECT
+  a_id.val, a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
+  a_rtype.val, a_rid.val, a_note.val, a_by.val, a_dev.val, a_cat.val
+FROM unnest(sqlc.arg('ids')::uuid[])              WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest(sqlc.arg('store_ids')::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('product_ids')::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('types')::text[])            WITH ORDINALITY AS a_type(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('qty_deltas')::integer[])    WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('stock_afters')::integer[])  WITH ORDINALITY AS a_after(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('ref_types')::text[])        WITH ORDINALITY AS a_rtype(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('ref_ids')::uuid[])          WITH ORDINALITY AS a_rid(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('notes')::text[])            WITH ORDINALITY AS a_note(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('created_bys')::uuid[])      WITH ORDINALITY AS a_by(val, ord)    USING (ord)
+JOIN unnest(sqlc.arg('device_ids')::uuid[])       WITH ORDINALITY AS a_dev(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('client_created_ats')::timestamptz[]) WITH ORDINALITY AS a_cat(val, ord) USING (ord);
+
 -- §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
 -- with the same projected value that was written to stock_movements.stock_after.
 -- name: SetProductStock :one
-UPDATE products SET stock = $2, updated_at = now()
-WHERE id = $1
+UPDATE products SET stock = $3, updated_at = now()
+WHERE store_id = $1 AND id = $2
 RETURNING *;
+
+-- name: SetProductStocksBatch :exec
+UPDATE products p SET stock = v.stock, updated_at = now()
+FROM (
+  SELECT a_id.val AS id, a_stock.val AS stock
+  FROM unnest(sqlc.arg('ids')::uuid[])       WITH ORDINALITY AS a_id(val, ord)
+  JOIN unnest(sqlc.arg('stocks')::integer[]) WITH ORDINALITY AS a_stock(val, ord) USING (ord)
+) AS v
+WHERE p.store_id = sqlc.arg('store_id')::uuid AND p.id = v.id;
 
 -- name: ListStockMovements :many
 SELECT * FROM stock_movements
@@ -188,9 +218,10 @@ SELECT p.id, p.code, p.name,
   COALESCE(mv.total, 0)::bigint AS ledger
 FROM products p
 LEFT JOIN (
-  SELECT product_id, sum(qty_delta)::bigint AS total
-  FROM stock_movements
-  GROUP BY product_id
+  SELECT sm.product_id, sum(sm.qty_delta)::bigint AS total
+  FROM stock_movements sm
+  WHERE sm.store_id = sqlc.arg('store_id')
+  GROUP BY sm.product_id
 ) mv ON mv.product_id = p.id
 WHERE p.store_id = sqlc.arg('store_id') AND p.deleted_at IS NULL
   AND p.stock <> COALESCE(mv.total, 0)::integer

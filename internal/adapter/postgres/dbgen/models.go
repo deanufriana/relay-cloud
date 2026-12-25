@@ -332,6 +332,8 @@ type Transaction struct {
 	Total           int64
 	PaidAmount      int64
 	ChangeAmount    int64
+	ItemsSold       int32
+	TotalCogs       int64
 	PaymentMethod   string
 	Status          string
 	Note            string
@@ -339,7 +341,6 @@ type Transaction struct {
 	ClientCreatedAt pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
 	ServerSeq       int64
 	IsSyncedOffline bool
 	SyncWarning     string

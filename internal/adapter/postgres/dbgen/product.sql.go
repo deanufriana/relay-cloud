@@ -53,7 +53,7 @@ func (q *Queries) CountProductFavourites(ctx context.Context, storeID pgtype.UUI
 
 const countProductTransactions = `-- name: CountProductTransactions :one
 SELECT count(*) FROM transactions t
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
   AND EXISTS (
     SELECT 1 FROM transaction_items ti
     WHERE ti.transaction_id = t.id AND ti.product_id = $2::uuid
@@ -185,9 +185,10 @@ SELECT p.id, p.code, p.name,
   COALESCE(mv.total, 0)::bigint AS ledger
 FROM products p
 LEFT JOIN (
-  SELECT product_id, sum(qty_delta)::bigint AS total
-  FROM stock_movements
-  GROUP BY product_id
+  SELECT sm.product_id, sum(sm.qty_delta)::bigint AS total
+  FROM stock_movements sm
+  WHERE sm.store_id = $1
+  GROUP BY sm.product_id
 ) mv ON mv.product_id = p.id
 WHERE p.store_id = $1 AND p.deleted_at IS NULL
   AND p.stock <> COALESCE(mv.total, 0)::integer
@@ -361,9 +362,14 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 const getStockForUpdate = `-- name: GetStockForUpdate :one
 SELECT id, name, code, stock, buy_price, sell_price, is_active, deleted_at
 FROM products
-WHERE id = $1
+WHERE store_id = $1 AND id = $2
 FOR UPDATE
 `
+
+type GetStockForUpdateParams struct {
+	StoreID pgtype.UUID
+	ID      pgtype.UUID
+}
 
 type GetStockForUpdateRow struct {
 	ID        pgtype.UUID
@@ -376,8 +382,8 @@ type GetStockForUpdateRow struct {
 	DeletedAt pgtype.Timestamptz
 }
 
-func (q *Queries) GetStockForUpdate(ctx context.Context, id pgtype.UUID) (GetStockForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getStockForUpdate, id)
+func (q *Queries) GetStockForUpdate(ctx context.Context, arg GetStockForUpdateParams) (GetStockForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getStockForUpdate, arg.StoreID, arg.ID)
 	var i GetStockForUpdateRow
 	err := row.Scan(
 		&i.ID,
@@ -448,6 +454,61 @@ func (q *Queries) InsertStockMovement(ctx context.Context, arg InsertStockMoveme
 		&i.ServerSeq,
 	)
 	return i, err
+}
+
+const insertStockMovementsBatch = `-- name: InsertStockMovementsBatch :exec
+INSERT INTO stock_movements (
+  id, store_id, product_id, type, qty_delta, stock_after,
+  ref_type, ref_id, note, created_by, device_id, client_created_at
+)
+SELECT
+  a_id.val, a_store.val, a_prod.val, a_type.val, a_qty.val, a_after.val,
+  a_rtype.val, a_rid.val, a_note.val, a_by.val, a_dev.val, a_cat.val
+FROM unnest($1::uuid[])              WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest($2::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest($3::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest($4::text[])            WITH ORDINALITY AS a_type(val, ord)  USING (ord)
+JOIN unnest($5::integer[])    WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest($6::integer[])  WITH ORDINALITY AS a_after(val, ord) USING (ord)
+JOIN unnest($7::text[])        WITH ORDINALITY AS a_rtype(val, ord) USING (ord)
+JOIN unnest($8::uuid[])          WITH ORDINALITY AS a_rid(val, ord)   USING (ord)
+JOIN unnest($9::text[])            WITH ORDINALITY AS a_note(val, ord)  USING (ord)
+JOIN unnest($10::uuid[])      WITH ORDINALITY AS a_by(val, ord)    USING (ord)
+JOIN unnest($11::uuid[])       WITH ORDINALITY AS a_dev(val, ord)   USING (ord)
+JOIN unnest($12::timestamptz[]) WITH ORDINALITY AS a_cat(val, ord) USING (ord)
+`
+
+type InsertStockMovementsBatchParams struct {
+	Ids              []pgtype.UUID
+	StoreIds         []pgtype.UUID
+	ProductIds       []pgtype.UUID
+	Types            []string
+	QtyDeltas        []int32
+	StockAfters      []int32
+	RefTypes         []string
+	RefIds           []pgtype.UUID
+	Notes            []string
+	CreatedBys       []pgtype.UUID
+	DeviceIds        []pgtype.UUID
+	ClientCreatedAts []pgtype.Timestamptz
+}
+
+func (q *Queries) InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error {
+	_, err := q.db.Exec(ctx, insertStockMovementsBatch,
+		arg.Ids,
+		arg.StoreIds,
+		arg.ProductIds,
+		arg.Types,
+		arg.QtyDeltas,
+		arg.StockAfters,
+		arg.RefTypes,
+		arg.RefIds,
+		arg.Notes,
+		arg.CreatedBys,
+		arg.DeviceIds,
+		arg.ClientCreatedAts,
+	)
+	return err
 }
 
 const listLowStockProducts = `-- name: ListLowStockProducts :many
@@ -843,20 +904,21 @@ func (q *Queries) LockProductsForUpdate(ctx context.Context, arg LockProductsFor
 }
 
 const setProductStock = `-- name: SetProductStock :one
-UPDATE products SET stock = $2, updated_at = now()
-WHERE id = $1
+UPDATE products SET stock = $3, updated_at = now()
+WHERE store_id = $1 AND id = $2
 RETURNING id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, stock, min_stock, is_active, image_url, description, created_at, updated_at, deleted_at, server_seq
 `
 
 type SetProductStockParams struct {
-	ID    pgtype.UUID
-	Stock int32
+	StoreID pgtype.UUID
+	ID      pgtype.UUID
+	Stock   int32
 }
 
 // §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
 // with the same projected value that was written to stock_movements.stock_after.
 func (q *Queries) SetProductStock(ctx context.Context, arg SetProductStockParams) (Product, error) {
-	row := q.db.QueryRow(ctx, setProductStock, arg.ID, arg.Stock)
+	row := q.db.QueryRow(ctx, setProductStock, arg.StoreID, arg.ID, arg.Stock)
 	var i Product
 	err := row.Scan(
 		&i.ID,
@@ -879,6 +941,27 @@ func (q *Queries) SetProductStock(ctx context.Context, arg SetProductStockParams
 		&i.ServerSeq,
 	)
 	return i, err
+}
+
+const setProductStocksBatch = `-- name: SetProductStocksBatch :exec
+UPDATE products p SET stock = v.stock, updated_at = now()
+FROM (
+  SELECT a_id.val AS id, a_stock.val AS stock
+  FROM unnest($2::uuid[])       WITH ORDINALITY AS a_id(val, ord)
+  JOIN unnest($3::integer[]) WITH ORDINALITY AS a_stock(val, ord) USING (ord)
+) AS v
+WHERE p.store_id = $1::uuid AND p.id = v.id
+`
+
+type SetProductStocksBatchParams struct {
+	StoreID pgtype.UUID
+	Ids     []pgtype.UUID
+	Stocks  []int32
+}
+
+func (q *Queries) SetProductStocksBatch(ctx context.Context, arg SetProductStocksBatchParams) error {
+	_, err := q.db.Exec(ctx, setProductStocksBatch, arg.StoreID, arg.Ids, arg.Stocks)
+	return err
 }
 
 const softDeleteProduct = `-- name: SoftDeleteProduct :one

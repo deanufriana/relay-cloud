@@ -23,6 +23,7 @@ INSERT INTO transactions (
   id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id,
   subtotal, discount_type, discount_value, discount_amount,
   tax_rate, tax_amount, rounding_discount, total, paid_amount, change_amount,
+  items_sold, total_cogs,
   payment_method, status, note, business_date, client_created_at,
   is_synced_offline, sync_warning
 ) VALUES (
@@ -36,6 +37,7 @@ INSERT INTO transactions (
   sqlc.arg('tax_amount')::bigint, sqlc.arg('rounding_discount')::bigint,
   sqlc.arg('total')::bigint,
   sqlc.arg('paid_amount')::bigint, sqlc.arg('change_amount')::bigint,
+  sqlc.arg('items_sold')::integer, sqlc.arg('total_cogs')::bigint,
   sqlc.arg('payment_method')::text, sqlc.arg('status')::text, sqlc.arg('note')::text,
   sqlc.arg('business_date')::date, sqlc.narg('client_created_at')::timestamptz,
   sqlc.arg('is_synced_offline')::boolean, sqlc.arg('sync_warning')::text
@@ -44,18 +46,31 @@ RETURNING *;
 
 -- name: GetTransaction :one
 SELECT * FROM transactions
-WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid
-  AND deleted_at IS NULL;
+WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid;
 
 -- name: GetTransactionByInvoice :one
 SELECT * FROM transactions
-WHERE store_id = $1 AND invoice_no = $2 AND deleted_at IS NULL;
+WHERE store_id = $1 AND invoice_no = $2;
 
--- name: CreateTransactionItem :one
+-- name: CreateTransactionItemsBatch :many
 INSERT INTO transaction_items (
   id, store_id, transaction_id, product_id, product_code, product_name,
   price, buy_price, qty, line_total
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+)
+SELECT
+  a_id.val, a_store.val, a_txn.val, a_prod.val, a_code.val,
+  a_name.val, a_price.val, a_buy.val, a_qty.val, a_total.val
+FROM unnest(sqlc.arg('ids')::uuid[])              WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest(sqlc.arg('store_ids')::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('transaction_ids')::uuid[])  WITH ORDINALITY AS a_txn(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('product_ids')::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('product_codes')::text[])    WITH ORDINALITY AS a_code(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('product_names')::text[])    WITH ORDINALITY AS a_name(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('prices')::bigint[])         WITH ORDINALITY AS a_price(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('buy_prices')::bigint[])     WITH ORDINALITY AS a_buy(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('qtys')::integer[])          WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('line_totals')::bigint[])    WITH ORDINALITY AS a_total(val, ord) USING (ord)
+ORDER BY a_id.ord
 RETURNING *;
 
 -- name: ListTransactionItems :many
@@ -67,20 +82,20 @@ ORDER BY created_at, id;
 -- name: VoidTransaction :one
 UPDATE transactions SET status = 'voided', updated_at = now()
 WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid
-  AND status = 'paid' AND deleted_at IS NULL
+  AND status = 'paid'
 RETURNING *;
 
 -- name: MarkTransactionRefunded :one
 UPDATE transactions SET status = sqlc.arg('status')::text, updated_at = now()
 WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid
-  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: IncrementRefundedQty :one
 -- The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
 -- no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
 UPDATE transaction_items SET refunded_qty = refunded_qty + sqlc.arg('qty')::integer
-WHERE id = sqlc.arg('item_id')::uuid
+WHERE store_id = sqlc.arg('store_id')::uuid
+  AND id = sqlc.arg('item_id')::uuid
   AND refunded_qty + sqlc.arg('qty')::integer <= qty
 RETURNING *;
 
@@ -100,11 +115,9 @@ ORDER BY created_at, id;
 -- §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
 -- supporting index (store_id, business_date DESC, id DESC).
 -- name: ListTransactions :many
-SELECT t.*,
-  (SELECT COALESCE(sum(ti.qty), 0)::bigint FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
+SELECT t.*
 FROM transactions t
-
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
   AND (sqlc.narg('from')::date IS NULL OR t.business_date >= sqlc.narg('from')::date)
   AND (sqlc.narg('to')::date IS NULL OR t.business_date <= sqlc.narg('to')::date)
   AND (sqlc.narg('status')::text IS NULL OR t.status = sqlc.narg('status')::text)
@@ -122,7 +135,7 @@ LIMIT sqlc.arg('limit');
 -- name: ListRecentTransactions :many
 SELECT t.*
 FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
 ORDER BY t.created_at DESC
 LIMIT sqlc.arg('limit');
 
@@ -130,7 +143,7 @@ LIMIT sqlc.arg('limit');
 SELECT count(*)::bigint AS total,
   COALESCE(sum(t.total), 0)::bigint AS revenue
 FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
   AND t.status = 'paid'
   AND t.business_date = sqlc.arg('day')::date;
 
@@ -139,7 +152,7 @@ WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
 -- late cannot silently skew the variance.
 SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
 FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
   AND t.status = 'paid'
   AND t.payment_method = 'cash'
   AND t.device_id = sqlc.arg('device_id')::uuid
@@ -149,7 +162,7 @@ WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
 -- name: SumPaidQRISInSeqBracket :one
 SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
 FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id') AND t.deleted_at IS NULL
+WHERE t.store_id = sqlc.arg('store_id')
   AND t.status = 'paid'
   AND t.payment_method = 'qris'
   AND t.device_id = sqlc.arg('device_id')::uuid
@@ -163,10 +176,6 @@ WHERE r.store_id = sqlc.arg('store_id')
   AND r.refunded_by = sqlc.arg('actor_id')::uuid
   AND r.business_date = sqlc.arg('day')::date;
 
--- name: InsertAuditForTransaction :execrows
--- Convenience: audit writes already go through InsertAuditLog; kept as a named query so a
--- reviewer can see every mutation has one.
-SELECT 1;
 -- Refund completion is decided by refunded_qty on every line, not by the shape of the
 -- request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
 --

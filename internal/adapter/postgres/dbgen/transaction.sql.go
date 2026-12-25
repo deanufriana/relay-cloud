@@ -43,7 +43,7 @@ const countTransactionsInDay = `-- name: CountTransactionsInDay :one
 SELECT count(*)::bigint AS total,
   COALESCE(sum(t.total), 0)::bigint AS revenue
 FROM transactions t
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
   AND t.status = 'paid'
   AND t.business_date = $2::date
 `
@@ -70,6 +70,7 @@ INSERT INTO transactions (
   id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id,
   subtotal, discount_type, discount_value, discount_amount,
   tax_rate, tax_amount, rounding_discount, total, paid_amount, change_amount,
+  items_sold, total_cogs,
   payment_method, status, note, business_date, client_created_at,
   is_synced_offline, sync_warning
 ) VALUES (
@@ -83,11 +84,12 @@ INSERT INTO transactions (
   $14::bigint, $15::bigint,
   $16::bigint,
   $17::bigint, $18::bigint,
-  $19::text, $20::text, $21::text,
-  $22::date, $23::timestamptz,
-  $24::boolean, $25::text
+  $19::integer, $20::bigint,
+  $21::text, $22::text, $23::text,
+  $24::date, $25::timestamptz,
+  $26::boolean, $27::text
 )
-RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, payment_method, status, note, business_date, client_created_at, created_at, updated_at, deleted_at, server_seq, is_synced_offline, sync_warning, rounding_discount
+RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount
 `
 
 type CreateTransactionParams struct {
@@ -109,6 +111,8 @@ type CreateTransactionParams struct {
 	Total            int64
 	PaidAmount       int64
 	ChangeAmount     int64
+	ItemsSold        int32
+	TotalCogs        int64
 	PaymentMethod    string
 	Status           string
 	Note             string
@@ -138,6 +142,8 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		arg.Total,
 		arg.PaidAmount,
 		arg.ChangeAmount,
+		arg.ItemsSold,
+		arg.TotalCogs,
 		arg.PaymentMethod,
 		arg.Status,
 		arg.Note,
@@ -165,6 +171,8 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.Total,
 		&i.PaidAmount,
 		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
 		&i.PaymentMethod,
 		&i.Status,
 		&i.Note,
@@ -172,7 +180,6 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 		&i.ServerSeq,
 		&i.IsSyncedOffline,
 		&i.SyncWarning,
@@ -181,56 +188,83 @@ func (q *Queries) CreateTransaction(ctx context.Context, arg CreateTransactionPa
 	return i, err
 }
 
-const createTransactionItem = `-- name: CreateTransactionItem :one
+const createTransactionItemsBatch = `-- name: CreateTransactionItemsBatch :many
 INSERT INTO transaction_items (
   id, store_id, transaction_id, product_id, product_code, product_name,
   price, buy_price, qty, line_total
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+)
+SELECT
+  a_id.val, a_store.val, a_txn.val, a_prod.val, a_code.val,
+  a_name.val, a_price.val, a_buy.val, a_qty.val, a_total.val
+FROM unnest($1::uuid[])              WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest($2::uuid[])        WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest($3::uuid[])  WITH ORDINALITY AS a_txn(val, ord)   USING (ord)
+JOIN unnest($4::uuid[])      WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest($5::text[])    WITH ORDINALITY AS a_code(val, ord)  USING (ord)
+JOIN unnest($6::text[])    WITH ORDINALITY AS a_name(val, ord)  USING (ord)
+JOIN unnest($7::bigint[])         WITH ORDINALITY AS a_price(val, ord) USING (ord)
+JOIN unnest($8::bigint[])     WITH ORDINALITY AS a_buy(val, ord)   USING (ord)
+JOIN unnest($9::integer[])          WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest($10::bigint[])    WITH ORDINALITY AS a_total(val, ord) USING (ord)
+ORDER BY a_id.ord
 RETURNING id, store_id, transaction_id, product_id, product_code, product_name, price, buy_price, qty, line_total, refunded_qty, created_at
 `
 
-type CreateTransactionItemParams struct {
-	ID            pgtype.UUID
-	StoreID       pgtype.UUID
-	TransactionID pgtype.UUID
-	ProductID     pgtype.UUID
-	ProductCode   string
-	ProductName   string
-	Price         int64
-	BuyPrice      int64
-	Qty           int32
-	LineTotal     int64
+type CreateTransactionItemsBatchParams struct {
+	Ids            []pgtype.UUID
+	StoreIds       []pgtype.UUID
+	TransactionIds []pgtype.UUID
+	ProductIds     []pgtype.UUID
+	ProductCodes   []string
+	ProductNames   []string
+	Prices         []int64
+	BuyPrices      []int64
+	Qtys           []int32
+	LineTotals     []int64
 }
 
-func (q *Queries) CreateTransactionItem(ctx context.Context, arg CreateTransactionItemParams) (TransactionItem, error) {
-	row := q.db.QueryRow(ctx, createTransactionItem,
-		arg.ID,
-		arg.StoreID,
-		arg.TransactionID,
-		arg.ProductID,
-		arg.ProductCode,
-		arg.ProductName,
-		arg.Price,
-		arg.BuyPrice,
-		arg.Qty,
-		arg.LineTotal,
+func (q *Queries) CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error) {
+	rows, err := q.db.Query(ctx, createTransactionItemsBatch,
+		arg.Ids,
+		arg.StoreIds,
+		arg.TransactionIds,
+		arg.ProductIds,
+		arg.ProductCodes,
+		arg.ProductNames,
+		arg.Prices,
+		arg.BuyPrices,
+		arg.Qtys,
+		arg.LineTotals,
 	)
-	var i TransactionItem
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.TransactionID,
-		&i.ProductID,
-		&i.ProductCode,
-		&i.ProductName,
-		&i.Price,
-		&i.BuyPrice,
-		&i.Qty,
-		&i.LineTotal,
-		&i.RefundedQty,
-		&i.CreatedAt,
-	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TransactionItem{}
+	for rows.Next() {
+		var i TransactionItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.StoreID,
+			&i.TransactionID,
+			&i.ProductID,
+			&i.ProductCode,
+			&i.ProductName,
+			&i.Price,
+			&i.BuyPrice,
+			&i.Qty,
+			&i.LineTotal,
+			&i.RefundedQty,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createTransactionRefund = `-- name: CreateTransactionRefund :one
@@ -299,9 +333,8 @@ func (q *Queries) CreateTransactionRefund(ctx context.Context, arg CreateTransac
 }
 
 const getTransaction = `-- name: GetTransaction :one
-SELECT id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, payment_method, status, note, business_date, client_created_at, created_at, updated_at, deleted_at, server_seq, is_synced_offline, sync_warning, rounding_discount FROM transactions
+SELECT id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount FROM transactions
 WHERE store_id = $1::uuid AND id = $2::uuid
-  AND deleted_at IS NULL
 `
 
 type GetTransactionParams struct {
@@ -330,6 +363,8 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 		&i.Total,
 		&i.PaidAmount,
 		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
 		&i.PaymentMethod,
 		&i.Status,
 		&i.Note,
@@ -337,7 +372,6 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 		&i.ServerSeq,
 		&i.IsSyncedOffline,
 		&i.SyncWarning,
@@ -347,8 +381,8 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 }
 
 const getTransactionByInvoice = `-- name: GetTransactionByInvoice :one
-SELECT id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, payment_method, status, note, business_date, client_created_at, created_at, updated_at, deleted_at, server_seq, is_synced_offline, sync_warning, rounding_discount FROM transactions
-WHERE store_id = $1 AND invoice_no = $2 AND deleted_at IS NULL
+SELECT id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount FROM transactions
+WHERE store_id = $1 AND invoice_no = $2
 `
 
 type GetTransactionByInvoiceParams struct {
@@ -377,6 +411,8 @@ func (q *Queries) GetTransactionByInvoice(ctx context.Context, arg GetTransactio
 		&i.Total,
 		&i.PaidAmount,
 		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
 		&i.PaymentMethod,
 		&i.Status,
 		&i.Note,
@@ -384,7 +420,6 @@ func (q *Queries) GetTransactionByInvoice(ctx context.Context, arg GetTransactio
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 		&i.ServerSeq,
 		&i.IsSyncedOffline,
 		&i.SyncWarning,
@@ -395,20 +430,22 @@ func (q *Queries) GetTransactionByInvoice(ctx context.Context, arg GetTransactio
 
 const incrementRefundedQty = `-- name: IncrementRefundedQty :one
 UPDATE transaction_items SET refunded_qty = refunded_qty + $1::integer
-WHERE id = $2::uuid
+WHERE store_id = $2::uuid
+  AND id = $3::uuid
   AND refunded_qty + $1::integer <= qty
 RETURNING id, store_id, transaction_id, product_id, product_code, product_name, price, buy_price, qty, line_total, refunded_qty, created_at
 `
 
 type IncrementRefundedQtyParams struct {
-	Qty    int32
-	ItemID pgtype.UUID
+	Qty     int32
+	StoreID pgtype.UUID
+	ItemID  pgtype.UUID
 }
 
 // The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
 // no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
 func (q *Queries) IncrementRefundedQty(ctx context.Context, arg IncrementRefundedQtyParams) (TransactionItem, error) {
-	row := q.db.QueryRow(ctx, incrementRefundedQty, arg.Qty, arg.ItemID)
+	row := q.db.QueryRow(ctx, incrementRefundedQty, arg.Qty, arg.StoreID, arg.ItemID)
 	var i TransactionItem
 	err := row.Scan(
 		&i.ID,
@@ -427,24 +464,10 @@ func (q *Queries) IncrementRefundedQty(ctx context.Context, arg IncrementRefunde
 	return i, err
 }
 
-const insertAuditForTransaction = `-- name: InsertAuditForTransaction :execrows
-SELECT 1
-`
-
-// Convenience: audit writes already go through InsertAuditLog; kept as a named query so a
-// reviewer can see every mutation has one.
-func (q *Queries) InsertAuditForTransaction(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, insertAuditForTransaction)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const listRecentTransactions = `-- name: ListRecentTransactions :many
-SELECT t.id, t.store_id, t.invoice_no, t.customer_id, t.customer_name, t.cashier_id, t.cashier_name, t.device_id, t.subtotal, t.discount_type, t.discount_value, t.discount_amount, t.tax_rate, t.tax_amount, t.total, t.paid_amount, t.change_amount, t.payment_method, t.status, t.note, t.business_date, t.client_created_at, t.created_at, t.updated_at, t.deleted_at, t.server_seq, t.is_synced_offline, t.sync_warning, t.rounding_discount
+SELECT t.id, t.store_id, t.invoice_no, t.customer_id, t.customer_name, t.cashier_id, t.cashier_name, t.device_id, t.subtotal, t.discount_type, t.discount_value, t.discount_amount, t.tax_rate, t.tax_amount, t.total, t.paid_amount, t.change_amount, t.items_sold, t.total_cogs, t.payment_method, t.status, t.note, t.business_date, t.client_created_at, t.created_at, t.updated_at, t.server_seq, t.is_synced_offline, t.sync_warning, t.rounding_discount
 FROM transactions t
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
 ORDER BY t.created_at DESC
 LIMIT $2
 `
@@ -481,6 +504,8 @@ func (q *Queries) ListRecentTransactions(ctx context.Context, arg ListRecentTran
 			&i.Total,
 			&i.PaidAmount,
 			&i.ChangeAmount,
+			&i.ItemsSold,
+			&i.TotalCogs,
 			&i.PaymentMethod,
 			&i.Status,
 			&i.Note,
@@ -488,7 +513,6 @@ func (q *Queries) ListRecentTransactions(ctx context.Context, arg ListRecentTran
 			&i.ClientCreatedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.DeletedAt,
 			&i.ServerSeq,
 			&i.IsSyncedOffline,
 			&i.SyncWarning,
@@ -597,11 +621,9 @@ func (q *Queries) ListTransactionRefunds(ctx context.Context, arg ListTransactio
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT t.id, t.store_id, t.invoice_no, t.customer_id, t.customer_name, t.cashier_id, t.cashier_name, t.device_id, t.subtotal, t.discount_type, t.discount_value, t.discount_amount, t.tax_rate, t.tax_amount, t.total, t.paid_amount, t.change_amount, t.payment_method, t.status, t.note, t.business_date, t.client_created_at, t.created_at, t.updated_at, t.deleted_at, t.server_seq, t.is_synced_offline, t.sync_warning, t.rounding_discount,
-  (SELECT COALESCE(sum(ti.qty), 0)::bigint FROM transaction_items ti WHERE ti.transaction_id = t.id) AS items_sold
+SELECT t.id, t.store_id, t.invoice_no, t.customer_id, t.customer_name, t.cashier_id, t.cashier_name, t.device_id, t.subtotal, t.discount_type, t.discount_value, t.discount_amount, t.tax_rate, t.tax_amount, t.total, t.paid_amount, t.change_amount, t.items_sold, t.total_cogs, t.payment_method, t.status, t.note, t.business_date, t.client_created_at, t.created_at, t.updated_at, t.server_seq, t.is_synced_offline, t.sync_warning, t.rounding_discount
 FROM transactions t
-
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
   AND ($2::date IS NULL OR t.business_date >= $2::date)
   AND ($3::date IS NULL OR t.business_date <= $3::date)
   AND ($4::text IS NULL OR t.status = $4::text)
@@ -631,42 +653,9 @@ type ListTransactionsParams struct {
 	Limit         int32
 }
 
-type ListTransactionsRow struct {
-	ID               pgtype.UUID
-	StoreID          pgtype.UUID
-	InvoiceNo        string
-	CustomerID       pgtype.UUID
-	CustomerName     string
-	CashierID        pgtype.UUID
-	CashierName      string
-	DeviceID         pgtype.UUID
-	Subtotal         int64
-	DiscountType     string
-	DiscountValue    int64
-	DiscountAmount   int64
-	TaxRate          pgtype.Numeric
-	TaxAmount        int64
-	Total            int64
-	PaidAmount       int64
-	ChangeAmount     int64
-	PaymentMethod    string
-	Status           string
-	Note             string
-	BusinessDate     pgtype.Date
-	ClientCreatedAt  pgtype.Timestamptz
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
-	DeletedAt        pgtype.Timestamptz
-	ServerSeq        int64
-	IsSyncedOffline  bool
-	SyncWarning      string
-	RoundingDiscount int64
-	ItemsSold        int64
-}
-
 // §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
 // supporting index (store_id, business_date DESC, id DESC).
-func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
+func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
 	rows, err := q.db.Query(ctx, listTransactions,
 		arg.StoreID,
 		arg.From,
@@ -684,9 +673,9 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListTransactionsRow{}
+	items := []Transaction{}
 	for rows.Next() {
-		var i ListTransactionsRow
+		var i Transaction
 		if err := rows.Scan(
 			&i.ID,
 			&i.StoreID,
@@ -705,6 +694,8 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.Total,
 			&i.PaidAmount,
 			&i.ChangeAmount,
+			&i.ItemsSold,
+			&i.TotalCogs,
 			&i.PaymentMethod,
 			&i.Status,
 			&i.Note,
@@ -712,12 +703,10 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.ClientCreatedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.DeletedAt,
 			&i.ServerSeq,
 			&i.IsSyncedOffline,
 			&i.SyncWarning,
 			&i.RoundingDiscount,
-			&i.ItemsSold,
 		); err != nil {
 			return nil, err
 		}
@@ -732,8 +721,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 const markTransactionRefunded = `-- name: MarkTransactionRefunded :one
 UPDATE transactions SET status = $1::text, updated_at = now()
 WHERE store_id = $2::uuid AND id = $3::uuid
-  AND deleted_at IS NULL
-RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, payment_method, status, note, business_date, client_created_at, created_at, updated_at, deleted_at, server_seq, is_synced_offline, sync_warning, rounding_discount
+RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount
 `
 
 type MarkTransactionRefundedParams struct {
@@ -763,6 +751,8 @@ func (q *Queries) MarkTransactionRefunded(ctx context.Context, arg MarkTransacti
 		&i.Total,
 		&i.PaidAmount,
 		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
 		&i.PaymentMethod,
 		&i.Status,
 		&i.Note,
@@ -770,7 +760,6 @@ func (q *Queries) MarkTransactionRefunded(ctx context.Context, arg MarkTransacti
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 		&i.ServerSeq,
 		&i.IsSyncedOffline,
 		&i.SyncWarning,
@@ -832,7 +821,7 @@ func (q *Queries) RefundCompletionStatus(ctx context.Context, arg RefundCompleti
 const sumPaidCashInSeqBracket = `-- name: SumPaidCashInSeqBracket :one
 SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
 FROM transactions t
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
   AND t.status = 'paid'
   AND t.payment_method = 'cash'
   AND t.device_id = $2::uuid
@@ -864,7 +853,7 @@ func (q *Queries) SumPaidCashInSeqBracket(ctx context.Context, arg SumPaidCashIn
 const sumPaidQRISInSeqBracket = `-- name: SumPaidQRISInSeqBracket :one
 SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
 FROM transactions t
-WHERE t.store_id = $1 AND t.deleted_at IS NULL
+WHERE t.store_id = $1
   AND t.status = 'paid'
   AND t.payment_method = 'qris'
   AND t.device_id = $2::uuid
@@ -915,8 +904,8 @@ func (q *Queries) SumRefundedCashInSeqBracket(ctx context.Context, arg SumRefund
 const voidTransaction = `-- name: VoidTransaction :one
 UPDATE transactions SET status = 'voided', updated_at = now()
 WHERE store_id = $1::uuid AND id = $2::uuid
-  AND status = 'paid' AND deleted_at IS NULL
-RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, payment_method, status, note, business_date, client_created_at, created_at, updated_at, deleted_at, server_seq, is_synced_offline, sync_warning, rounding_discount
+  AND status = 'paid'
+RETURNING id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount
 `
 
 type VoidTransactionParams struct {
@@ -946,6 +935,8 @@ func (q *Queries) VoidTransaction(ctx context.Context, arg VoidTransactionParams
 		&i.Total,
 		&i.PaidAmount,
 		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
 		&i.PaymentMethod,
 		&i.Status,
 		&i.Note,
@@ -953,7 +944,6 @@ func (q *Queries) VoidTransaction(ctx context.Context, arg VoidTransactionParams
 		&i.ClientCreatedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 		&i.ServerSeq,
 		&i.IsSyncedOffline,
 		&i.SyncWarning,

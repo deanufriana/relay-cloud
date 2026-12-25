@@ -700,14 +700,14 @@ func TestInvoiceFormatGuards(t *testing.T) {
 	})
 }
 
-// §8: snake_case input is accepted, camelCase output is emitted.
-func TestSnakeCaseInputIsAccepted(t *testing.T) {
+// Requests and responses use canonical lowerCamelCase JSON.
+func TestCanonicalCamelCaseInputIsAccepted(t *testing.T) {
 	h := newHarness(t)
 	auth := h.registerStore(suffix())
 	token := tokenOf(t, auth)
 	storeID := storeIDOf(t, auth)
 
-	raw := `{"invoice_seq_width":6,"price_rounding":50,"tax_enabled":false}`
+	raw := `{"invoiceSeqWidth":6,"priceRounding":50}`
 	req, err := http.NewRequest(http.MethodPatch, h.server.URL+"/api/v1/stores/"+storeID, strings.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)
@@ -722,14 +722,14 @@ func TestSnakeCaseInputIsAccepted(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("snake_case body = %d", resp.StatusCode)
+		t.Fatalf("camelCase body = %d", resp.StatusCode)
 	}
 	var body map[string]any
 	if err := json.UnmarshalRead(resp.Body, &body); err != nil {
 		t.Fatal(err)
 	}
 	if body["invoiceSeqWidth"] != float64(6) {
-		t.Errorf("invoiceSeqWidth = %v, want 6 (snake_case was not mapped)", body["invoiceSeqWidth"])
+		t.Errorf("invoiceSeqWidth = %v, want 6", body["invoiceSeqWidth"])
 	}
 	// There is deliberately no taxEnabled field: §5.4 has tax_rate only and 0 is the sole
 	// way to charge no tax (deviation #20). A second knob is how a store ends up

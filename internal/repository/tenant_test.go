@@ -46,6 +46,7 @@ var storeScopeDecl = map[string]struct {
 	"DeviceRepo.GetByName": {scopeParam, 1, "parameter is the store id"},
 	"DeviceRepo.Get":       {scopeParam, 1, "params are (storeID, deviceID)"},
 	"DeviceRepo.Create":    {scopeEntity, 1, "device carries its own StoreID"},
+	"DeviceRepo.Upsert":    {scopeEntity, 1, "device carries its own StoreID"},
 	"DeviceRepo.Update":    {scopeParam, 1, "params are (storeID, deviceID)"},
 	"DeviceRepo.List":      {scopeParam, 1, "parameter is the store id"},
 

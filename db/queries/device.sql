@@ -11,6 +11,16 @@ INSERT INTO devices (id, store_id, name, platform, app_version)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
+-- name: UpsertDevice :one
+INSERT INTO devices (id, store_id, name, platform, app_version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (store_id, lower(name)) WHERE deleted_at IS NULL
+DO UPDATE SET
+  platform    = EXCLUDED.platform,
+  app_version = EXCLUDED.app_version,
+  updated_at  = now()
+RETURNING *;
+
 -- name: UpdateDevice :one
 UPDATE devices SET
   name           = COALESCE(sqlc.narg('name'), name),

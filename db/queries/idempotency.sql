@@ -23,7 +23,7 @@ INSERT INTO idempotency_keys (key, store_id, endpoint, request_hash, status_code
 VALUES (sqlc.arg('key')::text, sqlc.narg('store_id')::uuid, sqlc.arg('endpoint')::text,
         sqlc.arg('request_hash')::text, sqlc.arg('status_code')::integer,
         sqlc.arg('response_body')::jsonb)
-ON CONFLICT (key, endpoint) DO NOTHING
+ON CONFLICT (store_id, key, endpoint) DO NOTHING
 RETURNING *;
 
 -- §8.5.1: rows older than 7 days are swept by the background job.

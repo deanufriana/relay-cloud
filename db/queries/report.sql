@@ -26,13 +26,9 @@ SELECT
   coalesce(sum(t.tax_amount), 0)::bigint     AS tax_total,
   coalesce(sum(t.total), 0)::bigint          AS revenue,
   count(*)::bigint                           AS transaction_count,
-  coalesce(sum(it.qty), 0)::bigint           AS items_sold,
-  coalesce(sum(it.cogs), 0)::bigint          AS cogs
+  coalesce(sum(t.items_sold), 0)::bigint     AS items_sold,
+  coalesce(sum(t.total_cogs), 0)::bigint     AS cogs
 FROM transactions t
-LEFT JOIN LATERAL (
-  SELECT sum(i.qty) AS qty, sum(i.buy_price * i.qty) AS cogs
-  FROM transaction_items i WHERE i.transaction_id = t.id
-) it ON true
 WHERE t.store_id = sqlc.arg('store_id')
   AND t.status <> 'voided'
   AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date;
@@ -65,11 +61,8 @@ SELECT
   coalesce(sum(t.total), 0)::bigint AS revenue,
   coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
   count(*)::bigint            AS transaction_count,
-  coalesce(sum(it.qty), 0)::bigint    AS items_sold
+  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
 FROM transactions t
-LEFT JOIN LATERAL (
-  SELECT sum(i.qty) AS qty FROM transaction_items i WHERE i.transaction_id = t.id
-) it ON true
 WHERE t.store_id = sqlc.arg('store_id')
   AND t.status <> 'voided'
   AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
@@ -152,11 +145,8 @@ SELECT
   coalesce(sum(t.total), 0)::bigint AS revenue,
   coalesce(sum(t.discount_amount), 0)::bigint AS discount_total,
   coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
-  coalesce(sum(it.qty), 0)::bigint AS items_sold
+  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
 FROM transactions t
-LEFT JOIN LATERAL (
-  SELECT sum(i.qty) AS qty FROM transaction_items i WHERE i.transaction_id = t.id
-) it ON true
 WHERE t.store_id = sqlc.arg('store_id')
   AND t.status <> 'voided'
   AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
@@ -212,14 +202,10 @@ SELECT
   coalesce(sum(t.total), 0)::bigint AS revenue,
   coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
   count(*)::bigint  AS transaction_count,
-  coalesce(sum(it.qty), 0)::bigint AS items_sold,
-  coalesce(sum(it.cogs), 0)::bigint AS cogs
+  coalesce(sum(t.items_sold), 0)::bigint AS items_sold,
+  coalesce(sum(t.total_cogs), 0)::bigint AS cogs
 FROM transactions t
 JOIN stores s ON s.id = t.store_id
-LEFT JOIN LATERAL (
-  SELECT sum(i.qty) AS qty, sum(i.buy_price * i.qty) AS cogs
-  FROM transaction_items i WHERE i.transaction_id = t.id
-) it ON true
 WHERE t.store_id = ANY(sqlc.arg('store_ids')::uuid[])
   AND t.status <> 'voided'
   AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
@@ -265,11 +251,8 @@ ORDER BY revenue DESC;
 SELECT
   coalesce(sum(t.total), 0)::bigint AS revenue,
   count(*)::bigint AS transaction_count,
-  coalesce(sum(it.qty), 0)::bigint AS items_sold
+  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
 FROM transactions t
-LEFT JOIN LATERAL (
-  SELECT sum(i.qty) AS qty FROM transaction_items i WHERE i.transaction_id = t.id
-) it ON true
 WHERE t.store_id = sqlc.arg('store_id')
   AND t.status <> 'voided'
   AND t.business_date = sqlc.arg('business_date')::date;

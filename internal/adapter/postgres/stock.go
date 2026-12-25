@@ -50,60 +50,140 @@ func (r *stockRepo) Lock(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID
 // ApplyStockChange writes the ledger row and sets products.stock from the same projected value.
 // Online rejects oversells (§5.5.1); offline allows negative stock to keep ledger parity (§7.7).
 func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (int, error) {
-	row, err := r.q.GetStockForUpdate(ctx, toUUID(m.ProductID))
+	row, err := r.q.GetStockForUpdate(ctx, dbgen.GetStockForUpdateParams{
+		StoreID: toUUID(m.StoreID),
+		ID:      toUUID(m.ProductID),
+	})
 	if err != nil {
 		return 0, toDBErr(err)
 	}
-	current := int(row.Stock)
+	locked := []repository.LockedProduct{{
+		ID:    m.ProductID,
+		Name:  row.Name,
+		Stock: int(row.Stock),
+	}}
+	projected, err := r.applyLockedBatch(ctx, m.StoreID, locked, []domain.Movement{m})
+	if err != nil {
+		return 0, err
+	}
+	return projected[0], nil
+}
 
-	projected := current + m.QtyDelta
-	note := m.Note
-	oversold := false
+// applyLockedBatch applies multiple stock movements against already-locked product rows
+// in a single batch insert + bulk update, preserving the sole-writer invariant on products.stock.
+func (r *stockRepo) applyLockedBatch(
+	ctx context.Context,
+	storeID uuid.UUID,
+	locked []repository.LockedProduct,
+	movements []domain.Movement,
+) ([]int, error) {
+	if len(movements) == 0 {
+		return nil, nil
+	}
 
-	if projected < 0 {
-		switch m.Mode {
-		case domain.MovementOfflineSync:
-			oversold = true
-			note = appendOversellNote(note, projected, current)
-		default:
-			return 0, &domain.StockError{Items: []domain.StockShortfall{{
-				ProductID: m.ProductID.String(),
-				Name:      row.Name,
-				Requested: -m.QtyDelta,
-				Available: current,
-			}}}
+	type lockedState struct {
+		name  string
+		stock int
+	}
+	state := make(map[uuid.UUID]*lockedState, len(locked))
+	for _, p := range locked {
+		state[p.ID] = &lockedState{name: p.Name, stock: p.Stock}
+	}
+
+	n := len(movements)
+	batch := dbgen.InsertStockMovementsBatchParams{
+		Ids:              make([]dbUUID, 0, n),
+		StoreIds:         make([]dbUUID, 0, n),
+		ProductIds:       make([]dbUUID, 0, n),
+		Types:            make([]string, 0, n),
+		QtyDeltas:        make([]int32, 0, n),
+		StockAfters:      make([]int32, 0, n),
+		RefTypes:         make([]string, 0, n),
+		RefIds:           make([]dbUUID, 0, n),
+		Notes:            make([]string, 0, n),
+		CreatedBys:       make([]dbUUID, 0, n),
+		DeviceIds:        make([]dbUUID, 0, n),
+		ClientCreatedAts: make([]dbTimestamptz, 0, n),
+	}
+
+	type oversellEvent struct {
+		m         domain.Movement
+		projected int
+	}
+	var oversells []oversellEvent
+	finalStocks := make(map[uuid.UUID]int32, n)
+	projectedOut := make([]int, 0, n)
+
+	for _, m := range movements {
+		st, ok := state[m.ProductID]
+		if !ok {
+			return nil, domain.ErrNotFound
+		}
+		current := st.stock
+		projected := current + m.QtyDelta
+		note := m.Note
+		oversold := false
+
+		if projected < 0 {
+			switch m.Mode {
+			case domain.MovementOfflineSync:
+				oversold = true
+				note = appendOversellNote(note, projected, current)
+			default:
+				return nil, &domain.StockError{Items: []domain.StockShortfall{{
+					ProductID: m.ProductID.String(),
+					Name:      st.name,
+					Requested: -m.QtyDelta,
+					Available: current,
+				}}}
+			}
+		}
+
+		st.stock = projected
+		finalStocks[m.ProductID] = int32(projected)
+		projectedOut = append(projectedOut, projected)
+
+		batch.Ids = append(batch.Ids, toUUID(m.ID))
+		batch.StoreIds = append(batch.StoreIds, toUUID(m.StoreID))
+		batch.ProductIds = append(batch.ProductIds, toUUID(m.ProductID))
+		batch.Types = append(batch.Types, string(m.Type))
+		batch.QtyDeltas = append(batch.QtyDeltas, int32(m.QtyDelta))
+		batch.StockAfters = append(batch.StockAfters, int32(projected))
+		batch.RefTypes = append(batch.RefTypes, m.RefType)
+		batch.RefIds = append(batch.RefIds, uuidOrNil(deref(m.RefID)))
+		batch.Notes = append(batch.Notes, note)
+		batch.CreatedBys = append(batch.CreatedBys, uuidOrNil(deref(m.CreatedBy)))
+		batch.DeviceIds = append(batch.DeviceIds, uuidOrNil(deref(m.DeviceID)))
+		batch.ClientCreatedAts = append(batch.ClientCreatedAts, tsOrNil(m.ClientCreatedAt))
+
+		if oversold && m.Type == domain.MovementSale {
+			oversells = append(oversells, oversellEvent{m: m, projected: projected})
 		}
 	}
 
-	if _, err := r.q.InsertStockMovement(ctx, dbgen.InsertStockMovementParams{
-		ID:              toUUID(m.ID),
-		StoreID:         toUUID(m.StoreID),
-		ProductID:       toUUID(m.ProductID),
-		Type:            string(m.Type),
-		QtyDelta:        int32(m.QtyDelta),
-		StockAfter:      int32(projected),
-		RefType:         m.RefType,
-		RefID:           uuidOrNil(deref(m.RefID)),
-		Note:            note,
-		CreatedBy:       uuidOrNil(deref(m.CreatedBy)),
-		DeviceID:        uuidOrNil(deref(m.DeviceID)),
-		ClientCreatedAt: tsOrNil(m.ClientCreatedAt),
-	}); err != nil {
-		return 0, toDBErr(err)
+	if err := r.q.InsertStockMovementsBatch(ctx, batch); err != nil {
+		return nil, toDBErr(err)
 	}
 
-	if _, err := r.q.SetProductStock(ctx, dbgen.SetProductStockParams{
-		ID:    toUUID(m.ProductID),
-		Stock: int32(projected),
+	stockIDs := make([]dbUUID, 0, len(finalStocks))
+	stockVals := make([]int32, 0, len(finalStocks))
+	for pid, s := range finalStocks {
+		stockIDs = append(stockIDs, toUUID(pid))
+		stockVals = append(stockVals, s)
+	}
+	if err := r.q.SetProductStocksBatch(ctx, dbgen.SetProductStocksBatchParams{
+		StoreID: toUUID(storeID),
+		Ids:     stockIDs,
+		Stocks:  stockVals,
 	}); err != nil {
-		return 0, toDBErr(err)
+		return nil, toDBErr(err)
 	}
 
-	if oversold && m.Type == domain.MovementSale {
+	for _, ev := range oversells {
 		// Best-effort; never fail an already-recorded sale.
-		_ = r.recordOversellConflict(ctx, m, projected)
+		_ = r.recordOversellConflict(ctx, ev.m, ev.projected)
 	}
-	return projected, nil
+	return projectedOut, nil
 }
 
 func (r *stockRepo) Insert(ctx context.Context, m domain.StockMovement) (domain.StockMovement, error) {

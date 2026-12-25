@@ -51,6 +51,20 @@ func (r *deviceRepo) Create(ctx context.Context, d domain.Device) (domain.Device
 	return deviceFrom(row), nil
 }
 
+func (r *deviceRepo) Upsert(ctx context.Context, d domain.Device) (domain.Device, error) {
+	row, err := r.q.UpsertDevice(ctx, dbgen.UpsertDeviceParams{
+		ID:         toUUID(d.ID),
+		StoreID:    toUUID(d.StoreID),
+		Name:       d.Name,
+		Platform:   d.Platform,
+		AppVersion: d.AppVersion,
+	})
+	if err != nil {
+		return domain.Device{}, toDBErr(err)
+	}
+	return deviceFrom(row), nil
+}
+
 func (r *deviceRepo) Update(ctx context.Context, storeID uuid.UUID, id uuid.UUID, p repository.DevicePatch) (domain.Device, error) {
 	row, err := r.q.UpdateDevice(ctx, dbgen.UpdateDeviceParams{
 		Name:          textOrNil(p.Name),

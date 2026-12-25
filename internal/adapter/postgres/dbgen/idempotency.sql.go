@@ -32,7 +32,7 @@ INSERT INTO idempotency_keys (key, store_id, endpoint, request_hash, status_code
 VALUES ($1::text, $2::uuid, $3::text,
         $4::text, $5::integer,
         $6::jsonb)
-ON CONFLICT (key, endpoint) DO NOTHING
+ON CONFLICT (store_id, key, endpoint) DO NOTHING
 RETURNING key, store_id, endpoint, request_hash, status_code, response_body, created_at
 `
 

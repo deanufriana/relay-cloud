@@ -74,31 +74,33 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 		txn.InvoiceNo = invoiceNo
 		txn.BusinessDate = in.BusinessDate
 
-		row, err := queries.CreateTransaction(ctx, transactionInsertParams(txn))
+		var itemsSold int32
+		var totalCOGS int64
+		for _, item := range plan.Items {
+			itemsSold += int32(item.Qty)
+			totalCOGS += item.BuyPrice * int64(item.Qty)
+		}
+
+		row, err := queries.CreateTransaction(ctx, transactionInsertParams(txn, itemsSold, totalCOGS))
 		if err != nil {
 			return toDBErr(err)
 		}
 		created = transactionFrom(row)
 
-		items := make([]domain.TransactionItem, 0, len(plan.Items))
-		for _, item := range plan.Items {
-			itemRow, err := queries.CreateTransactionItem(ctx, transactionItemParams(
-				item, in.StoreID, txn.ID,
-			))
-			if err != nil {
-				return toDBErr(err)
-			}
+		itemRows, err := queries.CreateTransactionItemsBatch(ctx, transactionItemsBatchParams(
+			plan.Items, in.StoreID, txn.ID,
+		))
+		if err != nil {
+			return toDBErr(err)
+		}
+		items := make([]domain.TransactionItem, 0, len(itemRows))
+		for _, itemRow := range itemRows {
 			items = append(items, transactionItemFrom(itemRow))
 		}
 		created.Items = items
-		for _, it := range items {
-			created.ItemsSold += int64(it.Qty)
-		}
 
-		for _, m := range plan.Movements {
-			if _, err := txRepos.Stock.ApplyStockChange(ctx, m); err != nil {
-				return err
-			}
+		if _, err := (&stockRepo{q: queries}).applyLockedBatch(ctx, in.StoreID, locked, plan.Movements); err != nil {
+			return err
 		}
 
 		userID := txn.CashierID
@@ -136,9 +138,6 @@ func (r *txnRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Transa
 		return domain.Transaction{}, err
 	}
 	txn.Items = items
-	for _, it := range items {
-		txn.ItemsSold += int64(it.Qty)
-	}
 	return txn, nil
 }
 
@@ -199,7 +198,7 @@ func (r *txnRepo) List(ctx context.Context, storeID uuid.UUID, f domain.TxnFilte
 	}
 	items := make([]domain.Transaction, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, transactionListFrom(row))
+		items = append(items, transactionFrom(row))
 	}
 
 	next := ""
@@ -372,8 +371,9 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			}
 
 			if _, err := queries.IncrementRefundedQty(ctx, dbgen.IncrementRefundedQtyParams{
-				ItemID: toUUID(itemTxn.ID),
-				Qty:    int32(qty),
+				StoreID: toUUID(in.StoreID),
+				ItemID:  toUUID(itemTxn.ID),
+				Qty:     int32(qty),
 			}); err != nil {
 				// WHERE clause guards refunded_qty + qty <= qty; ErrNotFound means already refunded.
 				if errors.Is(toDBErr(err), domain.ErrNotFound) {
