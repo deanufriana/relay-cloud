@@ -3,8 +3,8 @@ package postgres
 import (
 	"context"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
@@ -279,7 +279,7 @@ var _ repository.IdempotencyRepo = (*idempotencyRepo)(nil)
 
 func (r *idempotencyRepo) Get(ctx context.Context, storeID uuid.UUID, key, endpoint string) (repository.IdempotencyRecord, error) {
 	scope := pgtype.UUID{}
-	if storeID != uuid.Nil {
+	if storeID != uuid.Nil() {
 		scope = toUUID(storeID)
 	}
 	row, err := r.q.GetIdempotencyKey(ctx, dbgen.GetIdempotencyKeyParams{
@@ -290,7 +290,7 @@ func (r *idempotencyRepo) Get(ctx context.Context, storeID uuid.UUID, key, endpo
 	if err != nil {
 		return repository.IdempotencyRecord{}, toDBErr(err)
 	}
-	stored := uuid.Nil
+	stored := uuid.Nil()
 	if row.StoreID.Valid {
 		stored = mustUUID(row.StoreID)
 	}
@@ -312,7 +312,7 @@ func (r *idempotencyRepo) Get(ctx context.Context, storeID uuid.UUID, key, endpo
 // foreign key to stores, and a signup has no store yet.
 func (r *idempotencyRepo) Create(ctx context.Context, rec repository.IdempotencyRecord) (repository.IdempotencyRecord, error) {
 	store := pgtype.UUID{}
-	if rec.StoreID != uuid.Nil {
+	if rec.StoreID != uuid.Nil() {
 		store = toUUID(rec.StoreID)
 	}
 	row, err := r.q.CreateIdempotencyKey(ctx, dbgen.CreateIdempotencyKeyParams{

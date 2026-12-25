@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -248,13 +249,12 @@ func TestAdminAuditPaginationAndFilters(t *testing.T) {
 // cursorParts splits the "createdAt|id" cursor the audit endpoint emits.
 func cursorParts(t *testing.T, cursor string) [2]string {
 	t.Helper()
-	for i := 0; i < len(cursor); i++ {
-		if cursor[i] == '|' {
-			return [2]string{cursor[:i], cursor[i+1:]}
-		}
+	left, right, ok := strings.Cut(cursor, "|")
+	if !ok {
+		t.Fatalf("cursor %q has no separator", cursor)
+		return [2]string{}
 	}
-	t.Fatalf("cursor %q has no separator", cursor)
-	return [2]string{}
+	return [2]string{left, right}
 }
 
 // Key history filters by redeemed, and a bad flag is a 400.

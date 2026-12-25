@@ -64,21 +64,34 @@ func NewLocalDisk(opts LocalOptions) (*LocalDisk, error) {
 
 // Put streams r to root/key via a temporary file and an atomic rename, so a crashed
 // upload can never leave a half-written object behind.
-func (d *LocalDisk) Put(ctx context.Context, key string, r io.Reader) error {
-	path, err := d.resolve(key)
+func (d *LocalDisk) Put(_ context.Context, key string, r io.Reader) error {
+	rel, err := d.relativeKey(key)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return fmt.Errorf("storage: mkdir: %w", err)
+	if err := os.MkdirAll(d.root, 0o750); err != nil {
+		return fmt.Errorf("storage: mkdir root: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".upload-*")
+	root, err := os.OpenRoot(d.root)
+	if err != nil {
+		return fmt.Errorf("storage: open root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	dir := filepath.Dir(rel)
+	if dir != "." {
+		if err := root.MkdirAll(dir, 0o750); err != nil {
+			return fmt.Errorf("storage: mkdir: %w", err)
+		}
+	}
+	tmpName := filepath.Join(dir, fmt.Sprintf(".upload-%d", time.Now().UnixNano()))
+	tmp, err := root.OpenFile(tmpName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("storage: temp file: %w", err)
 	}
 	defer func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmp.Name()) // no-op once the rename succeeded
+		_ = root.Remove(tmpName) // no-op once the rename succeeded
 	}()
 
 	if _, err := io.Copy(tmp, r); err != nil {
@@ -90,7 +103,7 @@ func (d *LocalDisk) Put(ctx context.Context, key string, r io.Reader) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("storage: close: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := root.Rename(tmpName, rel); err != nil {
 		return fmt.Errorf("storage: rename: %w", err)
 	}
 	return nil
@@ -167,18 +180,14 @@ func (d *LocalDisk) sign(key string, exp int64) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// resolve maps a key to an absolute path and refuses to escape the root. A key is
+// relativeKey normalises a key and refuses to escape the root. A key is
 // attacker-controlled (it comes from a multipart filename), so traversal is blocked here
-// rather than trusted.
+// rather than trusted; callers then confine I/O with os.OpenRoot.
 //
-// Two separate defences, because either alone is insufficient:
-//
-//  1. A ".." segment is REFUSED outright. filepath.Clean would happily rewrite
-//     "../products/a.jpg" into "/products/a.jpg", which stays inside the root but
-//     silently changes the key the caller asked for - the stored key and the key later
-//     used to build a URL would disagree.
-//  2. The joined path is checked against the root, so no future edit to the cleaning step
-//     can turn this into a write outside the storage directory.
+// A ".." segment is REFUSED outright. filepath.Clean would happily rewrite
+// "../products/a.jpg" into "/products/a.jpg", which stays inside the root but
+// silently changes the key the caller asked for - the stored key and the key later
+// used to build a URL would disagree.
 func (d *LocalDisk) relativeKey(key string) (string, error) {
 	trimmed := strings.TrimPrefix(key, "/")
 	for seg := range strings.SplitSeq(trimmed, "/") {
@@ -191,22 +200,6 @@ func (d *LocalDisk) relativeKey(key string) (string, error) {
 		return "", fmt.Errorf("storage: invalid key %q", key)
 	}
 	return strings.TrimPrefix(clean, "/"), nil
-}
-
-func (d *LocalDisk) resolve(key string) (string, error) {
-	rel, err := d.relativeKey(key)
-	if err != nil {
-		return "", err
-	}
-	abs := filepath.Join(d.root, rel)
-	rootAbs, err := filepath.Abs(d.root)
-	if err != nil {
-		return "", fmt.Errorf("storage: abs root: %w", err)
-	}
-	if !strings.HasPrefix(abs, rootAbs+string(os.PathSeparator)) {
-		return "", fmt.Errorf("storage: key %q escapes root", key)
-	}
-	return abs, nil
 }
 
 // escapeKey keeps the path segments readable while escaping anything unsafe.

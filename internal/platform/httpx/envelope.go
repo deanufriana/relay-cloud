@@ -3,8 +3,8 @@ package httpx
 import (
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,17 +118,17 @@ func DecodeCursor(raw string) (Cursor, error) {
 		return Cursor{}, domain.NewValidation("invalid cursor",
 			domain.FieldError{Field: "cursor", Message: "malformed"})
 	}
-	parts := strings.SplitN(string(blob), "|", 2)
-	if len(parts) != 2 {
+	datePart, idPart, ok := strings.Cut(string(blob), "|")
+	if !ok {
 		return Cursor{}, domain.NewValidation("invalid cursor",
 			domain.FieldError{Field: "cursor", Message: "malformed"})
 	}
-	d, err := time.Parse(time.RFC3339Nano, parts[0])
+	d, err := time.Parse(time.RFC3339Nano, datePart)
 	if err != nil {
 		return Cursor{}, domain.NewValidation("invalid cursor",
 			domain.FieldError{Field: "cursor", Message: "malformed"})
 	}
-	return Cursor{Date: d, ID: parts[1]}, nil
+	return Cursor{Date: d, ID: idPart}, nil
 }
 
 func atoiDefault(s string, def int) int {
@@ -149,57 +149,9 @@ func CanonicalJSON(v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var generic any
-	if err := json.Unmarshal(raw, &generic); err != nil {
+	jv := jsontext.Value(raw)
+	if err := jv.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
 		return nil, err
 	}
-	var b strings.Builder
-	if err := writeCanonical(&b, generic); err != nil {
-		return nil, err
-	}
-	return []byte(b.String()), nil
+	return []byte(jv), nil
 }
-
-func writeCanonical(b *strings.Builder, v any) error {
-	switch t := v.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(t))
-		for k := range t {
-			keys = append(keys, k)
-		}
-		sortStrings(keys)
-		b.WriteByte('{')
-		for i, k := range keys {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			kb, _ := json.Marshal(k)
-			b.Write(kb)
-			b.WriteByte(':')
-			if err := writeCanonical(b, t[k]); err != nil {
-				return err
-			}
-		}
-		b.WriteByte('}')
-	case []any:
-		b.WriteByte('[')
-		for i, item := range t {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			if err := writeCanonical(b, item); err != nil {
-				return err
-			}
-		}
-		b.WriteByte(']')
-	default:
-		enc, err := json.Marshal(t)
-		if err != nil {
-			return err
-		}
-		b.Write(enc)
-	}
-	return nil
-}
-
-func sortStrings(s []string) { slices.Sort(s) }

@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/validation"
@@ -156,7 +155,7 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	}
 
 	user, err := s.repos.User.Create(ctx, domain.User{
-		ID:           uuid.Must(uuid.NewV7()),
+		ID:           uuid.NewV7(),
 		Username:     strings.ToLower(strings.TrimSpace(in.Username)),
 		Email:        strings.ToLower(strings.TrimSpace(in.Email)),
 		FullName:     strings.TrimSpace(in.FullName),
@@ -168,13 +167,13 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 		return domain.MemberUser{}, err
 	}
 	if _, err := s.repos.Member.Create(ctx, domain.StoreMember{
-		ID: uuid.Must(uuid.NewV7()), StoreID: actor.StoreID, UserID: user.ID,
+		ID: uuid.NewV7(), StoreID: actor.StoreID, UserID: user.ID,
 		Role: role, Status: "active",
 	}); err != nil {
 		return domain.MemberUser{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "user.create", EntityType: "user", EntityID: &user.ID,
 		After: jsonRaw(map[string]any{"username": user.Username, "role": string(role)}),
 	})
@@ -242,7 +241,7 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 		return domain.User{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "user.update", EntityType: "user", EntityID: &userID,
 		After: jsonRaw(nonNilFields(in.Username, in.Email, in.FullName, in.Phone, in.Status)),
 	})
@@ -289,7 +288,7 @@ func (s *userService) Delete(ctx context.Context, actor domain.Actor, userID uui
 	// memberships, which is harmless and recoverable; deleting the identity is a separate
 	// account action that this API does not offer.
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "user.delete", EntityType: "user", EntityID: &userID,
 	})
 }
@@ -316,7 +315,7 @@ func (s *userService) ResetPassword(ctx context.Context, actor domain.Actor, use
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "user.reset_password", EntityType: "user", EntityID: &userID,
 	})
 }
@@ -347,13 +346,13 @@ func (s *userService) AddMembership(ctx context.Context, actor domain.Actor, use
 		return err
 	}
 	if _, err := s.repos.Member.Create(ctx, domain.StoreMember{
-		ID: uuid.Must(uuid.NewV7()), StoreID: actor.StoreID, UserID: userID,
+		ID: uuid.NewV7(), StoreID: actor.StoreID, UserID: userID,
 		Role: role, Status: "active",
 	}); err != nil {
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "member.create", EntityType: "store_member", EntityID: &userID,
 		After: jsonRaw(map[string]any{"storeId": actor.StoreID, "role": role}),
 	})
@@ -412,7 +411,7 @@ func (s *userService) UpdateMembership(ctx context.Context, actor domain.Actor, 
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &actor.UserID,
 		Action: "member.role_change", EntityType: "store_member", EntityID: &userID,
 		Before: jsonRaw(map[string]any{"role": string(before.Role), "status": before.Status}),
 		After:  jsonRaw(map[string]any{"role": in.Role, "status": in.Status}),
@@ -447,7 +446,7 @@ func (s *userService) RemoveMembership(ctx context.Context, actor domain.Actor, 
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &actor.UserID,
 		Action: "member.remove", EntityType: "store_member", EntityID: &userID,
 		Before: jsonRaw(map[string]any{"role": string(member.Role)}),
 	})

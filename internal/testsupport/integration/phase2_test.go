@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -279,7 +279,7 @@ func TestStockAdjustIsIdempotent(t *testing.T) {
 	p := e.createProduct(t, "Gula Pasir", map[string]any{"openingStock": 10})
 	id := productID(t, p)
 
-	key := uuid.Must(uuid.NewV7()).String()
+	key := uuid.NewV7().String()
 	body := map[string]any{"type": "adjustment", "delta": 4, "note": "tambahAJ"}
 	headers := map[string]string{"Idempotency-Key": key}
 
@@ -339,7 +339,7 @@ func TestStockInvariantUnderRandomOperations(t *testing.T) {
 		return int((seed >> 33) % uint64(n))
 	}
 
-	for step := 0; step < 60; step++ {
+	for step := range 60 {
 		id := ids[next(len(ids))]
 		switch next(4) {
 		case 0: // positive adjustment

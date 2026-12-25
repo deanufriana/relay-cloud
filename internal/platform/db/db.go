@@ -144,7 +144,7 @@ func InTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 func RetryTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 	backoff := []time.Duration{10 * time.Millisecond, 30 * time.Millisecond, 90 * time.Millisecond}
 	var err error
-	for attempt := 0; attempt <= len(backoff); attempt++ {
+	for attempt := range len(backoff) + 1 {
 		err = InTx(ctx, pool, fn)
 		if err == nil || !retryable(err) {
 			return err

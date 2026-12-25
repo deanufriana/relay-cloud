@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
@@ -259,7 +260,6 @@ func TestMetricsRender(t *testing.T) {
 	m.Observe("/api/v1/products", http.MethodGet, 200, 12*time.Millisecond)
 	m.Observe("/api/v1/products", http.MethodGet, 200, 30*time.Millisecond)
 	m.Observe("/api/v1/products", http.MethodGet, 500, 3*time.Millisecond)
-	m.SetGauge("build_info", 1)
 	m.RegisterGaugeFunc("db_pool_total_conns", func() float64 { return 7 })
 
 	out := m.Render()
@@ -268,7 +268,6 @@ func TestMetricsRender(t *testing.T) {
 		`status="500"} 1`,
 		"senjapos_http_request_duration_seconds_count",
 		"senjapos_uptime_seconds",
-		"senjapos_build_info 1.000",
 		"senjapos_db_pool_total_conns 7.000",
 	} {
 		if !contains(out, want) {
@@ -313,14 +312,5 @@ func contains(haystack any, needle string) bool {
 	if !ok {
 		s = fmt.Sprint(haystack)
 	}
-	return len(needle) > 0 && len(s) >= len(needle) && indexOf(s, needle) >= 0
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
+	return len(needle) > 0 && strings.Contains(s, needle)
 }

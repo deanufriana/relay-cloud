@@ -4,10 +4,10 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Phase 3 exit criteria (§13): "Formula table-driven tests pass; stock invariant holds".
@@ -50,7 +50,7 @@ func basket(lines ...line) map[string]any {
 // checkout posts a basket with a fresh Idempotency-Key.
 func (e *txnEnv) checkout(t *testing.T, token string, body map[string]any) (int, map[string]any) {
 	t.Helper()
-	key := uuid.Must(uuid.NewV7()).String()
+	key := uuid.NewV7().String()
 	status, _, out := e.h.doHeaders(http.MethodPost, "/api/v1/transactions/checkout",
 		token, map[string]string{"Idempotency-Key": key}, body)
 	return status, out
@@ -332,7 +332,7 @@ func TestCheckoutIsIdempotent(t *testing.T) {
 
 	body := basket(line{productID: id, qty: 3})
 	body["paidAmount"] = 50000
-	key := uuid.Must(uuid.NewV7()).String()
+	key := uuid.NewV7().String()
 	headers := map[string]string{"Idempotency-Key": key}
 
 	status, _, first := e.h.doHeaders(http.MethodPost, "/api/v1/transactions/checkout",
@@ -632,7 +632,7 @@ func TestCheckoutValidation(t *testing.T) {
 		{
 			name: "unknown product",
 			body: map[string]any{
-				"items":         []map[string]any{{"productId": uuid.Must(uuid.NewV7()).String(), "qty": 1}},
+				"items":         []map[string]any{{"productId": uuid.NewV7().String(), "qty": 1}},
 				"paymentMethod": "cash", "paidAmount": 100000,
 			},
 			want: http.StatusConflict, code: "STATE_CONFLICT",
@@ -707,7 +707,7 @@ func TestTransactionListKeysetPagination(t *testing.T) {
 	id := productID(t, p)
 
 	const total = 7
-	for i := 0; i < total; i++ {
+	for i := range total {
 		if status, txn := e.checkout(t, e.token, basket(line{productID: id, qty: 1})); status != http.StatusCreated {
 			t.Fatalf("checkout %d = %d: %v", i, status, txn)
 		}
@@ -886,13 +886,6 @@ func TestTransactionExportServesBothFormats(t *testing.T) {
 	}
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 func jakartaLoc(t *testing.T) *time.Location {
 	t.Helper()
 	loc, err := time.LoadLocation("Asia/Jakarta")
@@ -904,28 +897,5 @@ func jakartaLoc(t *testing.T) *time.Location {
 
 func containsFold(haystack, needle string) bool {
 	return len(haystack) > 0 && len(needle) > 0 &&
-		indexFold(haystack, needle) >= 0
-}
-
-func indexFold(haystack, needle string) int {
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		match := true
-		for j := 0; j < len(needle); j++ {
-			a, b := haystack[i+j], needle[j]
-			if 'A' <= a && a <= 'Z' {
-				a += 'a' - 'A'
-			}
-			if 'A' <= b && b <= 'Z' {
-				b += 'a' - 'A'
-			}
-			if a != b {
-				match = false
-				break
-			}
-		}
-		if match {
-			return i
-		}
-	}
-	return -1
+		strings.Contains(strings.ToLower(haystack), strings.ToLower(needle))
 }

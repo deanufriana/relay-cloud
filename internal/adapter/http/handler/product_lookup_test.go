@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
@@ -39,7 +39,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/products/lookup?barcode=", nil)
-		c.Set("actor", domain.Actor{StoreID: uuid.Must(uuid.NewV7()), UserID: uuid.Must(uuid.NewV7())})
+		c.Set("actor", domain.Actor{StoreID: uuid.NewV7(), UserID: uuid.NewV7()})
 
 		h.LookupGlobal(c)
 
@@ -57,7 +57,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/products/lookup?barcode=8991234567890", nil)
-		c.Set("actor", domain.Actor{StoreID: uuid.Must(uuid.NewV7()), UserID: uuid.Must(uuid.NewV7())})
+		c.Set("actor", domain.Actor{StoreID: uuid.NewV7(), UserID: uuid.NewV7()})
 
 		h.LookupGlobal(c)
 
@@ -81,7 +81,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/products/lookup?barcode=8991234567890", nil)
-		c.Set("actor", domain.Actor{StoreID: uuid.Must(uuid.NewV7()), UserID: uuid.Must(uuid.NewV7())})
+		c.Set("actor", domain.Actor{StoreID: uuid.NewV7(), UserID: uuid.NewV7()})
 
 		h.LookupGlobal(c)
 

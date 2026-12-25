@@ -3,13 +3,12 @@
 // Naming convention (PRD §8): request bodies are accepted in snake_case AND camelCase,
 // and responses are always lowerCamelCase. The frontend's TypeScript DTOs are camelCase,
 // so switching them would be a large, pointless diff. The snake_case acceptance is
-// implemented by NormalizeRequestBody in the router; the tags below are camelCase.
+// implemented by NormaliseRequestBody in the router; the tags below are camelCase.
 package dto
 
 import (
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // ---------------------------------------------------------------- auth (§9.1) --

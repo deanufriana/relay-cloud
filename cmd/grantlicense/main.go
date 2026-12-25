@@ -18,8 +18,7 @@ import (
 	"fmt"
 	"os"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
 	"gitlab.com/pos-system3031735/server/internal/config"

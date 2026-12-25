@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	httpapi "gitlab.com/pos-system3031735/server/internal/adapter/http"
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"

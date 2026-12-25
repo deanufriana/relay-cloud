@@ -3,8 +3,7 @@ package repository
 import (
 	"context"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
@@ -40,11 +39,7 @@ type ExpenseCategoryRepo interface {
 	List(ctx context.Context, storeID uuid.UUID) ([]domain.ExpenseCategory, error)
 }
 
-// ProductRepo is the catalogue plus stock reads (§9.5).
-//
-// NOTE the absence of any method that sets stock. §5.5 allows exactly ONE writer of
-// products.stock and it lives on StockRepo, so the type system itself prevents a bare
-// stock update from creeping in here.
+// ProductRepo has no stock setter by design: StockRepo.ApplyStockChange is the only writer (§5.5).
 type ProductRepo interface {
 	Create(ctx context.Context, p domain.Product) (domain.Product, error)
 	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Product, error)
@@ -57,47 +52,24 @@ type ProductRepo interface {
 	Update(ctx context.Context, storeID, id uuid.UUID, p domain.ProductPatch) (domain.Product, error)
 	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Product, error)
 	CountTransactions(ctx context.Context, storeID, productID uuid.UUID) (int64, error)
-	// InventorySummary aggregates stock value for the inventory report (§9.10).
 	InventorySummary(ctx context.Context, storeID uuid.UUID) (domain.InventorySummary, error)
-	// Export returns the whole filtered set with no pagination, for XLSX/CSV export.
 	Export(ctx context.Context, storeID uuid.UUID, f domain.ProductFilter) ([]domain.Product, error)
-	// UpsertGlobal inserts or updates the global barcode catalog.
 	UpsertGlobal(ctx context.Context, p domain.GlobalProduct) error
-	// GetGlobalByBarcode reads from the global catalog by barcode.
 	GetGlobalByBarcode(ctx context.Context, barcode string) (domain.GlobalProduct, error)
 }
 
-// StockRepo owns the append-only movement ledger and is the ONLY writer of
-// products.stock (§5.5).
-//
-// Every method runs against whichever querier the repository set was built with, so the
-// same implementation serves both the pool and an in-flight transaction. That is what lets
-// a checkout lock N products and then apply N movements inside ONE transaction without the
-// pgx.Tx leaking into this interface, and without a usecase ever importing pgx (§4.1).
+// StockRepo owns the append-only movement ledger and is the ONLY writer of products.stock (§5.5).
 type StockRepo interface {
-	// Lock takes row locks for the given ids IN ASCENDING ORDER. The ordering is enforced
-	// in SQL, not in Go, because that is the only place it is guaranteed (§5.5.3).
+	// Lock takes FOR UPDATE row locks ordered by id ASC in SQL (§5.5.3).
 	Lock(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID) ([]LockedProduct, error)
 
-	// ApplyStockChange is the single writer of products.stock.
-	//
-	// Callers MUST have locked the products first, in ascending id order, and MUST NOT hold
-	// a lock across an HTTP call or a channel send. It writes the SAME projected value to
-	// stock_movements.stock_after and to products.stock, so the ledger and the counter can
-	// never disagree.
-	//
-	// Mode decides what happens when stock would go negative: MovementOnline rejects with
-	// ErrInsufficientStock, MovementOfflineSync allows it and flags it (§5.5.1, §7.7).
+	// ApplyStockChange is the single writer of products.stock; callers must hold Lock first.
+	// MovementOnline rejects negative stock; MovementOfflineSync allows and flags it (§5.5.1, §7.7).
 	ApplyStockChange(ctx context.Context, m domain.Movement) (int, error)
 
 	Insert(ctx context.Context, m domain.StockMovement) (domain.StockMovement, error)
 	List(ctx context.Context, storeID, productID uuid.UUID, limit int) ([]domain.StockMovement, error)
-	// SumDelta is what the invariant test compares against products.stock (§11.5). The
-	// store scope is explicit even though product_id alone would be unique, because a
-	// signature without it is exactly the cross-tenant read §11.2 forbids.
 	SumDelta(ctx context.Context, storeID, productID uuid.UUID) (int64, error)
-	// FindBreaches returns every product whose counter disagrees with its ledger, in one
-	// query (§11.5). An empty result is the pass condition.
 	FindBreaches(ctx context.Context, storeID uuid.UUID) ([]StockBreach, error)
 }
 
@@ -122,13 +94,10 @@ type LockedProduct struct {
 	Deleted   bool
 }
 
-// IdempotencyRepo implements §8.5.1. It is a request-level mechanism and shares no key
-// space with the sync op_id mechanism (§8.5.2).
+// IdempotencyRepo implements request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
 type IdempotencyRepo interface {
 	Get(ctx context.Context, storeID uuid.UUID, key, endpoint string) (IdempotencyRecord, error)
-	// Create returns ErrDuplicate when another request already stored this key, which is
-	// how a lost race reads the winner's response instead of running the work twice.
-	Create(ctx context.Context, r IdempotencyRecord) (IdempotencyRecord, error)
+	Create(ctx context.Context, r IdempotencyRecord) (IdempotencyRecord, error) // ErrDuplicate on race
 	DeleteBefore(ctx context.Context, before time.Time) (int64, error)
 	Count(ctx context.Context, storeID uuid.UUID, endpoint string) (int64, error)
 }

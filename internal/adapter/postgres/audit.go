@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -111,7 +110,7 @@ var _ repository.SettingRepo = (*settingRepo)(nil)
 
 func (r *settingRepo) Upsert(ctx context.Context, storeID uuid.UUID, group, key string, value []byte) error {
 	_, err := r.q.UpsertSetting(ctx, dbgen.UpsertSettingParams{
-		ID:        toUUID(uuid.Must(uuid.NewV7())),
+		ID:        toUUID(uuid.NewV7()),
 		StoreID:   toUUID(storeID),
 		GroupName: group,
 		Key:       key,
@@ -122,7 +121,7 @@ func (r *settingRepo) Upsert(ctx context.Context, storeID uuid.UUID, group, key 
 
 func (r *settingRepo) UpsertMany(ctx context.Context, storeID uuid.UUID, rows []repository.SettingRow) error {
 	for _, row := range rows {
-		id := uuid.Must(uuid.NewV7())
+		id := uuid.NewV7()
 		if _, err := r.q.UpsertSetting(ctx, dbgen.UpsertSettingParams{
 			ID:        toUUID(id),
 			StoreID:   toUUID(storeID),

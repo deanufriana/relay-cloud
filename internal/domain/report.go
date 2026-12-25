@@ -4,18 +4,8 @@ import (
 	"time"
 )
 
-// Reporting arithmetic (§9.10, PRD-BACKEND-PORTAL-ENABLEMENT BR-007).
-//
-// The formulas live here rather than in SQL or in a handler for the same reason the licence
-// ladder does: there must be exactly one place that knows what "profit" means, so the API, a CLI
-// and a test cannot drift apart. Every number is a whole rupiah integer. Nothing in this file
-// rounds, and nothing in it clamps a negative to zero: a shop that lost money reports a loss.
+// Reporting arithmetic (§9.10, BR-007). Whole rupiah integers; losses stay negative.
 
-// BusinessDateNow is "today" in the store's own timezone.
-//
-// Reports use this rather than time.Now() because a shop and a server disagree about the day
-// for eight hours a day, and a dashboard that says "today" means the shop's today. It lives next
-// to the arithmetic because both are the question "which day is this".
 func BusinessDateNow(loc *time.Location, now time.Time) time.Time {
 	if loc == nil {
 		loc = time.UTC
@@ -38,12 +28,6 @@ type ProfitInput struct {
 	Opex             int64
 }
 
-// ProfitReport is the computed period.
-//
-// The refund columns are subtracted inside the derived numbers rather than added back as a
-// separate line: a refund is money that came back, so netting it makes revenue mean "what the
-// shop kept". The gross figures stay on the struct so an owner can see what happened before the
-// returns.
 type ProfitReport struct {
 	From             string    `json:"from"`
 	To               string    `json:"to"`
@@ -63,17 +47,7 @@ type ProfitReport struct {
 	AvgTransaction   int64     `json:"avgTransaction"`
 }
 
-// ComputeProfit applies the documented formulas:
-//
-//	netRevenue = revenue - refundedAmount
-//	netTax     = taxTotal - refundedTax
-//	netCOGS    = cogs - refundedCOGS
-//	grossProfit = (netRevenue - netTax) - netCOGS
-//	netProfit   = grossProfit - opex
-//
-// The tax is subtracted rather than added because `total` already includes it: the shop collected
-// the government's money and did not earn it. Discounts are already out of `total` too, which is
-// why they are reported and not subtracted again.
+// ComputeProfit nets refunds and subtracts tax (already inside Revenue) and COGS.
 func ComputeProfit(in ProfitInput, from, to string, now time.Time) ProfitReport {
 	netRevenue := in.Revenue - in.RefundedAmount
 	netTax := in.TaxTotal - in.RefundedTax
@@ -115,9 +89,7 @@ type TrendPoint struct {
 	ItemsSold        int64  `json:"itemsSold"`
 }
 
-// GapFill returns one point per day from to to, inclusive, filling days that have no rows with
-// zeros. It is exported because the same rule must hold for the single-store and multi-store
-// timelines: a timeline that sometimes has gaps is worse than no timeline.
+// GapFill returns one TrendPoint per day in [from, to], filling missing days with zeros (BR-007.4).
 func GapFill(from, to time.Time, data map[string]TrendPoint) []TrendPoint {
 	out := make([]TrendPoint, 0, daysBetween(from, to)+1)
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {

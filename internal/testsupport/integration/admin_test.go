@@ -7,8 +7,7 @@ import (
 	"net/http"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
@@ -721,7 +720,7 @@ func (h *harness) deviceWithSeat(t *testing.T, storeID string) (deviceID, creden
 	}
 	hash := "hash-" + suffix()
 	if err := repos.Token.CreateOfflineCredential(ctx, repository.OfflineCredential{
-		ID: uuid.Must(uuid.NewV7()), StoreID: mustUUID(t, storeID), DeviceID: dev.ID,
+		ID: uuid.NewV7(), StoreID: mustUUID(t, storeID), DeviceID: dev.ID,
 		TokenHash: hash, ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 	}); err != nil {
 		t.Fatalf("create credential: %v", err)
@@ -738,7 +737,7 @@ func domainDevice(t *testing.T, storeID uuid.UUID, name string) domain.Device {
 	t.Helper()
 	now := time.Now().UTC()
 	return domain.Device{
-		ID: uuid.Must(uuid.NewV7()), StoreID: storeID, Name: name,
+		ID: uuid.NewV7(), StoreID: storeID, Name: name,
 		Platform: "web", AppVersion: "test", CreatedAt: now, UpdatedAt: now,
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
+	"strings"
 )
 
 // Signer signs claims with the store's private key.
@@ -75,7 +76,7 @@ func decodeKey(key []byte) ([]byte, error) {
 		return key, nil
 	}
 
-	text := trimSpace(string(key))
+	text := strings.TrimSpace(string(key))
 	if text == "" {
 		return nil, fmt.Errorf("license: signing key is empty")
 	}
@@ -86,16 +87,14 @@ func decodeKey(key []byte) ([]byte, error) {
 	}
 
 	// A PEM block carries the key as base64 inside; take the part between the headers.
-	if begin := indexOf(text, "-----BEGIN"); begin >= 0 {
-		if end := indexOf(text, "-----END"); end > begin {
-			text = trimSpace(text[begin:end])
+	if begin := strings.Index(text, "-----BEGIN"); begin >= 0 {
+		if end := strings.Index(text, "-----END"); end > begin {
+			text = strings.TrimSpace(text[begin:end])
 		}
 	}
-	if len(text) > 7 && text[:7] == "base64:" {
-		text = text[7:]
-	}
-	text = removeAll(text, "\n")
-	text = removeAll(text, "\r")
+	text = strings.TrimPrefix(text, "base64:")
+	text = strings.ReplaceAll(text, "\n", "")
+	text = strings.ReplaceAll(text, "\r", "")
 
 	for _, enc := range []*base64.Encoding{
 		base64.RawURLEncoding, base64.URLEncoding,
@@ -108,40 +107,4 @@ func decodeKey(key []byte) ([]byte, error) {
 	// Not encoded at all, and not a key length either: hand back the bytes and let the caller
 	// report the length, which is a better message than "invalid base64".
 	return []byte(text), nil
-}
-
-func trimSpace(s string) string {
-	start, end := 0, len(s)
-	for start < end && isSpace(s[start]) {
-		start++
-	}
-	for end > start && isSpace(s[end-1]) {
-		end--
-	}
-	return s[start:end]
-}
-
-func isSpace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
-}
-
-func removeAll(s, sub string) string {
-	out := ""
-	for {
-		i := indexOf(s, sub)
-		if i < 0 {
-			return out + s
-		}
-		out += s[:i]
-		s = s[i+len(sub):]
-	}
 }

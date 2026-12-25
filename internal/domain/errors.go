@@ -1,9 +1,7 @@
 // Package domain holds pure entities, value objects and error sentinels.
 //
-// Layering rule (PRD §4.1): this package must not import net/http, gin or pgx. The one
-// deliberate exception is github.com/google/uuid, which is a dependency-free [16]byte
-// value type with no I/O; every repository and usecase signature needs an ID type, and
-// inventing a second one would only add conversion noise.
+// Layering rule (PRD §4.1): this package must not import net/http, gin or pgx. IDs use
+// Go's standard library uuid package ([16]byte value type with no I/O).
 package domain
 
 import (
@@ -11,63 +9,32 @@ import (
 	"fmt"
 )
 
-// Sentinel errors. Every cross-package failure is one of these (PRD §8.6); the http
-// layer maps them to status codes and never inspects driver errors directly.
+// Sentinel errors mapped to HTTP statuses in httpx (§8.6).
 var (
-	// ErrUnauthenticated -> 401 UNAUTHENTICATED
-	ErrUnauthenticated = errors.New("unauthenticated")
-	// ErrInvalidCredentials -> 401 INVALID_CREDENTIALS. Deliberately vague so the
-	// response cannot reveal whether a username exists.
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	// ErrForbidden -> 403 FORBIDDEN
-	ErrForbidden = errors.New("forbidden")
-	// ErrStoreAccessDenied -> 403 STORE_ACCESS_DENIED
-	ErrStoreAccessDenied = errors.New("store access denied")
-	// ErrNotFound -> 404 NOT_FOUND. Also returned for "exists but not yours", to
-	// prevent enumeration (§8.3).
-	ErrNotFound = errors.New("not found")
-	// ErrValidation -> 400 VALIDATION_ERROR
-	ErrValidation = errors.New("validation failed")
-	// ErrDuplicate -> 409 DUPLICATE
-	ErrDuplicate = errors.New("duplicate")
-	// ErrInsufficientStock -> 409 INSUFFICIENT_STOCK
-	ErrInsufficientStock = errors.New("insufficient stock")
-	// ErrPriceChanged -> 409 PRICE_CHANGED
-	ErrPriceChanged = errors.New("price changed")
-	// ErrIdempotencyMismatch -> 409 IDEMPOTENCY_KEY_REUSED
-	ErrIdempotencyMismatch = errors.New("idempotency key reused with a different body")
-	// ErrStateConflict -> 409 STATE_CONFLICT
-	ErrStateConflict = errors.New("state conflict")
-	// ErrInvoiceFormatConflict -> 409 INVOICE_FORMAT_CONFLICT
-	ErrInvoiceFormatConflict = errors.New("invoice format change conflicts with issued numbers")
-	// ErrInsufficientPayment -> 422 INSUFFICIENT_PAYMENT
-	ErrInsufficientPayment = errors.New("insufficient payment")
-	// ErrInactiveProduct -> 422 PRODUCT_INACTIVE
-	ErrInactiveProduct = errors.New("product is inactive")
-	// ErrBusinessDateOutOfRange -> 422 BUSINESS_DATE_OUT_OF_RANGE
+	ErrUnauthenticated        = errors.New("unauthenticated")
+	ErrInvalidCredentials     = errors.New("invalid credentials") // vague to avoid user enumeration
+	ErrForbidden              = errors.New("forbidden")
+	ErrStoreAccessDenied      = errors.New("store access denied")
+	ErrNotFound               = errors.New("not found") // also used for cross-tenant (§8.3)
+	ErrValidation             = errors.New("validation failed")
+	ErrDuplicate              = errors.New("duplicate")
+	ErrInsufficientStock      = errors.New("insufficient stock")
+	ErrPriceChanged           = errors.New("price changed")
+	ErrIdempotencyMismatch    = errors.New("idempotency key reused with a different body")
+	ErrStateConflict          = errors.New("state conflict")
+	ErrInvoiceFormatConflict  = errors.New("invoice format change conflicts with issued numbers")
+	ErrInsufficientPayment    = errors.New("insufficient payment")
+	ErrInactiveProduct        = errors.New("product is inactive")
 	ErrBusinessDateOutOfRange = errors.New("business date out of range")
-	// ErrBizRule -> 422 BIZ_RULE_VIOLATION
-	ErrBizRule = errors.New("business rule violation")
-	// ErrMaxDiscount -> 409 with code BIZ_RULE_VIOLATION (§6.1 step 4). The PRD mandates the
-	// 409 status but §8.3 lists no matching code, so the status follows §6.1 and the code
-	// follows §8.3. Recorded as a spec conflict in the README.
-	ErrMaxDiscount = errors.New("discount exceeds the configured maximum")
-	// ErrPayloadTooLarge -> 413 PAYLOAD_TOO_LARGE
-	ErrPayloadTooLarge = errors.New("payload too large")
-	// ErrUnsupportedMediaType -> 415 UNSUPPORTED_MEDIA_TYPE
-	ErrUnsupportedMediaType = errors.New("unsupported media type")
-	// ErrRateLimited -> 429 RATE_LIMITED
-	ErrRateLimited = errors.New("rate limited")
-	// ErrSyncBlocked -> 403, the owner kill switch in §7.12
-	ErrSyncBlocked = errors.New("device is blocked from syncing")
-	// ErrServiceUnavailable -> 503, safe to retry
-	ErrServiceUnavailable = errors.New("service unavailable")
-	// ErrInternal -> 500, never leak internals
-	ErrInternal = errors.New("internal error")
-	// ErrNotImplemented -> 501 NOT_IMPLEMENTED. Used where a capability is deliberately
-	// absent rather than broken, e.g. PDF receipts and password reset without SMTP. Saying
-	// so is better than a 200 with an empty body.
-	ErrNotImplemented = errors.New("not implemented")
+	ErrBizRule                = errors.New("business rule violation")
+	ErrMaxDiscount            = errors.New("discount exceeds the configured maximum") // 409 BIZ_RULE_VIOLATION (§6.1 step 4)
+	ErrPayloadTooLarge        = errors.New("payload too large")
+	ErrUnsupportedMediaType   = errors.New("unsupported media type")
+	ErrRateLimited            = errors.New("rate limited")
+	ErrSyncBlocked            = errors.New("device is blocked from syncing") // 403 (§7.12)
+	ErrServiceUnavailable     = errors.New("service unavailable")
+	ErrInternal               = errors.New("internal error")
+	ErrNotImplemented         = errors.New("not implemented")
 )
 
 // FieldError is one entry of the RFC 9457 `errors[]` array (§8.2).

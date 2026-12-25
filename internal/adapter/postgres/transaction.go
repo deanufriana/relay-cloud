@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
@@ -137,7 +137,7 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 		userID := txn.CashierID
 		storeID := in.StoreID
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID:         uuid.Must(uuid.NewV7()),
+			ID:         uuid.NewV7(),
 			StoreID:    &storeID,
 			ActorID:    &userID,
 			Action:     "transaction.create",
@@ -306,7 +306,7 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 		for _, item := range items {
 			// Restoring cannot fail on stock: adding stock never goes negative.
 			if _, err := txRepos.Stock.ApplyStockChange(ctx, domain.Movement{
-				ID:        uuid.Must(uuid.NewV7()),
+				ID:        uuid.NewV7(),
 				StoreID:   in.StoreID,
 				ProductID: uuid.UUID(item.ProductID.Bytes),
 				Type:      domain.MovementVoidRestore,
@@ -323,7 +323,7 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 		userID := in.Actor.UserID
 		storeID := in.StoreID
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &userID,
+			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
 			Action: "transaction.void", EntityType: "transaction", EntityID: &in.TxnID,
 			Before: auditJSON(txn, ""),
 			After:  auditJSON(txn, ""),
@@ -440,7 +440,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 
 			if itemTxn.ProductID != nil {
 				if _, err := txRepos.Stock.ApplyStockChange(ctx, domain.Movement{
-					ID:        uuid.Must(uuid.NewV7()),
+					ID:        uuid.NewV7(),
 					StoreID:   in.StoreID,
 					ProductID: *itemTxn.ProductID,
 					Type:      domain.MovementSaleReturn,
@@ -474,7 +474,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			itemID := itemTxn.ID
 			productCode := itemTxn.ProductCode
 			if _, err := queries.CreateTransactionRefund(ctx, dbgen.CreateTransactionRefundParams{
-				ID:             toUUID(uuid.Must(uuid.NewV7())),
+				ID:             toUUID(uuid.NewV7()),
 				StoreID:        toUUID(in.StoreID),
 				TransactionID:  toUUID(in.TxnID),
 				ItemID:         toUUID(itemID),
@@ -517,7 +517,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 		userID := in.Actor.UserID
 		storeID := in.StoreID
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
-			ID: uuid.Must(uuid.NewV7()), StoreID: &storeID, ActorID: &userID,
+			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
 			Action: "transaction.refund", EntityType: "transaction", EntityID: &in.TxnID,
 			Before: auditJSON(txn, ""),
 			After:  auditJSON(out, ""),

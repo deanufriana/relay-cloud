@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
@@ -244,8 +244,7 @@ func authInput(c *gin.Context) usecase.AuthInput {
 
 // bindError converts a validator failure into the RFC 9457 field-error shape.
 func bindError(err error) error {
-	var verrs validator.ValidationErrors
-	if errors.As(err, &verrs) && len(verrs) > 0 {
+	if verrs, ok := errors.AsType[validator.ValidationErrors](err); ok && len(verrs) > 0 {
 		fields := make([]domain.FieldError, 0, len(verrs))
 		for _, fe := range verrs {
 			msg := fe.Error()
@@ -281,7 +280,7 @@ func pathUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 	if err != nil {
 		httpx.Fail(c, domain.NewValidation("invalid identifier",
 			domain.FieldError{Field: name, Message: "must be a uuid"}))
-		return uuid.Nil, false
+		return uuid.Nil(), false
 	}
 	return id, true
 }

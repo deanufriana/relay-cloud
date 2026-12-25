@@ -222,7 +222,7 @@ func (c *Config) Validate() error {
 	switch c.Storage.Driver {
 	case "local":
 	case "s3":
-		return errors.New("STORAGE_DRIVER=s3 is not implemented in v1; use local")
+		return errors.New("config: storage driver s3 is not implemented in v1; use local")
 	default:
 		problems = append(problems, "STORAGE_DRIVER must be local")
 	}

@@ -50,9 +50,9 @@ func TestNormalizeKeysRewritesNestedStructures(t *testing.T) {
 		"already_camel": "yes",
 	}
 
-	got, ok := normalizeKeys(in, 0, 12).(map[string]any)
+	got, ok := normaliseKeys(in, 0, 12).(map[string]any)
 	if !ok {
-		t.Fatalf("normalizeKeys did not return a map: %T", normalizeKeys(in, 0, 12))
+		t.Fatalf("normaliseKeys did not return a map: %T", normaliseKeys(in, 0, 12))
 	}
 
 	// already_camel contains an underscore, so it IS rewritten: the rule is about shape, not
@@ -107,7 +107,7 @@ func TestNormalizeKeysRespectsDepthLimit(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = normalizeKeys(deep, 0, 12)
+		_ = normaliseKeys(deep, 0, 12)
 	}()
 	<-done
 }
@@ -122,7 +122,7 @@ func TestNormalizeKeysStopsAtTheDepthLimit(t *testing.T) {
 		deep = map[string]any{"nested_key": deep}
 	}
 
-	out := normalizeKeys(deep, 0, 12).(map[string]any)
+	out := normaliseKeys(deep, 0, 12).(map[string]any)
 	if _, ok := out["nestedKey"]; !ok {
 		t.Fatalf("the top level must be rewritten: %v", keys(out))
 	}
@@ -152,19 +152,19 @@ func TestNormalizeKeysStopsAtTheDepthLimit(t *testing.T) {
 }
 
 func TestNormalizeKeysHandlesScalars(t *testing.T) {
-	if got := normalizeKeys(nil, 0, 12); got != nil {
+	if got := normaliseKeys(nil, 0, 12); got != nil {
 		t.Errorf("nil must stay nil, got %v", got)
 	}
 	for _, v := range []any{"text", 42, true, 3.5} {
-		if got := normalizeKeys(v, 0, 12); got != v {
-			t.Errorf("normalizeKeys(%v) = %v", v, got)
+		if got := normaliseKeys(v, 0, 12); got != v {
+			t.Errorf("normaliseKeys(%v) = %v", v, got)
 		}
 	}
 	// A slice of scalars is walked but nothing changes.
 	in := []any{1, "two", false}
-	out := normalizeKeys(in, 0, 12).([]any)
+	out := normaliseKeys(in, 0, 12).([]any)
 	if len(out) != 3 || out[1] != "two" {
-		t.Errorf("normalizeKeys(%v) = %v", in, out)
+		t.Errorf("normaliseKeys(%v) = %v", in, out)
 	}
 }
 

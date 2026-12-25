@@ -5,8 +5,7 @@ import (
 	"net/netip"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Role is the per-store role carried by a store_members row (§1.2). A user is a global
@@ -74,7 +73,7 @@ func (a Actor) FullName() string { return "" }
 func (a Actor) Audit() (userID *uuid.UUID, storeID *uuid.UUID) {
 	u := a.UserID
 	s := a.StoreID
-	if a.IsSuperAdmin && s == uuid.Nil {
+	if a.IsSuperAdmin && s == uuid.Nil() {
 		return &u, nil
 	}
 	return &u, &s
@@ -262,22 +261,22 @@ func EncodeCursor(day time.Time, id uuid.UUID) string {
 func DecodeCursor(raw string) (time.Time, uuid.UUID, error) {
 	blob, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
-		return time.Time{}, uuid.Nil, NewValidation("invalid cursor",
+		return time.Time{}, uuid.Nil(), NewValidation("invalid cursor",
 			FieldError{Field: "cursor", Message: "malformed"})
 	}
 	day, id, ok := strings.Cut(string(blob), "|")
 	if !ok {
-		return time.Time{}, uuid.Nil, NewValidation("invalid cursor",
+		return time.Time{}, uuid.Nil(), NewValidation("invalid cursor",
 			FieldError{Field: "cursor", Message: "malformed"})
 	}
 	parsed, err := time.Parse(time.DateOnly, day)
 	if err != nil {
-		return time.Time{}, uuid.Nil, NewValidation("invalid cursor",
+		return time.Time{}, uuid.Nil(), NewValidation("invalid cursor",
 			FieldError{Field: "cursor", Message: "malformed"})
 	}
 	uid, err := uuid.Parse(id)
 	if err != nil {
-		return time.Time{}, uuid.Nil, NewValidation("invalid cursor",
+		return time.Time{}, uuid.Nil(), NewValidation("invalid cursor",
 			FieldError{Field: "cursor", Message: "malformed"})
 	}
 	return parsed, uid, nil

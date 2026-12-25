@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,14 +49,16 @@ func toDBErr(err error) error {
 
 // constraintField turns a Postgres constraint name into the API's field name.
 func constraintField(name string) string {
-	switch {
-	case name == "":
+	if name == "" {
 		return ""
-	case strings.HasSuffix(name, "_key"), strings.HasSuffix(name, "_idx"):
-		return strings.TrimSuffix(strings.TrimSuffix(name, "_key"), "_idx")
-	default:
-		return name
 	}
+	if s, ok := strings.CutSuffix(name, "_key"); ok {
+		return s
+	}
+	if s, ok := strings.CutSuffix(name, "_idx"); ok {
+		return s
+	}
+	return name
 }
 
 // ---------------------------------------------------------------- conversions --
@@ -67,7 +69,7 @@ func toUUID(u uuid.UUID) pgtype.UUID {
 
 // uuidOrNil maps a zero uuid to SQL NULL.
 func uuidOrNil(u uuid.UUID) pgtype.UUID {
-	if u == uuid.Nil {
+	if u == uuid.Nil() {
 		return pgtype.UUID{}
 	}
 	return toUUID(u)
@@ -75,7 +77,7 @@ func uuidOrNil(u uuid.UUID) pgtype.UUID {
 
 func mustUUID(p pgtype.UUID) uuid.UUID {
 	if !p.Valid {
-		return uuid.Nil
+		return uuid.Nil()
 	}
 	return uuid.UUID(p.Bytes)
 }

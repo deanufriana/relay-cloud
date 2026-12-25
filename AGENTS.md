@@ -196,10 +196,6 @@ in `$(HOME)/go/bin`. Local Postgres runs as role `deanufriana` (see `.env`).
 Verified 0 readers by grep as of the simplification pass. Do not wire these up or treat
 them as the intended design — they are leftovers, not seams someone will finish:
 
-- **`httpx.CtxStoreID` / `CtxDeviceID` / `CtxIdempotencyKey`** — those values live on
-  `domain.Actor`, not in the gin context.
-- **`httpx.SetGauge` + the `gauges` map** — exercised only by one test line. `gaugeFuncs`
-  is the live path (`internal/app/app.go`).
 - **`storage.Storage` has one implementation** (LocalDisk). `Validate` rejects `s3` at boot, so
   the interface is a seam with no second implementation yet. Keep it — the DB stores only a
   relative key, so a driver really would be zero-migration — but the doc comment used to

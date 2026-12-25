@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -86,7 +86,7 @@ func (t *TokenIssuer) IssueAccessToken(
 	claims := Claims{
 		Issuer:     t.issuer,
 		Subject:    userID.String(),
-		ID:         uuid.Must(uuid.NewV7()).String(),
+		ID:         uuid.NewV7().String(),
 		IssuedAt:   jwt.NewNumericDate(now),
 		NotBefore:  jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
 		ExpiresAt:  jwt.NewNumericDate(exp),
@@ -128,7 +128,7 @@ func (t *TokenIssuer) IssueResetToken(userID uuid.UUID) (string, error) {
 	claims := Claims{
 		Issuer:    t.issuer,
 		Subject:   userID.String(),
-		ID:        uuid.Must(uuid.NewV7()).String(),
+		ID:        uuid.NewV7().String(),
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(t.resetTTL)),
 		Purpose:   "reset",
@@ -145,14 +145,14 @@ func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, error) {
 		jwt.WithExpirationRequired(),
 	)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%w: reset token rejected", domain.ErrUnauthenticated)
+		return uuid.Nil(), fmt.Errorf("%w: reset token rejected", domain.ErrUnauthenticated)
 	}
 	if claims.Purpose != "reset" {
-		return uuid.Nil, domain.ErrUnauthenticated
+		return uuid.Nil(), domain.ErrUnauthenticated
 	}
 	id, err := uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil, domain.ErrUnauthenticated
+		return uuid.Nil(), domain.ErrUnauthenticated
 	}
 	return id, nil
 }
@@ -187,7 +187,7 @@ func HashToken(raw string) string {
 func normaliseHandle(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func storeOrEmpty(id uuid.UUID) string {
-	if id == uuid.Nil {
+	if id == uuid.Nil() {
 		return ""
 	}
 	return id.String()

@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"

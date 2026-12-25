@@ -3,8 +3,7 @@ package postgres
 import (
 	"context"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/repository"
@@ -97,7 +96,7 @@ func (r *tokenRepo) TouchOfflineCredential(ctx context.Context, id uuid.UUID) er
 // deref turns a *uuid.UUID into a value, mapping nil to the zero uuid.
 func deref(u *uuid.UUID) uuid.UUID {
 	if u == nil {
-		return uuid.Nil
+		return uuid.Nil()
 	}
 	return *u
 }

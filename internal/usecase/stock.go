@@ -3,8 +3,7 @@ package usecase
 import (
 	"context"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
@@ -102,7 +101,7 @@ func (s *stockService) Adjust(
 	var after domain.Product
 	err = s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
 		if _, err := repos.Stock.ApplyStockChange(ctx, domain.Movement{
-			ID:        uuid.Must(uuid.NewV7()),
+			ID:        uuid.NewV7(),
 			StoreID:   actor.StoreID,
 			ProductID: productID,
 			Type:      in.Type,
@@ -126,7 +125,7 @@ func (s *stockService) Adjust(
 	}
 
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "product.stock_adjust", EntityType: "product", EntityID: &productID,
 		Before: jsonRaw(map[string]any{"stock": product.Stock}),
 		After:  jsonRaw(map[string]any{"stock": after.Stock, "delta": delta, "type": string(in.Type)}),

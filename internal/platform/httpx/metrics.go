@@ -3,6 +3,7 @@ package httpx
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,7 +24,6 @@ type Metrics struct {
 	requests   map[metricKey]int
 	durations  map[metricKey]float64 // seconds, summed; the histogram below buckets it
 	histogram  map[metricKey][]int64
-	gauges     map[string]float64
 	gaugeFuncs map[string]func() float64
 
 	startedAt time.Time
@@ -43,7 +43,6 @@ func NewMetrics() *Metrics {
 		requests:   map[metricKey]int{},
 		durations:  map[metricKey]float64{},
 		histogram:  map[metricKey][]int64{},
-		gauges:     map[string]float64{},
 		gaugeFuncs: map[string]func() float64{},
 		startedAt:  time.Now(),
 		buckets:    []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.3, 0.5, 1, 2.5, 5},
@@ -55,13 +54,6 @@ func (m *Metrics) RegisterGaugeFunc(name string, fn func() float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.gaugeFuncs[name] = fn
-}
-
-// SetGauge records an instantaneous value.
-func (m *Metrics) SetGauge(name string, v float64) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.gauges[name] = v
 }
 
 // Observe records one request.
@@ -125,33 +117,20 @@ func (m *Metrics) Render() string {
 	fmt.Fprintf(&b, "senjapos_uptime_seconds %s\n",
 		strconv.FormatFloat(time.Since(m.startedAt).Seconds(), 'f', 3, 64))
 
-	gaugeNames := make([]string, 0, len(m.gauges))
-	for name := range m.gauges {
-		gaugeNames = append(gaugeNames, name)
-	}
-	slices.Sort(gaugeNames)
-	for _, name := range gaugeNames {
-		fmt.Fprintf(&b, "senjapos_%s %s\n", name, strconv.FormatFloat(m.gauges[name], 'f', 3, 64))
-	}
-	for name, fn := range m.gaugeFuncs {
-		fmt.Fprintf(&b, "senjapos_%s %s\n", name, strconv.FormatFloat(fn(), 'f', 3, 64))
+	for _, name := range slices.Sorted(maps.Keys(m.gaugeFuncs)) {
+		fmt.Fprintf(&b, "senjapos_%s %s\n", name, strconv.FormatFloat(m.gaugeFuncs[name](), 'f', 3, 64))
 	}
 	return b.String()
 }
 
 func sortedKeys(m map[metricKey]int) []metricKey {
-	out := make([]metricKey, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.SortFunc(out, func(a, b metricKey) int {
+	return slices.SortedFunc(maps.Keys(m), func(a, b metricKey) int {
 		return cmp.Or(
 			cmp.Compare(a.route, b.route),
 			cmp.Compare(a.method, b.method),
 			cmp.Compare(a.status, b.status),
 		)
 	})
-	return out
 }
 
 // MetricsMiddleware records one sample per request.

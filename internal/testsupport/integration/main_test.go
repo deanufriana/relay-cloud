@@ -10,6 +10,7 @@ package integration
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -106,7 +107,7 @@ func startPostgres(ctx context.Context) (string, testcontainers.Container, error
 		_ = testcontainers.TerminateContainer(container)
 		return "", nil, err
 	}
-	dsn := fmt.Sprintf("postgres://pos:pos@%s:%s/senjapos_test?sslmode=disable", host, port.Port())
+	dsn := fmt.Sprintf("postgres://pos:pos@%s/senjapos_test?sslmode=disable", net.JoinHostPort(host, port.Port()))
 	return dsn, container, nil
 }
 
@@ -137,7 +138,7 @@ func (t *traceLog) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQ
 // a distinct store, so they do not need to run serially.
 func openPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool, err := db.Open(context.Background(), config.Database{
+	pool, err := db.Open(t.Context(), config.Database{
 		URL:          testDBURL,
 		MaxConns:     10,
 		MinConns:     1,

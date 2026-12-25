@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
@@ -69,7 +68,7 @@ func (s *catalogueService) CreateCategory(ctx context.Context, actor domain.Acto
 	}
 
 	created, err := s.repos.Category.Create(ctx, domain.Category{
-		ID:      uuid.Must(uuid.NewV7()),
+		ID:      uuid.NewV7(),
 		StoreID: actor.StoreID,
 		Name:    name,
 		Slug:    slug,
@@ -78,7 +77,7 @@ func (s *catalogueService) CreateCategory(ctx context.Context, actor domain.Acto
 		return domain.Category{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "category.create", EntityType: "category", EntityID: &created.ID,
 		After: jsonRaw(map[string]any{"name": created.Name, "slug": created.Slug}),
 	})
@@ -106,7 +105,7 @@ func (s *catalogueService) UpdateCategory(ctx context.Context, actor domain.Acto
 		return domain.Category{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "category.update", EntityType: "category", EntityID: &id,
 		Before: jsonRaw(map[string]any{"name": before.Name}),
 		After:  jsonRaw(map[string]any{"name": updated.Name}),
@@ -140,7 +139,7 @@ func (s *catalogueService) DeleteCategory(ctx context.Context, actor domain.Acto
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "category.delete", EntityType: "category", EntityID: &id,
 	})
 }
@@ -175,7 +174,7 @@ func (s *catalogueService) CreateUnit(ctx context.Context, actor domain.Actor, n
 	}
 
 	created, err := s.repos.Unit.Create(ctx, domain.Unit{
-		ID:      uuid.Must(uuid.NewV7()),
+		ID:      uuid.NewV7(),
 		StoreID: actor.StoreID,
 		Name:    name,
 	})
@@ -183,7 +182,7 @@ func (s *catalogueService) CreateUnit(ctx context.Context, actor domain.Actor, n
 		return domain.Unit{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "unit.create", EntityType: "unit", EntityID: &created.ID,
 		After: jsonRaw(map[string]any{"name": created.Name}),
 	})
@@ -211,7 +210,7 @@ func (s *catalogueService) UpdateUnit(ctx context.Context, actor domain.Actor, i
 		return domain.Unit{}, err
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "unit.update", EntityType: "unit", EntityID: &id,
 		Before: jsonRaw(map[string]any{"name": before.Name}),
 		After:  jsonRaw(map[string]any{"name": updated.Name}),
@@ -240,7 +239,7 @@ func (s *catalogueService) DeleteUnit(ctx context.Context, actor domain.Actor, i
 		return err
 	}
 	return audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "unit.delete", EntityType: "unit", EntityID: &id,
 	})
 }

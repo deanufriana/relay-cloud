@@ -3,8 +3,8 @@ package postgres
 import (
 	"context"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"

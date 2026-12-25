@@ -3,8 +3,7 @@ package domain
 import (
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 var (

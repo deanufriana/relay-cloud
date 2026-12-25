@@ -6,8 +6,7 @@ import (
 	"net/http"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
@@ -133,7 +132,7 @@ func (e *reportEnv) sellPrice(t *testing.T, id uuid.UUID) int64 {
 func (e *reportEnv) checkout(t *testing.T, body map[string]any) (int, map[string]any) {
 	t.Helper()
 	status, _, out := e.h.doHeaders(http.MethodPost, "/api/v1/transactions/checkout", e.token,
-		map[string]string{"Idempotency-Key": uuid.Must(uuid.NewV7()).String()}, body)
+		map[string]string{"Idempotency-Key": uuid.NewV7().String()}, body)
 	return status, out
 }
 
@@ -397,7 +396,7 @@ func TestInventoryAlertsAreThreeDisjointBuckets(t *testing.T) {
 		t.Fatalf("offline oversell = %d: %v", status, body)
 	}
 	if _, err := e.h.dbx.Repository().Product.Update(ctx, storeID, over,
-		domain.ProductPatch{MinStock: intPtr(1)}); err != nil {
+		domain.ProductPatch{MinStock: new(1)}); err != nil {
 		t.Fatalf("set min stock: %v", err)
 	}
 
@@ -406,7 +405,7 @@ func TestInventoryAlertsAreThreeDisjointBuckets(t *testing.T) {
 	low := e.newProduct(t, "Teh", "TEH", 4_000, 9_000, 2)
 	e.sell(t, "cash", map[string]int{"Gula": 3, "Teh": 1})
 	if _, err := e.h.dbx.Repository().Product.Update(ctx, storeID, low,
-		domain.ProductPatch{MinStock: intPtr(5)}); err != nil {
+		domain.ProductPatch{MinStock: new(5)}); err != nil {
 		t.Fatalf("set min stock: %v", err)
 	}
 
@@ -494,8 +493,6 @@ func TestTopProductsScopesRefundsToTheReportedPeriod(t *testing.T) {
 		t.Errorf("today's top products = %v, want none: no sales happened today", today)
 	}
 }
-
-func intPtr(v int) *int { return &v }
 
 func money(t *testing.T, txn map[string]any) int64 {
 	t.Helper()

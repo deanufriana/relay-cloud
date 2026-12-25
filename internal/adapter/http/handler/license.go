@@ -3,9 +3,9 @@ package handler
 import (
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -40,12 +40,12 @@ func deviceUUID(c *gin.Context, bodyDeviceID string) (uuid.UUID, error) {
 		raw = bodyDeviceID
 	}
 	if raw == "" {
-		return uuid.Nil, domain.NewValidation("deviceId is required",
+		return uuid.Nil(), domain.NewValidation("deviceId is required",
 			domain.FieldError{Field: "deviceId", Message: "a licence is held by a terminal, so its id is required"})
 	}
 	id, err := uuid.Parse(raw)
 	if err != nil {
-		return uuid.Nil, domain.NewValidation("invalid deviceId",
+		return uuid.Nil(), domain.NewValidation("invalid deviceId",
 			domain.FieldError{Field: "deviceId", Message: "must be a uuid"})
 	}
 	return id, nil

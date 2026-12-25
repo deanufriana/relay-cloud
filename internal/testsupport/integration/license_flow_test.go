@@ -11,8 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/usecase"
@@ -54,7 +53,7 @@ func newLicenceEnv(t *testing.T) *licenceEnv {
 
 // device is a fresh terminal id. The licence engine takes the id from X-Device-Id for the
 // running app, which is the path a real till uses.
-func (e *licenceEnv) device() string { return uuid.Must(uuid.NewV7()).String() }
+func (e *licenceEnv) device() string { return uuid.NewV7().String() }
 
 func (e *licenceEnv) status(t *testing.T, token, device string) (int, map[string]any) {
 	t.Helper()
@@ -315,7 +314,7 @@ func (e *licenceEnv) liveLicenceCount(t *testing.T) int {
 	if err != nil {
 		t.Fatalf("read live licence: %v", err)
 	}
-	if lic.ID == uuid.Nil {
+	if lic.ID == uuid.Nil() {
 		t.Fatal("no live licence")
 	}
 	return 1

@@ -3,9 +3,9 @@ package repository
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
@@ -171,7 +171,6 @@ func TestStoreScopeDeclarationsMatchSignatures(t *testing.T) {
 
 	for repoName, typ := range allRepoTypes() {
 		for m := range typ.Methods() {
-			m := m
 			full := repoName + "." + m.Name
 			decl, ok := storeScopeDecl[full]
 			if !ok {
@@ -238,16 +237,14 @@ func TestNoStaleScopeDeclarations(t *testing.T) {
 func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 	ctxType := reflect.TypeFor[context.Context]()
 	errType := reflect.TypeFor[error]()
-	for _, iface := range []any{
-		(*StoreRepo)(nil), (*UserRepo)(nil), (*MemberRepo)(nil),
-		(*DeviceRepo)(nil), (*TokenRepo)(nil), (*AuditRepo)(nil),
-		(*SettingRepo)(nil), (*CatalogueRepo)(nil),
-		(*CategoryRepo)(nil), (*UnitRepo)(nil), (*ExpenseCategoryRepo)(nil),
-		(*ProductRepo)(nil), (*StockRepo)(nil), (*IdempotencyRepo)(nil),
+	for _, typ := range []reflect.Type{
+		reflect.TypeFor[StoreRepo](), reflect.TypeFor[UserRepo](), reflect.TypeFor[MemberRepo](),
+		reflect.TypeFor[DeviceRepo](), reflect.TypeFor[TokenRepo](), reflect.TypeFor[AuditRepo](),
+		reflect.TypeFor[SettingRepo](), reflect.TypeFor[CatalogueRepo](),
+		reflect.TypeFor[CategoryRepo](), reflect.TypeFor[UnitRepo](), reflect.TypeFor[ExpenseCategoryRepo](),
+		reflect.TypeFor[ProductRepo](), reflect.TypeFor[StockRepo](), reflect.TypeFor[IdempotencyRepo](),
 	} {
-		typ := reflect.TypeOf(iface).Elem()
 		for m := range typ.Methods() {
-			m := m
 			idx := argOffset(typ)
 			if m.Type.NumIn() <= idx || m.Type.In(idx) != ctxType {
 				t.Errorf("%s.%s must take context.Context first", typ, m.Name)
@@ -302,12 +299,11 @@ func argOffset(declaring reflect.Type) int {
 }
 
 func splitMethod(full string) [2]string {
-	for i := 0; i < len(full); i++ {
-		if full[i] == '.' {
-			return [2]string{full[:i], full[i+1:]}
-		}
+	repo, method, ok := strings.Cut(full, ".")
+	if !ok {
+		return [2]string{full, ""}
 	}
-	return [2]string{full, ""}
+	return [2]string{repo, method}
 }
 
 // The audit entry must be able to carry a diff and must never carry a credential.
@@ -328,18 +324,9 @@ func TestAuditEntryCarriesDiffs(t *testing.T) {
 
 func containsAny(s string, subs ...string) bool {
 	for _, sub := range subs {
-		if len(sub) <= len(s) && indexOf(s, sub) >= 0 {
+		if strings.Contains(s, sub) {
 			return true
 		}
 	}
 	return false
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }

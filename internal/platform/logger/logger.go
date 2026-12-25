@@ -36,13 +36,17 @@ func parseLevel(s string) slog.Level {
 	}
 }
 
-// With stores request-scoped values that every downstream log line should carry
+// With appends request-scoped values that every downstream log line should carry
 // (§11.3: requestId, userId, storeId, deviceId).
 func With(ctx context.Context, args ...any) context.Context {
 	if len(args) == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, ctxKey{}, args)
+	prev, _ := ctx.Value(ctxKey{}).([]any)
+	merged := make([]any, len(prev)+len(args))
+	copy(merged, prev)
+	copy(merged[len(prev):], args)
+	return context.WithValue(ctx, ctxKey{}, merged)
 }
 
 // From returns the request-scoped logger, falling back to the default logger.

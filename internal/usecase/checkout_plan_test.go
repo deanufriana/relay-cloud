@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -306,10 +306,9 @@ func TestBuildCheckoutPlanRejectsUnsellableProducts(t *testing.T) {
 			require.Error(t, err)
 			// The sentinel is what the HTTP layer switches on, so assert on the unwrap chain
 			// rather than on the rendered code, which lives in the transport.
-			var stateErr *domain.StateConflictError
-			var inactiveErr *domain.InactiveProductError
-			ok := errors.As(err, &stateErr) || errors.As(err, &inactiveErr)
-			require.True(t, ok, "unexpected error type: %v", err)
+			_, isState := errors.AsType[*domain.StateConflictError](err)
+			_, isInactive := errors.AsType[*domain.InactiveProductError](err)
+			require.True(t, isState || isInactive, "unexpected error type: %v", err)
 		})
 	}
 }

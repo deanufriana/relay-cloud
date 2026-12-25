@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
@@ -14,10 +14,10 @@ import (
 
 func TestTransactionFrom_ItemsSold(t *testing.T) {
 	txn := domain.Transaction{
-		ID:           uuid.Must(uuid.NewV7()),
-		StoreID:      uuid.Must(uuid.NewV7()),
+		ID:           uuid.NewV7(),
+		StoreID:      uuid.NewV7(),
 		InvoiceNo:    "INV-001",
-		CashierID:    uuid.Must(uuid.NewV7()),
+		CashierID:    uuid.NewV7(),
 		CashierName:  "Cashier 1",
 		BusinessDate: time.Now().UTC(),
 		CreatedAt:    time.Now().UTC(),

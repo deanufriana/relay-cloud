@@ -5,8 +5,7 @@ package integration
 import (
 	"net/http"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Staff management: /users and the membership routes. The rules here protect two things an
@@ -392,4 +391,4 @@ func TestStaffAddMembershipAttachesAnExistingIdentity(t *testing.T) {
 }
 
 // uuidString is a well-formed id that belongs to nobody.
-func uuidString() string { return uuid.Must(uuid.NewV7()).String() }
+func uuidString() string { return uuid.NewV7().String() }

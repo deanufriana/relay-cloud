@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
@@ -225,7 +225,7 @@ func StoreResolver(member MemberLookup) gin.HandlerFunc {
 			}
 			target = id
 		}
-		if target == uuid.Nil {
+		if target == uuid.Nil() {
 			httpx.Fail(c, domain.ErrStoreAccessDenied)
 			return
 		}

@@ -5,8 +5,7 @@ package integration
 import (
 	"net/http"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // BR-007 and BR-009 together: a report is the most dangerous read in the system, because it

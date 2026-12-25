@@ -1,7 +1,7 @@
 package postgres
 
 import (
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/domain"

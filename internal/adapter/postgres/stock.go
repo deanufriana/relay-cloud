@@ -3,8 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -192,7 +191,7 @@ func (r *stockRepo) recordOversellConflict(ctx context.Context, m domain.Movemen
 		return err
 	}
 	_, err = r.q.CreateSyncConflict(ctx, dbgen.CreateSyncConflictParams{
-		ID:            toUUID(uuid.Must(uuid.NewV7())),
+		ID:            toUUID(uuid.NewV7()),
 		StoreID:       toUUID(m.StoreID),
 		EntityType:    "product",
 		EntityID:      toUUID(m.ProductID),

@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
@@ -104,7 +103,7 @@ func (s *storeService) Create(ctx context.Context, actor domain.Actor, in Create
 	}
 
 	store := domain.Store{
-		ID: uuid.Must(uuid.NewV7()), Name: name,
+		ID: uuid.NewV7(), Name: name,
 		Address: strings.TrimSpace(in.Address), Phone: in.Phone, Whatsapp: in.Whatsapp, NPWP: in.NPWP,
 		City: strings.TrimSpace(in.City), Province: strings.TrimSpace(in.Province),
 		Timezone: tz, Currency: "IDR", TaxRateBP: 1100,
@@ -118,7 +117,7 @@ func (s *storeService) Create(ctx context.Context, actor domain.Actor, in Create
 		}
 		// The creator becomes the owner so the new store is immediately usable.
 		if _, err := repos.Member.Create(ctx, domain.StoreMember{
-			ID: uuid.Must(uuid.NewV7()), StoreID: store.ID, UserID: actor.UserID,
+			ID: uuid.NewV7(), StoreID: store.ID, UserID: actor.UserID,
 			Role: domain.RoleOwner, Status: "active",
 		}); err != nil {
 			return err

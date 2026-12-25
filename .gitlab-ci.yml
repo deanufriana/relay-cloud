@@ -71,6 +71,12 @@ unit:
   script:
     - go test ./... -short -count=1
 
+vulncheck:
+  stage: lint
+  script:
+    - go install golang.org/x/vuln/cmd/govulncheck@latest
+    - "$(go env GOPATH)/bin/govulncheck" ./...
+
 integration:
   stage: test
   # A throwaway Postgres as a service, not a testcontainers container. `tags: [docker]`

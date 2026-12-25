@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
 	"gitlab.com/pos-system3031735/server/internal/domain"
@@ -350,7 +350,7 @@ func storeIDParam(c *gin.Context) (uuid.UUID, bool) {
 	if err != nil {
 		httpx.Fail(c, domain.NewValidation("invalid storeId",
 			domain.FieldError{Field: "storeId", Message: "must be a uuid"}))
-		return uuid.Nil, false
+		return uuid.Nil(), false
 	}
 	return id, true
 }

@@ -3,9 +3,9 @@ package httpx
 import (
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // Header and context keys shared by the middleware chain (§8.7).
@@ -18,9 +18,6 @@ const (
 	HeaderRetryAfter   = "Retry-After"
 	CtxRequestID       = "requestID"
 	CtxActor           = "actor"
-	CtxStoreID         = "storeID"
-	CtxDeviceID        = "deviceID"
-	CtxIdempotencyKey  = "idempotencyKey"
 )
 
 // RequestID returns the current request id, or "" outside the middleware chain.
@@ -39,10 +36,7 @@ func RequestID(c *gin.Context) string {
 // NewRequestID mints a UUIDv7 request id. UUIDv7 keeps ids roughly ordered by time,
 // which makes log searching far easier than a random v4.
 func NewRequestID() string {
-	if v, err := uuid.NewV7(); err == nil {
-		return v.String()
-	}
-	return uuid.NewString()
+	return uuid.NewV7().String()
 }
 
 // RateLimiter is an in-process fixed-window limiter.

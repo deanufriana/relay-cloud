@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/money"
@@ -257,7 +256,7 @@ func (s *settingsService) Update(
 				return err
 			}
 			rows = append(rows, repository.SettingRow{
-				ID: uuid.Must(uuid.NewV7()), StoreID: actor.StoreID,
+				ID: uuid.NewV7(), StoreID: actor.StoreID,
 				GroupName: group, Key: key, Value: raw,
 			})
 			return nil

@@ -46,9 +46,9 @@ func TestValidatePassword(t *testing.T) {
 			if !errors.Is(err, domain.ErrValidation) {
 				t.Errorf("errors.Is(err, domain.ErrValidation) = false, want true")
 			}
-			var ve *domain.ValidationError
-			if !errors.As(err, &ve) {
-				t.Fatalf("errors.As(err, *ValidationError) = false, want true")
+			ve, ok := errors.AsType[*domain.ValidationError](err)
+			if !ok {
+				t.Fatalf("errors.AsType[*ValidationError](err) = false, want true")
 			}
 			if len(ve.Fields) != 1 || ve.Fields[0].Field != "password" {
 				t.Errorf("Fields = %+v, want exactly one FieldError on \"password\"", ve.Fields)

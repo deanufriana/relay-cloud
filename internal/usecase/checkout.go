@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
@@ -89,7 +88,7 @@ func (s *txnService) Checkout(
 	// The transaction id is minted here because the client may have chosen it: an offline
 	// terminal's id is already the sync key (§7.2), so letting the client pick it means the
 	// synced row and the offline row are the same row rather than two.
-	txnID := uuid.Must(uuid.NewV7())
+	txnID := uuid.NewV7()
 	if in.ClientID != nil {
 		txnID = *in.ClientID
 	}
@@ -337,7 +336,7 @@ func validateBasket(in domain.CheckoutInput) error {
 	}
 	seen := map[uuid.UUID]bool{}
 	for i, item := range in.Items {
-		if item.ProductID == uuid.Nil {
+		if item.ProductID == uuid.Nil() {
 			fields = append(fields, domain.FieldError{
 				Field: fmt.Sprintf("items[%d].productId", i), Message: "is required",
 			})

@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/pkg/money"
@@ -115,7 +114,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		sellPrice := product.SellPrice
 		lines = append(lines, money.Line{Price: sellPrice, Qty: item.Qty})
 		checkoutItems = append(checkoutItems, repository.CheckoutItem{
-			ID:          uuid.Must(uuid.NewV7()),
+			ID:          uuid.NewV7(),
 			ProductID:   &product.ID,
 			ProductCode: product.Code,
 			ProductName: product.Name,
@@ -166,7 +165,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			continue
 		}
 		movements = append(movements, domain.Movement{
-			ID:        uuid.Must(uuid.NewV7()),
+			ID:        uuid.NewV7(),
 			StoreID:   in.StoreID,
 			ProductID: *item.ProductID,
 			Type:      domain.MovementSale,

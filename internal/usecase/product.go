@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
@@ -80,7 +79,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 		return domain.Product{}, err
 	}
 
-	id := uuid.Must(uuid.NewV7())
+	id := uuid.NewV7()
 	if in.ID != nil {
 		id = *in.ID
 	}
@@ -133,7 +132,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 				})
 			}
 			_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-				ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+				ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 				Action: "product.create", EntityType: "product", EntityID: &created.ID,
 				After: jsonRaw(map[string]any{
 					"code": created.Code, "name": created.Name,
@@ -170,7 +169,7 @@ func (s *productService) createWithStock(
 
 		if openingStock > 0 {
 			if _, err := repos.Stock.ApplyStockChange(ctx, domain.Movement{
-				ID:        uuid.Must(uuid.NewV7()),
+				ID:        uuid.NewV7(),
 				StoreID:   actor.StoreID,
 				ProductID: p.ID,
 				Type:      domain.MovementInitial,
@@ -265,7 +264,7 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 		after["name"] = *in.Name
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: action, EntityType: "product", EntityID: &id,
 		Before: jsonRaw(map[string]any{
 			"sellPrice": before.SellPrice, "buyPrice": before.BuyPrice,
@@ -305,7 +304,7 @@ func (s *productService) Delete(ctx context.Context, actor domain.Actor, id uuid
 		note = "soft delete; product appears in transactions; history preserved by snapshots"
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
-		ID: uuid.Must(uuid.NewV7()), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "product.delete", EntityType: "product", EntityID: &id,
 		Before: jsonRaw(map[string]any{
 			"code": before.Code, "name": before.Name,

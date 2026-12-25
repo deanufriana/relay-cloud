@@ -155,42 +155,34 @@ func Fail(c *gin.Context, err error) {
 		RequestID: RequestID(c),
 	}
 
-	var ve *domain.ValidationError
-	var se *domain.StockError
-	var pe *domain.PriceChangedError
-	var de *domain.DuplicateError
-	var ce *domain.StateConflictError
-	var fe *domain.InvoiceFormatError
-
-	switch {
-	case errors.As(err, &ve):
+	if ve, ok := errors.AsType[*domain.ValidationError](err); ok {
 		p.Detail = ve.Message
 		p.Errors = ve.Fields
-	case errors.As(err, &se):
+	} else if se, ok := errors.AsType[*domain.StockError](err); ok {
 		p.Detail = "Stok tidak mencukupi untuk beberapa produk."
 		p.Extra = map[string]any{"items": se.Items}
-	case errors.As(err, &pe):
+	} else if pe, ok := errors.AsType[*domain.PriceChangedError](err); ok {
 		p.Detail = "Harga produk berubah."
 		p.Extra = map[string]any{
 			"productId": pe.ProductID, "productName": pe.ProductName,
 			"sentPrice": pe.SentPrice, "currentPrice": pe.CurrentPrice,
 		}
-	case errors.As(err, &de):
+	} else if de, ok := errors.AsType[*domain.DuplicateError](err); ok {
 		p.Detail = de.Error()
 		p.Errors = []domain.FieldError{{Field: de.Field, Message: de.Error()}}
-	case errors.As(err, &ce):
+	} else if ce, ok := errors.AsType[*domain.StateConflictError](err); ok {
 		p.Detail = ce.Message
-	case errors.As(err, &fe):
+	} else if fe, ok := errors.AsType[*domain.InvoiceFormatError](err); ok {
 		p.Detail = "Perubahan format invoice tidak cocok dengan nomor yang sudah terbit."
 		p.Extra = map[string]any{
 			"proposedFormat": fe.Format, "sampleInvoiceNo": fe.Sample,
 			"currentShape": fe.CurrentForm,
 		}
-	case status == http.StatusInternalServerError:
+	} else if status == http.StatusInternalServerError {
 		// The detail is intentionally generic; the requestId is the only handle an
 		// operator has, and it appears in the logs.
 		p.Detail = "Terjadi kesalahan pada server."
-	default:
+	} else {
 		p.Detail = err.Error()
 	}
 

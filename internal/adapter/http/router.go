@@ -14,9 +14,9 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
@@ -27,15 +27,13 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// Deps are everything the router needs. Explicit wiring, no container (§3.1).
+// Deps wires router dependencies explicitly (§3.1).
 type Deps struct {
 	Config config.Config
 
-	Auth  usecase.AuthUsecase
-	Store usecase.StoreUsecase
-	User  usecase.UserUsecase
-
-	// Phase 2: master data.
+	Auth      usecase.AuthUsecase
+	Store     usecase.StoreUsecase
+	User      usecase.UserUsecase
 	Catalogue usecase.CatalogueUsecase
 	Product   usecase.ProductUsecase
 	Stock     usecase.StockUsecase
@@ -43,22 +41,16 @@ type Deps struct {
 	Settings  usecase.SettingsUsecase
 	License   usecase.LicenseUsecase
 	Report    usecase.ReportUsecase
-	// Admin is the Super Admin surface. It is separate from Store/License because it crosses
-	// tenant boundaries on purpose, and a route wired to it must never resolve scope from the
-	// caller's current store.
-	Admin usecase.AdminUsecase
-	Idem  *usecase.IdempotencyGuard
+	Admin     usecase.AdminUsecase // cross-tenant; never scope from caller's store
+	Idem      *usecase.IdempotencyGuard
 
-	// Member is the narrow membership lookup the tenancy middleware uses.
 	Member MemberLookup
 
-	Health   *handler.HealthHandler
-	Metrics  *handler.MetricsHandler
-	Media    *handler.MediaHandler
-	Images   *handler.ImageHandler
-	MetricsR *httpx.Metrics
-
-	// OpenAPISpec is served verbatim at /openapi.yaml.
+	Health      *handler.HealthHandler
+	Metrics     *handler.MetricsHandler
+	Media       *handler.MediaHandler
+	Images      *handler.ImageHandler
+	MetricsR    *httpx.Metrics
 	OpenAPISpec []byte
 }
 
@@ -86,7 +78,7 @@ func New(d Deps) *gin.Engine {
 	r.Use(middleware.Logger())
 	// snake_case request keys are accepted alongside camelCase (§8). This must sit AFTER the
 	// recovery middleware so a malformed body cannot escape it, and BEFORE any handler binds.
-	r.Use(NormalizeRequestBody(12))
+	r.Use(NormaliseRequestBody(12))
 
 	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
 		// The panic value is deliberately not echoed to the client; it goes to the log
@@ -149,40 +141,47 @@ func New(d Deps) *gin.Engine {
 		r.GET("/media/*path", d.Media.Get)
 	}
 
-	// ------------------------------------------------------------- updater --
-	// Public by design: the desktop updater runs in the native process and has no API
-	// token. Signature verification of the artefact, not authentication, is the trust
-	// boundary. Registered outside v1 and before Authenticate/RateLimit, like /media.
-	//
-	// The manifest is no-store because it is the release commit point: a cached copy would
-	// keep a whole fleet pinned to an old version. Artefacts are versioned in their
-	// filenames, so they are immutable and may be cached forever.
+	// Public updater endpoints: verified by artifact signature, not auth.
 	if dir := d.Config.Updates.Dir; dir != "" {
-		manifest := func(c *gin.Context) {
-			// Set the type explicitly: ServeFile otherwise consults the host's mime.types,
-			// which differs between the dev machine and the distroless image.
-			c.Header("Content-Type", "application/json")
-			c.Header("Cache-Control", "no-store")
-			c.File(filepath.Join(dir, "latest.json"))
+		serveFromRoot := func(c *gin.Context, rootDir, name string) {
+			root, err := os.OpenRoot(rootDir)
+			if err != nil {
+				httpx.Fail(c, domain.ErrNotFound)
+				return
+			}
+			defer func() { _ = root.Close() }()
+			f, err := root.Open(name)
+			if err != nil {
+				httpx.Fail(c, domain.ErrNotFound)
+				return
+			}
+			defer func() { _ = f.Close() }()
+			info, err := f.Stat()
+			if err != nil || info.IsDir() {
+				httpx.Fail(c, domain.ErrNotFound)
+				return
+			}
+			http.ServeContent(c.Writer, c.Request, name, info.ModTime(), f)
 		}
 
-		// One flat file per release, named <app>_<version>_<arch>.<ext>. No subdirectories:
-		// the name check rejects separators, so it cannot escape the files directory.
+		manifest := func(c *gin.Context) {
+			c.Header("Content-Type", "application/json")
+			c.Header("Cache-Control", "no-store")
+			serveFromRoot(c, dir, "latest.json")
+		}
+
 		artefact := func(c *gin.Context) {
 			name := c.Param("name")
 			if !validUpdateName(name) {
 				httpx.Fail(c, domain.ErrNotFound)
 				return
 			}
-			// An updater downloads bytes, never renders them. Pinning octet-stream also
-			// keeps the answer identical on macOS (x-msdownload), Linux and distroless.
 			c.Header("Content-Type", "application/octet-stream")
 			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-			c.File(filepath.Join(dir, "files", name))
+			serveFromRoot(c, filepath.Join(dir, "files"), name)
 		}
 
-		// HEAD as well as GET: `curl -I` is the documented health check, and a HEAD that
-		// fell through to NoRoute would report a healthy release as missing.
+		// HEAD required for `curl -I` health checks.
 		r.GET("/updates/latest.json", manifest)
 		r.HEAD("/updates/latest.json", manifest)
 		r.GET("/updates/files/:name", artefact)
@@ -408,14 +407,14 @@ func maxBodyMiddleware(max int64) gin.HandlerFunc {
 	}
 }
 
-// NormalizeRequestBody rewrites snake_case JSON keys to lowerCamelCase so a client may
+// NormaliseRequestBody rewrites snake_case JSON keys to lowerCamelCase so a client may
 // send either form (§8). It runs only on requests with a JSON body and never touches
 // values, so a product name containing "user_id" is unaffected.
 //
 // maxDepth is how many levels of nesting are rewritten. A body nested deeper than that is
 // passed through unnormalised rather than recursed into: the API's own payloads are one or
 // two levels deep, and an unbounded walk is a stack-overflow vector on hostile input.
-func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
+func NormaliseRequestBody(maxDepth int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body == nil || c.Request.Method == http.MethodGet ||
 			c.Request.Method == http.MethodDelete || c.Request.Method == http.MethodHead {
@@ -433,8 +432,7 @@ func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBytes)
 		raw, err := io.ReadAll(c.Request.Body)
 		if err != nil {
-			var maxErr *http.MaxBytesError
-			if strings.Contains(err.Error(), "http: request body too large") || errors.As(err, &maxErr) {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok || strings.Contains(err.Error(), "http: request body too large") {
 				httpx.Fail(c, domain.ErrPayloadTooLarge)
 				return
 			}
@@ -455,7 +453,7 @@ func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		normalised := normalizeKeys(generic, 0, maxDepth)
+		normalised := normaliseKeys(generic, 0, maxDepth)
 		out, err := json.Marshal(normalised)
 		if err != nil {
 			httpx.Fail(c, domain.ErrValidation)
@@ -467,7 +465,7 @@ func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
 	}
 }
 
-func normalizeKeys(v any, depth, maxDepth int) any {
+func normaliseKeys(v any, depth, maxDepth int) any {
 	if depth >= maxDepth {
 		return v
 	}
@@ -475,12 +473,12 @@ func normalizeKeys(v any, depth, maxDepth int) any {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, val := range t {
-			out[snakeToCamel(k)] = normalizeKeys(val, depth+1, maxDepth)
+			out[snakeToCamel(k)] = normaliseKeys(val, depth+1, maxDepth)
 		}
 		return out
 	case []any:
 		for i := range t {
-			t[i] = normalizeKeys(t[i], depth+1, maxDepth)
+			t[i] = normaliseKeys(t[i], depth+1, maxDepth)
 		}
 		return t
 	default:
@@ -493,10 +491,14 @@ func snakeToCamel(s string) string {
 	if !strings.Contains(s, "_") {
 		return s
 	}
-	parts := strings.Split(s, "_")
 	var b strings.Builder
-	b.WriteString(strings.ToLower(parts[0]))
-	for _, p := range parts[1:] {
+	first := true
+	for p := range strings.SplitSeq(s, "_") {
+		if first {
+			b.WriteString(strings.ToLower(p))
+			first = false
+			continue
+		}
 		if p == "" {
 			continue
 		}
@@ -515,7 +517,7 @@ func Server(ctx context.Context, addr string, handler http.Handler, shutdownTime
 		IdleTimeout:       120 * time.Second,
 	}
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			panic(err)
 		}
 	}()

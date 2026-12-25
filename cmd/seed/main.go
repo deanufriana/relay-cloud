@@ -14,8 +14,7 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
 	"gitlab.com/pos-system3031735/server/internal/config"
@@ -77,7 +76,7 @@ func run(force bool) error {
 		{"senja.kasir2", domain.RoleKasir, "Dewi Lestari"},
 	}
 
-	storeID := uuid.Must(uuid.NewV7())
+	storeID := uuid.NewV7()
 	hash, err := tokens.HashPassword(demoPassword)
 	if err != nil {
 		return err
@@ -105,7 +104,7 @@ func run(force bool) error {
 
 		for _, u := range users {
 			user, err := repos.User.Create(ctx, domain.User{
-				ID:           uuid.Must(uuid.NewV7()),
+				ID:           uuid.NewV7(),
 				Username:     u.handle,
 				Email:        u.handle + "@senja.store",
 				FullName:     u.full,
@@ -117,7 +116,7 @@ func run(force bool) error {
 				return fmt.Errorf("create user %s: %w", u.handle, err)
 			}
 			if _, err := repos.Member.Create(ctx, domain.StoreMember{
-				ID: uuid.Must(uuid.NewV7()), StoreID: storeID, UserID: user.ID,
+				ID: uuid.NewV7(), StoreID: storeID, UserID: user.ID,
 				Role: u.role, Status: "active",
 			}); err != nil {
 				return fmt.Errorf("membership for %s: %w", u.handle, err)
@@ -126,13 +125,13 @@ func run(force bool) error {
 
 		// One terminal, so the sync and shift features have something to attach to.
 		if _, err := repos.Device.Create(ctx, domain.Device{
-			ID: uuid.Must(uuid.NewV7()), StoreID: storeID,
+			ID: uuid.NewV7(), StoreID: storeID,
 			Name: "Kasir Utama", Platform: "web", AppVersion: "1.0.0",
 		}); err != nil {
 			return fmt.Errorf("create device: %w", err)
 		}
 		if _, err := repos.Device.Create(ctx, domain.Device{
-			ID: uuid.Must(uuid.NewV7()), StoreID: storeID,
+			ID: uuid.NewV7(), StoreID: storeID,
 			Name: "Kasir 2", Platform: "web", AppVersion: "1.0.0",
 		}); err != nil {
 			return fmt.Errorf("create device: %w", err)
