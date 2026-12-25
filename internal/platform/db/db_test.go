@@ -20,7 +20,7 @@ func TestRetryable(t *testing.T) {
 		{"nil", nil, false},
 		{"generic error", errors.New("boom"), false},
 		{"unique violation", &pgconn.PgError{Code: "23505"}, false},
-		{"serialization failure", &pgconn.PgError{Code: "40001"}, true},
+		{"serialisation failure", &pgconn.PgError{Code: "40001"}, true},
 		{"wrapped deadlock", fmt.Errorf("tx: %w", &pgconn.PgError{Code: "40P01"}), true},
 	}
 	for _, tc := range tests {

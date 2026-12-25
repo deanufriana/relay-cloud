@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -48,9 +49,7 @@ func NewLocalDisk(opts LocalOptions) (*LocalDisk, error) {
 	if err := os.MkdirAll(opts.Root, 0o750); err != nil {
 		return nil, fmt.Errorf("storage: create root: %w", err)
 	}
-	if opts.MediaPrefix == "" {
-		opts.MediaPrefix = "/media"
-	}
+	opts.MediaPrefix = cmp.Or(opts.MediaPrefix, "/media")
 	if opts.URLTTL <= 0 {
 		opts.URLTTL = 10 * time.Minute
 	}

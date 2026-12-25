@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -29,10 +30,7 @@ func (s *adminService) ProvisionTenant(
 		return TenantDetail{}, domain.NewValidation("store name is required",
 			domain.FieldError{Field: "store.name", Message: "is required"})
 	}
-	tz := in.Store.Timezone
-	if tz == "" {
-		tz = "Asia/Jakarta"
-	}
+	tz := cmp.Or(in.Store.Timezone, "Asia/Jakarta")
 	if _, err := time.LoadLocation(tz); err != nil {
 		return TenantDetail{}, domain.NewValidation("unknown timezone",
 			domain.FieldError{Field: "store.timezone", Message: tz})

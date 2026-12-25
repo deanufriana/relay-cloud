@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -46,17 +47,13 @@ func NormaliseCode(s string) string {
 
 // FormatGeneratedCode formats auto-generated product codes as BRG-001 (§6.3).
 func FormatGeneratedCode(n int64) string {
-	if n < 1 {
-		n = 1
-	}
+	n = max(n, 1)
 	return fmt.Sprintf("BRG-%03d", n)
 }
 
 // UniqueSlug appends a numeric suffix on collision (§9.4).
 func UniqueSlug(base string, exists func(slug string) (bool, error)) (string, error) {
-	if base == "" {
-		base = "item"
-	}
+	base = cmp.Or(base, "item")
 	taken, err := exists(base)
 	if err != nil {
 		return "", err

@@ -4,7 +4,7 @@ package integration
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -185,7 +185,7 @@ func (h *harness) do(method, path, token string, body any) (int, map[string]any)
 	defer func() { _ = resp.Body.Close() }()
 
 	var out map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = json.UnmarshalRead(resp.Body, &out)
 	return resp.StatusCode, out
 }
 
@@ -225,7 +225,7 @@ func (h *harness) doHeaders(method, path, token string, headers map[string]strin
 	defer func() { _ = resp.Body.Close() }()
 
 	var out map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = json.UnmarshalRead(resp.Body, &out)
 	return resp.StatusCode, resp.Header, out
 }
 
@@ -725,7 +725,7 @@ func TestSnakeCaseInputIsAccepted(t *testing.T) {
 		t.Fatalf("snake_case body = %d", resp.StatusCode)
 	}
 	var body map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &body); err != nil {
 		t.Fatal(err)
 	}
 	if body["invoiceSeqWidth"] != float64(6) {

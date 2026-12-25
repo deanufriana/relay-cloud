@@ -3,7 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -223,7 +223,7 @@ func (s *licenseService) sign(view *LicenseView) error {
 		GraceUntil:  view.GraceUntil,
 		IssuedAt:    view.IssuedAt,
 	}
-	body, err := json.Marshal(payload)
+	body, err := json.Marshal(payload, json.Deterministic(true))
 	if err != nil {
 		return err
 	}

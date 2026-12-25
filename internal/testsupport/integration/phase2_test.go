@@ -4,7 +4,7 @@ package integration
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -683,7 +683,7 @@ func (h *harness) doUpload(path, token, fieldName, fileName string, data []byte)
 	defer func() { _ = resp.Body.Close() }()
 
 	var out map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = json.UnmarshalRead(resp.Body, &out)
 	return resp.StatusCode, out
 }
 

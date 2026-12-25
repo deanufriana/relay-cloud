@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,10 +94,7 @@ func (s *storeService) Create(ctx context.Context, actor domain.Actor, in Create
 		return domain.Store{}, domain.NewValidation("store name is required",
 			domain.FieldError{Field: "name", Message: "is required"})
 	}
-	tz := in.Timezone
-	if tz == "" {
-		tz = "Asia/Jakarta"
-	}
+	tz := cmp.Or(in.Timezone, "Asia/Jakarta")
 	if _, err := time.LoadLocation(tz); err != nil {
 		return domain.Store{}, domain.NewValidation("unknown timezone",
 			domain.FieldError{Field: "timezone", Message: tz})

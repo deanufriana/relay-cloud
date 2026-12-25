@@ -2,8 +2,8 @@ package httpx
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -73,9 +73,7 @@ type PageQuery struct {
 func ParsePage(c *gin.Context, maxPerPage int) PageQuery {
 	page := atoiDefault(c.Query("page"), 1)
 	perPage := atoiDefault(c.Query("perPage"), 20)
-	if page < 1 {
-		page = 1
-	}
+	page = max(page, 1)
 	if perPage < 1 {
 		perPage = 20
 	}

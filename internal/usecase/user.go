@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -124,10 +125,7 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	if err := validation.ValidatePassword(in.Password); err != nil {
 		fields = append(fields, domain.FieldError{Field: "password", Message: err.Error()})
 	}
-	role := in.Role
-	if role == "" {
-		role = domain.RoleKasir
-	}
+	role := cmp.Or(in.Role, domain.RoleKasir)
 	if !role.Valid() {
 		fields = append(fields, domain.FieldError{Field: "role", Message: string(in.Role)})
 	}

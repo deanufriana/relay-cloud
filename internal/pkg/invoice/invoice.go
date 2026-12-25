@@ -62,9 +62,7 @@ func Render(format string, t time.Time, seq int64, seqWidth int) (string, error)
 	if err := Validate(format); err != nil {
 		return "", err
 	}
-	if seq < 1 {
-		seq = 1
-	}
+	seq = max(seq, 1)
 	if seqWidth < 1 || seqWidth > 10 {
 		seqWidth = DefaultSeqWidth
 	}

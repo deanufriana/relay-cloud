@@ -4,7 +4,7 @@
 package httpx
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strings"
@@ -57,7 +57,7 @@ func (p Problem) MarshalJSON() ([]byte, error) {
 			base[k] = v
 		}
 	}
-	return json.Marshal(base)
+	return json.Marshal(base, json.Deterministic(true))
 }
 
 // Code catalogue from §8.3. Keep in sync with api/openapi.yaml.

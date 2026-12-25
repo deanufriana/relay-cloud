@@ -425,9 +425,7 @@ func (s *reportService) TopProducts(
 	if limit <= 0 {
 		limit = 10
 	}
-	if limit > MaxTopProducts {
-		limit = MaxTopProducts
-	}
+	limit = min(limit, MaxTopProducts)
 	slices, err := s.repos.Report.TopProducts(ctx, actor.StoreID, from, to, limit)
 	if err != nil {
 		return nil, err

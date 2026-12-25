@@ -1,7 +1,7 @@
 package postgres
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -84,8 +84,7 @@ func uuidPtr(p pgtype.UUID) *uuid.UUID {
 	if !p.Valid {
 		return nil
 	}
-	u := uuid.UUID(p.Bytes)
-	return &u
+	return new(uuid.UUID(p.Bytes))
 }
 
 func uuidOrNilPtr(u *uuid.UUID) pgtype.UUID {
@@ -164,8 +163,7 @@ func tsPtr(p pgtype.Timestamptz) *time.Time {
 	if !p.Valid {
 		return nil
 	}
-	t := p.Time.UTC()
-	return &t
+	return new(p.Time.UTC())
 }
 
 // numericToBP converts stores.tax_rate (numeric(5,4)) into basis points without ever

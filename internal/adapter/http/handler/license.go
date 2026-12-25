@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"strings"
 	"time"
 	"uuid"
@@ -24,13 +25,7 @@ func NewLicenseHandler(license usecase.LicenseUsecase) *LicenseHandler {
 
 // deviceUUID reads X-Device-Id, route param, or bodyDeviceID (avoid re-binding body after EOF).
 func deviceUUID(c *gin.Context, bodyDeviceID string) (uuid.UUID, error) {
-	raw := c.GetHeader(httpx.HeaderDeviceID)
-	if raw == "" {
-		raw = c.Param("deviceId")
-	}
-	if raw == "" {
-		raw = bodyDeviceID
-	}
+	raw := cmp.Or(c.GetHeader(httpx.HeaderDeviceID), c.Param("deviceId"), bodyDeviceID)
 	if raw == "" {
 		return uuid.Nil(), domain.NewValidation("deviceId is required",
 			domain.FieldError{Field: "deviceId", Message: "a licence is held by a terminal, so its id is required"})

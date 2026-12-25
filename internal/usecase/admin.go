@@ -313,15 +313,11 @@ var syncStates = []string{"none", "blocked", "never", "stale", "healthy"}
 // offsetPage normalises directory pagination: BR-002 fixes the default at 20 and the ceiling at
 // 100, and an out-of-range request is clamped rather than refused so a stale bookmark still loads.
 func offsetPage(page, perPage int) (int, int) {
-	if page < 1 {
-		page = 1
-	}
+	page = max(page, 1)
 	if perPage < 1 {
 		perPage = 20
 	}
-	if perPage > MaxAdminPerPage {
-		perPage = MaxAdminPerPage
-	}
+	perPage = min(perPage, MaxAdminPerPage)
 	return page, perPage
 }
 
@@ -343,7 +339,7 @@ func strPtrIfSet(s string) *string {
 	if strings.TrimSpace(s) == "" {
 		return nil
 	}
-	return &s
+	return new(s)
 }
 
 func derefTime(t *time.Time) time.Time {

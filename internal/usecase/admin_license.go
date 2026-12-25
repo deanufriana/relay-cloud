@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -198,17 +199,11 @@ func (s *adminService) ListLicenseKeys(
 // using, and the operator can release a seat explicitly instead.
 func buildLicense(storeID uuid.UUID, in SetLicenseInput, now time.Time) (domain.License, error) {
 	var fields []domain.FieldError
-	plan := in.Plan
-	if plan == "" {
-		plan = domain.PlanStandard
-	}
+	plan := cmp.Or(in.Plan, domain.PlanStandard)
 	if plan != domain.PlanTrial && plan != domain.PlanStandard {
 		fields = append(fields, domain.FieldError{Field: "plan", Message: "must be trial or standard"})
 	}
-	mode := in.Mode
-	if mode == "" {
-		mode = domain.ModeOnline
-	}
+	mode := cmp.Or(in.Mode, domain.ModeOnline)
 	if mode != domain.ModeOffline && mode != domain.ModeOnline {
 		fields = append(fields, domain.FieldError{Field: "mode", Message: "must be offline or online"})
 	}

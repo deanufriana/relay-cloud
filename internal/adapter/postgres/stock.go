@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
+	"strconv"
 	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
@@ -178,29 +180,8 @@ func (r *stockRepo) recordOversellConflict(ctx context.Context, m domain.Movemen
 }
 
 func appendOversellNote(note string, projected, current int) string {
-	if note == "" {
-		note = "oversell"
-	}
-	return note + " (intended stock " + itoa(projected) + ", clamped-from-unavailable " + itoa(current) + ")"
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	if neg {
-		return "-" + string(b)
-	}
-	return string(b)
+	note = cmp.Or(note, "oversell")
+	return note + " (intended stock " + strconv.Itoa(projected) + ", clamped-from-unavailable " + strconv.Itoa(current) + ")"
 }
 
 func movementFrom(row dbgen.StockMovement) domain.StockMovement {

@@ -1,8 +1,9 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -331,10 +332,7 @@ func validateBasket(in domain.CheckoutInput) error {
 }
 
 func normaliseDiscountType(s string) string {
-	if s == "" {
-		return string(money.DiscountPercent)
-	}
-	return s
+	return cmp.Or(s, string(money.DiscountPercent))
 }
 
 // cashierName falls back to the user row because the JWT omits the display name.

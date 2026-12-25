@@ -174,9 +174,7 @@ func (r *txnRepo) List(ctx context.Context, storeID uuid.UUID, f domain.TxnFilte
 	if limit <= 0 {
 		limit = 50
 	}
-	if limit > 500 {
-		limit = 500
-	}
+	limit = min(limit, 500)
 
 	rows, err := r.q.ListTransactions(ctx, dbgen.ListTransactionsParams{
 		StoreID:       toUUID(storeID),

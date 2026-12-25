@@ -2,6 +2,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -173,9 +174,7 @@ func (c *Config) Validate() error {
 	default:
 		problems = append(problems, "STORAGE_DRIVER must be local")
 	}
-	if c.Storage.MediaSigningKey == "" {
-		c.Storage.MediaSigningKey = c.Auth.JWTSecret
-	}
+	c.Storage.MediaSigningKey = cmp.Or(c.Storage.MediaSigningKey, c.Auth.JWTSecret)
 	if c.Env == "production" && c.Auth.DevResetTokenLogging {
 		problems = append(problems, "DEV_RESET_TOKEN_LOGGING must be off in production")
 	}

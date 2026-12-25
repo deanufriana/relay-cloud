@@ -1,6 +1,7 @@
 package architecture
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -122,9 +123,7 @@ func TestOpenAPISpecCoversEveryRoute(t *testing.T) {
 		// gin spells a path param ":id"; OpenAPI spells it "{id}".
 		path := regexp.MustCompile(`:([A-Za-z0-9_]+)`).ReplaceAllString(r.Path, "{$1}")
 		path = strings.TrimPrefix(path, base)
-		if path == "" {
-			path = "/"
-		}
+		path = cmp.Or(path, "/")
 		if !documented[r.Method+" "+path] {
 			t.Errorf("route %s %s is registered but not documented in %s.\n"+
 				"Add it to docs/openapi.yaml: an undocumented endpoint is invisible to every client.",

@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"net/netip"
 	"uuid"
 
@@ -85,7 +85,7 @@ func nullableJSON(b []byte) []byte {
 		return nil
 	}
 	// Validate before storing: a diff that is not valid JSON would be unreadable later.
-	if !json.Valid(b) {
+	if !jsontext.Value(b).IsValid() {
 		return nil
 	}
 	return b

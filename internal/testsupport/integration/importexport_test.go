@@ -4,7 +4,7 @@ package integration
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -313,5 +313,5 @@ func (e *importEnv) importCSVAs(t *testing.T, token, filename, content string) (
 // decodeJSON reads a response body into out.
 func decodeJSON(resp *http.Response, out any) error {
 	defer func() { _ = resp.Body.Close() }()
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.UnmarshalRead(resp.Body, out)
 }

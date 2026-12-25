@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -80,10 +81,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
-	handle := in.Username
-	if handle == "" {
-		handle = in.Email
-	}
+	handle := cmp.Or(in.Username, in.Email)
 
 	res, err := h.auth.Login(ctx, usecase.LoginInput{
 		Handle:   handle,
@@ -263,6 +261,5 @@ func rolePtr(s *string) *domain.Role {
 	if s == nil || *s == "" {
 		return nil
 	}
-	r := domain.Role(*s)
-	return &r
+	return new(domain.Role(*s))
 }

@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"uuid"
 
@@ -106,10 +107,7 @@ func (r *storeRepo) ListAll(ctx context.Context) ([]domain.Store, error) {
 // registrationSource defaults to self_service because that is what every write path means by
 // "no opinion": a row only says manual when an operator created it through /admin/stores.
 func registrationSource(s string) string {
-	if s == "" {
-		return "self_service"
-	}
-	return s
+	return cmp.Or(s, "self_service")
 }
 
 // textOrEmpty sends an empty string as NULL, so an unfilled optional column stays absent

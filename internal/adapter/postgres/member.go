@@ -160,14 +160,10 @@ func (r *memberRepo) CountActiveOwners(ctx context.Context, storeID uuid.UUID) (
 
 // offsetBounds clamps 1-based page params to LIMIT/OFFSET (§8.4).
 func offsetBounds(page, perPage int) (limit, offset int) {
-	if page < 1 {
-		page = 1
-	}
+	page = max(page, 1)
 	if perPage < 1 {
 		perPage = 20
 	}
-	if perPage > 100 {
-		perPage = 100
-	}
+	perPage = min(perPage, 100)
 	return perPage, (page - 1) * perPage
 }

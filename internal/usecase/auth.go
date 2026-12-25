@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -190,10 +191,7 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 	if err != nil {
 		return nil, err
 	}
-	tz := in.Store.Timezone
-	if tz == "" {
-		tz = "Asia/Jakarta"
-	}
+	tz := cmp.Or(in.Store.Timezone, "Asia/Jakarta")
 
 	store := domain.Store{
 		ID:              storeID,

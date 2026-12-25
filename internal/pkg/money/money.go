@@ -68,9 +68,7 @@ func Discount(subtotal int64, kind DiscountKind, value int64) int64 {
 	}
 	switch kind {
 	case DiscountPercent:
-		if value > 100 {
-			value = 100
-		}
+		value = min(value, 100)
 		return Percent(subtotal, value)
 	default: // fixed
 		if value > subtotal {

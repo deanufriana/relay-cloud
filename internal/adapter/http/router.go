@@ -4,7 +4,7 @@ package http
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -127,7 +127,7 @@ func New(d Deps) *gin.Engine {
 		r.GET("/media/*path", d.Media.Get)
 	}
 
-	// Public updater endpoints: verified by artifact signature, not auth.
+	// Public updater endpoints: verified by artefact signature, not auth.
 	if dir := d.Config.Updates.Dir; dir != "" {
 		serveFromRoot := func(c *gin.Context, rootDir, name string) {
 			root, err := os.OpenRoot(rootDir)

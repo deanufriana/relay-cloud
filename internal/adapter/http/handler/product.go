@@ -3,7 +3,8 @@ package handler
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"strconv"
@@ -203,7 +204,7 @@ func (h *ProductHandler) Update(c *gin.Context) {
 	}
 	// Detect explicit JSON null keys so {"categoryId": null} clears the reference instead
 	// of looking identical to an omitted field.
-	var rawKeys map[string]json.RawMessage
+	var rawKeys map[string]jsontext.Value
 	_ = json.Unmarshal(rawBody, &rawKeys)
 	isExplicitNull := func(field string) bool {
 		val, exists := rawKeys[field]
@@ -439,8 +440,5 @@ func limitParam(c *gin.Context, def int) int {
 	if err != nil || n < 1 {
 		return def
 	}
-	if n > 500 {
-		n = 500
-	}
-	return n
+	return min(n, 500)
 }

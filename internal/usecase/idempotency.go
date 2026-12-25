@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"time"
 	"uuid"
@@ -34,7 +35,7 @@ type Request struct {
 
 type Outcome struct {
 	Status   int
-	Body     json.RawMessage
+	Body     jsontext.Value
 	Replayed bool
 }
 
@@ -133,16 +134,16 @@ func HashBody(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func mustJSON(v any) json.RawMessage {
+func mustJSON(v any) jsontext.Value {
 	if v == nil {
-		return json.RawMessage(`null`)
+		return jsontext.Value(`null`)
 	}
-	if raw, ok := v.(json.RawMessage); ok {
+	if raw, ok := v.(jsontext.Value); ok {
 		return raw
 	}
-	raw, err := json.Marshal(v)
+	raw, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
-		return json.RawMessage(`null`)
+		return jsontext.Value(`null`)
 	}
 	return raw
 }

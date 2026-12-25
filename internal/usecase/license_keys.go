@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -21,18 +22,12 @@ func (s *licenseService) Activate(
 		return LicenseView{}, err
 	}
 
-	plan := in.Plan
-	if plan == "" {
-		plan = domain.PlanStandard
-	}
+	plan := cmp.Or(in.Plan, domain.PlanStandard)
 	if plan != domain.PlanTrial && plan != domain.PlanStandard {
 		return LicenseView{}, domain.NewValidation("unknown plan",
 			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
 	}
-	mode := in.Mode
-	if mode == "" {
-		mode = domain.ModeOnline
-	}
+	mode := cmp.Or(in.Mode, domain.ModeOnline)
 	if mode != domain.ModeOffline && mode != domain.ModeOnline {
 		return LicenseView{}, domain.NewValidation("unknown mode",
 			domain.FieldError{Field: "mode", Message: "must be offline or online"})
@@ -193,18 +188,12 @@ func (s *licenseService) CreateKey(
 	if !actor.IsSuperAdmin {
 		return IssuedKey{}, domain.ErrForbidden
 	}
-	plan := in.Plan
-	if plan == "" {
-		plan = domain.PlanStandard
-	}
+	plan := cmp.Or(in.Plan, domain.PlanStandard)
 	if plan != domain.PlanTrial && plan != domain.PlanStandard {
 		return IssuedKey{}, domain.NewValidation("unknown plan",
 			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
 	}
-	mode := in.Mode
-	if mode == "" {
-		mode = domain.ModeOnline
-	}
+	mode := cmp.Or(in.Mode, domain.ModeOnline)
 	if mode != domain.ModeOffline && mode != domain.ModeOnline {
 		return IssuedKey{}, domain.NewValidation("unknown mode",
 			domain.FieldError{Field: "mode", Message: "must be offline or online"})
@@ -247,18 +236,12 @@ func (s *licenseService) Grant(
 			domain.FieldError{Field: "storeId", Message: "a grant names the store it applies to"})
 	}
 
-	plan := in.Plan
-	if plan == "" {
-		plan = domain.PlanStandard
-	}
+	plan := cmp.Or(in.Plan, domain.PlanStandard)
 	if plan != domain.PlanTrial && plan != domain.PlanStandard {
 		return domain.License{}, domain.NewValidation("unknown plan",
 			domain.FieldError{Field: "plan", Message: "must be trial or standard"})
 	}
-	mode := in.Mode
-	if mode == "" {
-		mode = domain.ModeOnline
-	}
+	mode := cmp.Or(in.Mode, domain.ModeOnline)
 	if mode != domain.ModeOffline && mode != domain.ModeOnline {
 		return domain.License{}, domain.NewValidation("unknown mode",
 			domain.FieldError{Field: "mode", Message: "must be offline or online"})

@@ -137,10 +137,7 @@ func UserKey(c *gin.Context) string {
 }
 
 func itoa(n int) string {
-	if n < 1 {
-		n = 1
-	}
-	return strconv.Itoa(n)
+	return strconv.Itoa(max(n, 1))
 }
 
 func Authenticator(auth usecase.AuthUsecase) gin.HandlerFunc {

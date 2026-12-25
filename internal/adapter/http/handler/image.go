@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"io"
 	"path"
 	"strings"
@@ -23,9 +24,7 @@ type ImageHandler struct {
 }
 
 func NewImageHandler(store storage.Storage, products usecase.ProductUsecase, maxSize int64, prefix string) *ImageHandler {
-	if prefix == "" {
-		prefix = "products"
-	}
+	prefix = cmp.Or(prefix, "products")
 	return &ImageHandler{store: store, usecase: products, maxSize: maxSize, prefix: prefix}
 }
 
