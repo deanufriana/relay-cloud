@@ -73,7 +73,7 @@ func (h *TxnHandler) Checkout(c *gin.Context) {
 		Key:      key,
 		Body:     in,
 	}, func(ctx context.Context) (int, any, error) {
-		result, err := h.txn.Checkout(ctx, actor, h.idem, key, domain.CheckoutInput{
+		result, err := h.txn.Checkout(ctx, actor, domain.CheckoutInput{
 			Items:           items,
 			DiscountType:    in.DiscountType,
 			DiscountValue:   in.DiscountValue,
@@ -283,7 +283,7 @@ func (h *TxnHandler) Void(c *gin.Context) {
 		Key:      key,
 		Body:     map[string]any{"transactionId": id.String(), "reason": in.Reason},
 	}, func(ctx context.Context) (int, any, error) {
-		txn, err := h.txn.Void(ctx, actor, h.idem, key, id, in.Reason)
+		txn, err := h.txn.Void(ctx, actor, id, in.Reason)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -324,7 +324,7 @@ func (h *TxnHandler) Refund(c *gin.Context) {
 		Key:      key,
 		Body:     map[string]any{"transactionId": id.String(), "reason": in.Reason, "items": in.Items},
 	}, func(ctx context.Context) (int, any, error) {
-		txn, err := h.txn.Refund(ctx, actor, h.idem, key, domain.RefundInput{
+		txn, err := h.txn.Refund(ctx, actor, domain.RefundInput{
 			TxnID:  id,
 			Items:  lines,
 			Reason: in.Reason,

@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -22,7 +21,7 @@ import (
 // that grants it, which is the point.
 func (h *harness) superAdminToken(t *testing.T, token, userID string) string {
 	t.Helper()
-	if err := h.dbx.Repository().User.SetSuperAdmin(context.Background(), mustUUID(t, userID), true); err != nil {
+	if err := h.dbx.Repository().User.SetSuperAdmin(t.Context(), mustUUID(t, userID), true); err != nil {
 		t.Fatalf("grant super admin: %v", err)
 	}
 	// Re-login: the flag is read at login, so the old token cannot gain it.
@@ -40,7 +39,7 @@ func (h *harness) superAdminToken(t *testing.T, token, userID string) string {
 
 func (h *harness) usernameOf(t *testing.T, userID string) string {
 	t.Helper()
-	u, err := h.dbx.Repository().User.Get(context.Background(), mustUUID(t, userID))
+	u, err := h.dbx.Repository().User.Get(t.Context(), mustUUID(t, userID))
 	if err != nil {
 		t.Fatalf("read user: %v", err)
 	}
@@ -431,7 +430,7 @@ func TestAdminProvisionsWithExistingOwner(t *testing.T) {
 // effect: the flag is read at login, not per request.
 func (h *harness) loginAs(t *testing.T, userID string) string {
 	t.Helper()
-	user, err := h.dbx.Repository().User.Get(context.Background(), mustUUID(t, userID))
+	user, err := h.dbx.Repository().User.Get(t.Context(), mustUUID(t, userID))
 	if err != nil {
 		t.Fatalf("read user: %v", err)
 	}
@@ -669,7 +668,7 @@ func (h *harness) loginKasir(t *testing.T) string {
 
 func (h *harness) kasirUsername(t *testing.T, storeID string) string {
 	t.Helper()
-	page, err := h.dbx.Repository().Member.ListByStore(context.Background(), mustUUID(t, storeID),
+	page, err := h.dbx.Repository().Member.ListByStore(t.Context(), mustUUID(t, storeID),
 		repository.MemberFilter{PerPage: 50})
 	if err != nil {
 		t.Fatalf("list members: %v", err)
@@ -707,7 +706,7 @@ func createdAt(t *testing.T, v any) time.Time {
 
 func (h *harness) deviceWithSeat(t *testing.T, storeID string) (deviceID, credentialHash string) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	repos := h.dbx.Repository()
 	lic, err := repos.License.GetLive(ctx, mustUUID(t, storeID))
 	if err != nil {
@@ -746,7 +745,7 @@ func domainDevice(t *testing.T, storeID uuid.UUID, name string) domain.Device {
 
 func (h *harness) seatHeld(t *testing.T, storeID, deviceID string) bool {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	repos := h.dbx.Repository()
 	lic, err := repos.License.GetLive(ctx, mustUUID(t, storeID))
 	if err != nil {
@@ -760,13 +759,13 @@ func (h *harness) seatHeld(t *testing.T, storeID, deviceID string) bool {
 // so ErrNotFound is the proof.
 func (h *harness) credentialRevoked(t *testing.T, credentialHash string) bool {
 	t.Helper()
-	_, err := h.dbx.Repository().Token.GetOfflineCredentialByHash(context.Background(), credentialHash)
+	_, err := h.dbx.Repository().Token.GetOfflineCredentialByHash(t.Context(), credentialHash)
 	return err != nil
 }
 
 func (h *harness) deviceBlocked(t *testing.T, storeID, deviceID string) bool {
 	t.Helper()
-	dev, err := h.dbx.Repository().Device.Get(context.Background(), mustUUID(t, storeID), mustUUID(t, deviceID))
+	dev, err := h.dbx.Repository().Device.Get(t.Context(), mustUUID(t, storeID), mustUUID(t, deviceID))
 	if err != nil {
 		t.Fatalf("read device: %v", err)
 	}

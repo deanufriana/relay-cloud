@@ -84,14 +84,12 @@ func (t *TokenIssuer) IssueAccessToken(
 	now := t.now()
 	exp := now.Add(t.accessTTL)
 	claims := Claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    t.issuer,
-			Subject:   userID.String(),
-			ID:        uuid.Must(uuid.NewV7()).String(),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
-			ExpiresAt: jwt.NewNumericDate(exp),
-		},
+		Issuer:     t.issuer,
+		Subject:    userID.String(),
+		ID:         uuid.Must(uuid.NewV7()).String(),
+		IssuedAt:   jwt.NewNumericDate(now),
+		NotBefore:  jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
+		ExpiresAt:  jwt.NewNumericDate(exp),
 		StoreID:    storeOrEmpty(storeID),
 		Role:       role,
 		SuperAdmin: isSuperAdmin,
@@ -128,14 +126,12 @@ func (t *TokenIssuer) ParseAccessToken(raw string) (*Claims, error) {
 func (t *TokenIssuer) IssueResetToken(userID uuid.UUID) (string, error) {
 	now := t.now()
 	claims := Claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    t.issuer,
-			Subject:   userID.String(),
-			ID:        uuid.Must(uuid.NewV7()).String(),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(t.resetTTL)),
-		},
-		Purpose: "reset",
+		Issuer:    t.issuer,
+		Subject:   userID.String(),
+		ID:        uuid.Must(uuid.NewV7()).String(),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(t.resetTTL)),
+		Purpose:   "reset",
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 }

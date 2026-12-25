@@ -139,6 +139,7 @@ type licensePayload struct {
 
 type licenseService struct {
 	repos  repository.Repository
+	txm    repository.TxManager
 	signer LicenseSigner
 	now    func() time.Time
 }
@@ -150,13 +151,14 @@ type licenseService struct {
 // injected so the 30-day trial and the grace deadline are testable without sleeping.
 func NewLicenseService(
 	repos repository.Repository,
+	txm repository.TxManager,
 	signer LicenseSigner,
 	now func() time.Time,
 ) LicenseUsecase {
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	return &licenseService{repos: repos, signer: signer, now: now}
+	return &licenseService{repos: repos, txm: txm, signer: signer, now: now}
 }
 
 func (s *licenseService) Status(
@@ -302,9 +304,9 @@ func (s *licenseService) sign(view *LicenseView) error {
 func (s *licenseService) Activate(
 	ctx context.Context, actor domain.Actor, in ActivateLicenseInput,
 ) (LicenseView, error) {
-	// Owner only. An admin runs a store day to day; buying the licence is the owner's
-	// decision, and a role that can spend money is a role worth keeping narrow.
-	if !actor.Role.AtLeast(domain.RoleOwner) && !actor.IsSuperAdmin {
+	// Activate has no payment or key check, so only a super-admin may call it.
+	// Store owners upgrade with a single-use key via RedeemKey.
+	if !actor.IsSuperAdmin {
 		return LicenseView{}, domain.ErrForbidden
 	}
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
@@ -430,41 +432,52 @@ func (s *licenseService) RedeemKey(
 		return LicenseView{}, domain.ErrStateConflict
 	}
 
-	// The update is the single-use guard: if two redemptions race, the loser gets no rows.
-	if _, err := s.repos.License.RedeemKey(ctx, hash, actor.StoreID); err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return LicenseView{}, domain.ErrStateConflict
+	now := s.now()
+	var lic domain.License
+	applyRedeem := func(ctx context.Context, repos repository.Repository) error {
+		// The update is the single-use guard: if two redemptions race, the loser gets no rows.
+		if _, err := repos.License.RedeemKey(ctx, hash, actor.StoreID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrStateConflict
+			}
+			return err
 		}
-		return LicenseView{}, err
+
+		before, _ := repos.License.GetLive(ctx, actor.StoreID)
+		expiresAt := now.AddDate(0, key.Months, 0)
+		updated, err := repos.License.Renew(
+			ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, &expiresAt,
+		)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				updated, err = repos.License.Create(ctx, domain.License{
+					ID:          uuid.New(),
+					StoreID:     actor.StoreID,
+					Plan:        key.Plan,
+					Mode:        key.Mode,
+					DeviceSeats: key.DeviceSeats,
+					StartsAt:    now,
+					ExpiresAt:   &expiresAt,
+				})
+			}
+			if err != nil {
+				return err
+			}
+		}
+		lic = updated
+
+		return auditWith(ctx, repos, actor, "license.redeem", lic.ID,
+			licenseAuditState(before), licenseAuditState(lic))
 	}
 
-	now := s.now()
-	before, _ := s.repos.License.GetLive(ctx, actor.StoreID)
-	expiresAt := now.AddDate(0, key.Months, 0)
-	lic, err := s.repos.License.Renew(
-		ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, &expiresAt,
-	)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			lic, err = s.repos.License.Create(ctx, domain.License{
-				ID:          uuid.New(),
-				StoreID:     actor.StoreID,
-				Plan:        key.Plan,
-				Mode:        key.Mode,
-				DeviceSeats: key.DeviceSeats,
-				StartsAt:    now,
-				ExpiresAt:   &expiresAt,
-			})
-		}
-		if err != nil {
+	if s.txm != nil {
+		if err := s.txm.InTx(ctx, applyRedeem); err != nil {
 			return LicenseView{}, err
 		}
-	}
-
-	if err := s.auditLicenseChange(ctx, actor, "license.redeem", lic.ID,
-		licenseAuditState(before), licenseAuditState(lic)); err != nil {
+	} else if err := applyRedeem(ctx, s.repos); err != nil {
 		return LicenseView{}, err
 	}
+
 	view, err := s.resolve(ctx, lic, deviceID, now)
 	if err != nil {
 		return LicenseView{}, err
@@ -653,6 +666,13 @@ func (s *licenseService) auditLicenseChange(
 	ctx context.Context, actor domain.Actor, action string, entityID uuid.UUID,
 	before, after string,
 ) error {
+	return auditWith(ctx, s.repos, actor, action, entityID, before, after)
+}
+
+func auditWith(
+	ctx context.Context, repos repository.Repository, actor domain.Actor, action string,
+	entityID uuid.UUID, before, after string,
+) error {
 	storeID := actor.StoreID
 	entry := repository.AuditEntry{
 		ID:         uuid.New(),
@@ -669,7 +689,7 @@ func (s *licenseService) auditLicenseChange(
 		actorID := actor.UserID
 		entry.ActorID = &actorID
 	}
-	return s.repos.Audit.Create(ctx, entry)
+	return repos.Audit.Create(ctx, entry)
 }
 
 // licenseAuditState is the audit's before/after value: the numbers a shop argues about.

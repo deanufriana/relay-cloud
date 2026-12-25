@@ -173,10 +173,28 @@ func ProductFrom(p domain.Product) ProductResponse {
 	}
 }
 
+// ProductFromForRole strips buyPrice for kasir callers so cost data stays private (RBAC §7.3).
+func ProductFromForRole(p domain.Product, role domain.Role) ProductResponse {
+	resp := ProductFrom(p)
+	if !role.AtLeast(domain.RoleAdmin) {
+		resp.BuyPrice = 0
+	}
+	return resp
+}
+
 func ProductsFrom(items []domain.Product) []ProductResponse {
 	out := make([]ProductResponse, 0, len(items))
 	for _, p := range items {
 		out = append(out, ProductFrom(p))
+	}
+	return out
+}
+
+// ProductsFromForRole maps products while stripping buyPrice for kasir callers (RBAC §7.3).
+func ProductsFromForRole(items []domain.Product, role domain.Role) []ProductResponse {
+	out := make([]ProductResponse, 0, len(items))
+	for _, p := range items {
+		out = append(out, ProductFromForRole(p, role))
 	}
 	return out
 }

@@ -69,7 +69,7 @@ func run(store, plan, mode string, months, seats int, perpetual bool) error {
 	repos := postgres.New(pool).Repository()
 	// Grant never signs a claim, so the service is built without a signer. The vendor actor has no
 	// user id; the audit row records the target store and a NULL actor.
-	license := usecase.NewLicenseService(repos, nil, nil)
+	license := usecase.NewLicenseService(repos, nil, nil, nil)
 
 	lic, err := license.Grant(ctx, domain.Actor{IsSuperAdmin: true, StoreID: storeID},
 		usecase.GrantInput{

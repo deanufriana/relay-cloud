@@ -147,19 +147,19 @@ func allRepoTypes() map[string]reflect.Type {
 	// Every store-scoped interface must appear here. A new repository that is not listed
 	// is simply unchecked, which is how a tenant leak would slip in.
 	return map[string]reflect.Type{
-		"StoreRepo":           reflect.TypeOf((*StoreRepo)(nil)).Elem(),
-		"MemberRepo":          reflect.TypeOf((*MemberRepo)(nil)).Elem(),
-		"DeviceRepo":          reflect.TypeOf((*DeviceRepo)(nil)).Elem(),
-		"SettingRepo":         reflect.TypeOf((*SettingRepo)(nil)).Elem(),
-		"CatalogueRepo":       reflect.TypeOf((*CatalogueRepo)(nil)).Elem(),
-		"AuditRepo":           reflect.TypeOf((*AuditRepo)(nil)).Elem(),
-		"CategoryRepo":        reflect.TypeOf((*CategoryRepo)(nil)).Elem(),
-		"UnitRepo":            reflect.TypeOf((*UnitRepo)(nil)).Elem(),
-		"ExpenseCategoryRepo": reflect.TypeOf((*ExpenseCategoryRepo)(nil)).Elem(),
-		"ProductRepo":         reflect.TypeOf((*ProductRepo)(nil)).Elem(),
-		"StockRepo":           reflect.TypeOf((*StockRepo)(nil)).Elem(),
-		"IdempotencyRepo":     reflect.TypeOf((*IdempotencyRepo)(nil)).Elem(),
-		"LicenseRepo":         reflect.TypeOf((*LicenseRepo)(nil)).Elem(),
+		"StoreRepo":           reflect.TypeFor[StoreRepo](),
+		"MemberRepo":          reflect.TypeFor[MemberRepo](),
+		"DeviceRepo":          reflect.TypeFor[DeviceRepo](),
+		"SettingRepo":         reflect.TypeFor[SettingRepo](),
+		"CatalogueRepo":       reflect.TypeFor[CatalogueRepo](),
+		"AuditRepo":           reflect.TypeFor[AuditRepo](),
+		"CategoryRepo":        reflect.TypeFor[CategoryRepo](),
+		"UnitRepo":            reflect.TypeFor[UnitRepo](),
+		"ExpenseCategoryRepo": reflect.TypeFor[ExpenseCategoryRepo](),
+		"ProductRepo":         reflect.TypeFor[ProductRepo](),
+		"StockRepo":           reflect.TypeFor[StockRepo](),
+		"IdempotencyRepo":     reflect.TypeFor[IdempotencyRepo](),
+		"LicenseRepo":         reflect.TypeFor[LicenseRepo](),
 	}
 }
 
@@ -167,11 +167,11 @@ func allRepoTypes() map[string]reflect.Type {
 // repository methods". It fails when a store-scoped method is undeclared, and when a
 // declaration no longer matches the code.
 func TestStoreScopeDeclarationsMatchSignatures(t *testing.T) {
-	uuidType := reflect.TypeOf(uuid.UUID{})
+	uuidType := reflect.TypeFor[uuid.UUID]()
 
 	for repoName, typ := range allRepoTypes() {
-		for i := 0; i < typ.NumMethod(); i++ {
-			m := typ.Method(i)
+		for m := range typ.Methods() {
+			m := m
 			full := repoName + "." + m.Name
 			decl, ok := storeScopeDecl[full]
 			if !ok {
@@ -236,8 +236,8 @@ func TestNoStaleScopeDeclarations(t *testing.T) {
 // TestStoreScopedReposTakeContextFirst guards cancellation and timeouts, and requires
 // every method to be able to report failure.
 func TestStoreScopedReposTakeContextFirst(t *testing.T) {
-	ctxType := reflect.TypeOf((*context.Context)(nil)).Elem()
-	errType := reflect.TypeOf((*error)(nil)).Elem()
+	ctxType := reflect.TypeFor[context.Context]()
+	errType := reflect.TypeFor[error]()
 	for _, iface := range []any{
 		(*StoreRepo)(nil), (*UserRepo)(nil), (*MemberRepo)(nil),
 		(*DeviceRepo)(nil), (*TokenRepo)(nil), (*AuditRepo)(nil),
@@ -246,8 +246,8 @@ func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 		(*ProductRepo)(nil), (*StockRepo)(nil), (*IdempotencyRepo)(nil),
 	} {
 		typ := reflect.TypeOf(iface).Elem()
-		for i := 0; i < typ.NumMethod(); i++ {
-			m := typ.Method(i)
+		for m := range typ.Methods() {
+			m := m
 			idx := argOffset(typ)
 			if m.Type.NumIn() <= idx || m.Type.In(idx) != ctxType {
 				t.Errorf("%s.%s must take context.Context first", typ, m.Name)
@@ -262,7 +262,7 @@ func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 // Repository must expose every sub-repository, so missing wiring is a compile error
 // rather than a nil dereference at runtime.
 func TestRepositoryFieldsPresent(t *testing.T) {
-	typ := reflect.TypeOf(Repository{})
+	typ := reflect.TypeFor[Repository]()
 	for _, name := range []string{
 		"Store", "User", "Member", "Device", "Token", "Audit", "Setting", "Catalog",
 		"Category", "Unit", "ExpenseCategory", "Product", "Stock", "Idempotency",
@@ -288,7 +288,7 @@ func carriesStoreID(t reflect.Type) bool {
 	if !ok {
 		return false
 	}
-	return f.Type == reflect.TypeOf(uuid.UUID{}) || f.Type == reflect.TypeOf((*uuid.UUID)(nil))
+	return f.Type == reflect.TypeFor[uuid.UUID]() || f.Type == reflect.TypeFor[*uuid.UUID]()
 }
 
 // argOffset returns where the declared parameters start. Reflecting a method off an
@@ -316,9 +316,9 @@ func TestAuditEntryCarriesDiffs(t *testing.T) {
 	if string(e.Before) == string(e.After) {
 		t.Error("audit before/after must differ for a role change")
 	}
-	typ := reflect.TypeOf(AuditEntry{})
-	for i := 0; i < typ.NumField(); i++ {
-		name := typ.Field(i).Name
+	typ := reflect.TypeFor[AuditEntry]()
+	for field := range typ.Fields() {
+		name := field.Name
 		if containsAny(name, "password", "token", "secret") {
 			t.Errorf("AuditEntry must not carry %s", name)
 		}

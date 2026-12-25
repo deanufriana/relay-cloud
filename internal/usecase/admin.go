@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -491,7 +493,7 @@ func (s *adminService) TenantLicense(
 	if errors.Is(err, domain.ErrNotFound) {
 		// No licence is a normal state, not an error: the vendor needs to see the empty
 		// licence to know it has to grant one.
-		return LicenseAdminView{StoreID: storeID, TenantLicDTO: TenantLicDTO{State: "none"}}, nil
+		return LicenseAdminView{StoreID: storeID, State: "none"}, nil
 	}
 	if err != nil {
 		return LicenseAdminView{}, err
@@ -977,10 +979,7 @@ func (s *adminService) licenseDTO(d TenantLicDTO, activeSeats int) TenantLicDTO 
 	d.State = string(lic.State(now))
 	d.Perpetual = lic.ExpiresAt == nil
 	d.ActiveSeats = int64(activeSeats)
-	d.RemainingSeat = int64(d.DeviceSeats) - int64(activeSeats)
-	if d.RemainingSeat < 0 {
-		d.RemainingSeat = 0
-	}
+	d.RemainingSeat = max(int64(d.DeviceSeats)-int64(activeSeats), 0)
 	if lic.ExpiresAt == nil {
 		d.GraceUntil = nil
 	} else {
@@ -1129,9 +1128,7 @@ func (s *adminService) auditAdmin(
 		// The reason rides in the after-diff so one row carries the whole story. A separate
 		// column would be a second place to forget it.
 		payload := map[string]any{"reason": reason}
-		for k, v := range after {
-			payload[k] = v
-		}
+		maps.Copy(payload, after)
 		e.After = jsonRaw(payload)
 	}
 	return s.repos.Audit.Create(ctx, e)
@@ -1173,12 +1170,7 @@ func widthOrDefault(w int) int {
 }
 
 func oneOf(v string, allowed ...string) bool {
-	for _, a := range allowed {
-		if v == a {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, v)
 }
 
 func strPtrIfSet(s string) *string {

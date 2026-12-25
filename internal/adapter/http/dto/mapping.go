@@ -59,17 +59,15 @@ func UserFrom(u domain.User) UserResponse {
 
 func MemberFrom(m domain.MemberUser) MemberResponse {
 	return MemberResponse{
-		UserResponse: UserResponse{
-			ID:          m.UserID,
-			Username:    m.Username,
-			Email:       m.Email,
-			FullName:    m.FullName,
-			Phone:       m.Phone,
-			AvatarURL:   m.AvatarURL,
-			Status:      m.UserStatus,
-			LastLoginAt: m.LastLoginAt,
-			CreatedAt:   m.CreatedAt,
-		},
+		ID:           m.UserID,
+		Username:     m.Username,
+		Email:        m.Email,
+		FullName:     m.FullName,
+		Phone:        m.Phone,
+		AvatarURL:    m.AvatarURL,
+		Status:       m.UserStatus,
+		LastLoginAt:  m.LastLoginAt,
+		CreatedAt:    m.CreatedAt,
 		MembershipID: m.MembershipID,
 		Role:         string(m.Role),
 		MemberStatus: m.MemberStatus,

@@ -149,7 +149,7 @@ func ParseRateBP(s string) (int64, error) {
 		return 0, ErrBadRate
 	}
 	frac := int64(0)
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		frac *= 10
 		if i < len(fracPart) {
 			c := fracPart[i]

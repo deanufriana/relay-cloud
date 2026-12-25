@@ -92,7 +92,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 	// The retry has to span its own transaction so a unique violation does not poison it.
 	const maxAttempts = 5
 	var lastErr error
-	for attempt := 0; attempt < maxAttempts; attempt++ {
+	for attempt := range maxAttempts {
 		code := ""
 		if in.Code != nil && *in.Code != "" {
 			code = NormaliseCode(*in.Code)

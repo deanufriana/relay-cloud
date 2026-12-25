@@ -27,6 +27,7 @@ linters:
     - bodyclose
     - gocritic
     - misspell
+    - modernize
     - nilerr
     - revive
     - unconvert

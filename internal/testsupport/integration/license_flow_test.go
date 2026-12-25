@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -312,7 +311,7 @@ func TestLicenseActivateRenewsAndAudits(t *testing.T) {
 
 func (e *licenceEnv) liveLicenceCount(t *testing.T) int {
 	t.Helper()
-	lic, err := e.h.dbx.Repository().License.GetLive(context.Background(), mustUUID(t, e.storeID))
+	lic, err := e.h.dbx.Repository().License.GetLive(t.Context(), mustUUID(t, e.storeID))
 	if err != nil {
 		t.Fatalf("read live licence: %v", err)
 	}
@@ -449,10 +448,10 @@ func TestLicenseRedeemNormalisesTheKey(t *testing.T) {
 // vendor rather than by a header somebody can forge.
 func TestLicenseGrantIsSuperAdminOnlyAndNamesTheStore(t *testing.T) {
 	e := newLicenceEnv(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// The CLI builds the service without a signer; Grant never signs.
-	svc := usecase.NewLicenseService(e.h.dbx.Repository(), nil, nil)
+	svc := usecase.NewLicenseService(e.h.dbx.Repository(), nil, nil, nil)
 
 	// A store owner must not be able to grant themselves the online tier.
 	_, err := svc.Grant(ctx, domain.Actor{UserID: mustUUID(t, e.ownerUserID), Role: domain.RoleOwner,

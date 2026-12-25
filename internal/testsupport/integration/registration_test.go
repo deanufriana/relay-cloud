@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -58,7 +57,7 @@ func TestRegistrationProvisionsStoreOwnerAndTrial(t *testing.T) {
 	storeID := storeIDOf(t, body)
 
 	// The trial is written eagerly, not lazily on the first licence read.
-	lic, err := h.dbx.Repository().License.GetLive(context.Background(), mustUUID(t, storeID))
+	lic, err := h.dbx.Repository().License.GetLive(t.Context(), mustUUID(t, storeID))
 	if err != nil {
 		t.Fatalf("trial licence missing after signup: %v", err)
 	}
@@ -220,7 +219,7 @@ func TestRegistrationIsClosedUnlessExplicitlyEnabled(t *testing.T) {
 // storeCount is the number of live stores, used to prove a refused signup wrote nothing.
 func (h *harness) storeCount(t *testing.T) int64 {
 	t.Helper()
-	n, err := h.dbx.Repository().Store.Count(context.Background())
+	n, err := h.dbx.Repository().Store.Count(t.Context())
 	if err != nil {
 		t.Fatalf("count stores: %v", err)
 	}
@@ -230,7 +229,7 @@ func (h *harness) storeCount(t *testing.T) int64 {
 // deviceCount is the number of registered terminals in a store.
 func (h *harness) deviceCount(t *testing.T, storeID string) int {
 	t.Helper()
-	devices, err := h.dbx.Repository().Device.List(context.Background(), mustUUID(t, storeID))
+	devices, err := h.dbx.Repository().Device.List(t.Context(), mustUUID(t, storeID))
 	if err != nil {
 		t.Fatalf("list devices: %v", err)
 	}

@@ -144,7 +144,7 @@ func TestCheckoutPreservesStockInvariant(t *testing.T) {
 	})
 	id := productID(t, p)
 
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		body := basket(line{productID: id, qty: 3})
 		body["paidAmount"] = 100000
 		if status, txn := e.checkout(t, e.token, body); status != http.StatusCreated {
@@ -684,7 +684,7 @@ func TestInvoiceNumbersAreSequentialAndUnique(t *testing.T) {
 	id := productID(t, p)
 
 	seen := map[string]bool{}
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		status, txn := e.checkout(t, e.token, basket(line{productID: id, qty: 1}))
 		if status != http.StatusCreated {
 			t.Fatalf("checkout %d = %d: %v", i, status, txn)

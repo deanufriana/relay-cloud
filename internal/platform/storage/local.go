@@ -97,11 +97,16 @@ func (d *LocalDisk) Put(ctx context.Context, key string, r io.Reader) error {
 }
 
 func (d *LocalDisk) Get(_ context.Context, key string) (io.ReadCloser, error) {
-	path, err := d.resolve(key)
+	rel, err := d.relativeKey(key)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(path)
+	root, err := os.OpenRoot(d.root)
+	if err != nil {
+		return nil, fmt.Errorf("storage: open root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(rel)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotFound
 	}
@@ -112,11 +117,16 @@ func (d *LocalDisk) Get(_ context.Context, key string) (io.ReadCloser, error) {
 }
 
 func (d *LocalDisk) Delete(_ context.Context, key string) error {
-	path, err := d.resolve(key)
+	rel, err := d.relativeKey(key)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	root, err := os.OpenRoot(d.root)
+	if err != nil {
+		return fmt.Errorf("storage: open root: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.Remove(rel); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("storage: delete: %w", err)
 	}
 	return nil
@@ -169,9 +179,9 @@ func (d *LocalDisk) sign(key string, exp int64) string {
 //     used to build a URL would disagree.
 //  2. The joined path is checked against the root, so no future edit to the cleaning step
 //     can turn this into a write outside the storage directory.
-func (d *LocalDisk) resolve(key string) (string, error) {
+func (d *LocalDisk) relativeKey(key string) (string, error) {
 	trimmed := strings.TrimPrefix(key, "/")
-	for _, seg := range strings.Split(trimmed, "/") {
+	for seg := range strings.SplitSeq(trimmed, "/") {
 		if seg == ".." {
 			return "", fmt.Errorf("storage: invalid key %q", key)
 		}
@@ -180,7 +190,15 @@ func (d *LocalDisk) resolve(key string) (string, error) {
 	if clean == "/" {
 		return "", fmt.Errorf("storage: invalid key %q", key)
 	}
-	abs := filepath.Join(d.root, clean)
+	return strings.TrimPrefix(clean, "/"), nil
+}
+
+func (d *LocalDisk) resolve(key string) (string, error) {
+	rel, err := d.relativeKey(key)
+	if err != nil {
+		return "", err
+	}
+	abs := filepath.Join(d.root, rel)
 	rootAbs, err := filepath.Abs(d.root)
 	if err != nil {
 		return "", fmt.Errorf("storage: abs root: %w", err)

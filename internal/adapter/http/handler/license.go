@@ -28,27 +28,16 @@ func NewLicenseHandler(license usecase.LicenseUsecase) *LicenseHandler {
 	return &LicenseHandler{license: license}
 }
 
-// deviceUUID reads the terminal's id from the request.
-//
-// Three sources, in the order §8.7 already establishes for the transaction device: the
-// X-Device-Id header is set by the terminal's own client and cannot be forgotten, the body is
-// for a client that cannot set headers, and the path is for a human clicking in a browser.
-// A licence is counted per terminal, so this value decides which seat the caller takes and a
-// missing one is an error rather than a default: an unnamed terminal cannot be licensed.
-func deviceUUID(c *gin.Context) (uuid.UUID, error) {
+// deviceUUID reads the terminal's id from X-Device-Id header or route param.
+// Calling ShouldBindJSON here after a handler already bound the body always hits EOF, so
+// callers that accept deviceId in the JSON body must pass it explicitly.
+func deviceUUID(c *gin.Context, bodyDeviceID string) (uuid.UUID, error) {
 	raw := c.GetHeader(httpx.HeaderDeviceID)
 	if raw == "" {
-		if v := c.Param("deviceId"); v != "" {
-			raw = v
-		}
+		raw = c.Param("deviceId")
 	}
 	if raw == "" {
-		var body struct {
-			DeviceID string `json:"deviceId"`
-		}
-		if err := c.ShouldBindJSON(&body); err == nil {
-			raw = body.DeviceID
-		}
+		raw = bodyDeviceID
 	}
 	if raw == "" {
 		return uuid.Nil, domain.NewValidation("deviceId is required",
@@ -64,7 +53,7 @@ func deviceUUID(c *gin.Context) (uuid.UUID, error) {
 
 // Status handles GET /license/status.
 func (h *LicenseHandler) Status(c *gin.Context) {
-	deviceID, err := deviceUUID(c)
+	deviceID, err := deviceUUID(c, "")
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -96,22 +85,9 @@ func (h *LicenseHandler) Activate(c *gin.Context) {
 		return
 	}
 
-	deviceID := uuid.Nil
-	if in.DeviceID != "" {
-		parsed, err := uuid.Parse(in.DeviceID)
-		if err != nil {
-			httpx.Fail(c, domain.NewValidation("invalid deviceId",
-				domain.FieldError{Field: "deviceId", Message: "must be a uuid"}))
-			return
-		}
-		deviceID = parsed
-	}
-	if deviceID == uuid.Nil {
-		deviceID, _ = deviceUUID(c)
-	}
-	if deviceID == uuid.Nil {
-		httpx.Fail(c, domain.NewValidation("deviceId is required",
-			domain.FieldError{Field: "deviceId", Message: "a licence is held by a terminal, so its id is required"}))
+	deviceID, err := deviceUUID(c, in.DeviceID)
+	if err != nil {
+		httpx.Fail(c, err)
 		return
 	}
 
@@ -141,7 +117,8 @@ func (h *LicenseHandler) Revoke(c *gin.Context) {
 
 // RedeemLicenseRequest carries the single-use key.
 type RedeemLicenseRequest struct {
-	Key string `json:"key"`
+	Key      string `json:"key"`
+	DeviceID string `json:"deviceId"`
 }
 
 // Redeem handles POST /license/redeem. Owner only, like activation: spending a key is the owner's
@@ -157,7 +134,7 @@ func (h *LicenseHandler) Redeem(c *gin.Context) {
 			domain.FieldError{Field: "key", Message: "a key is required"}))
 		return
 	}
-	deviceID, err := deviceUUID(c)
+	deviceID, err := deviceUUID(c, in.DeviceID)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

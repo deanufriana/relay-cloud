@@ -99,7 +99,7 @@ func TestNormalizeKeysRewritesNestedStructures(t *testing.T) {
 func TestNormalizeKeysRespectsDepthLimit(t *testing.T) {
 	// Build a chain deeper than the limit.
 	var deep any = map[string]any{"leaf_key": 1}
-	for i := 0; i < 40; i++ {
+	for range 40 {
 		deep = map[string]any{"nested_key": deep}
 	}
 
@@ -118,7 +118,7 @@ func TestNormalizeKeysRespectsDepthLimit(t *testing.T) {
 func TestNormalizeKeysStopsAtTheDepthLimit(t *testing.T) {
 	// 20 levels of nesting, limit 12. The top is rewritten; the tail is not.
 	var deep any = map[string]any{"leaf_key": 1}
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		deep = map[string]any{"nested_key": deep}
 	}
 

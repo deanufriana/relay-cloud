@@ -147,12 +147,10 @@ func TestTokenRejections(t *testing.T) {
 	t.Run("alg none", func(t *testing.T) {
 		// The classic JWT bypass: a token that declares alg=none and carries no signature.
 		claims := Claims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Issuer:    "senjapos",
-				Subject:   uuid.Must(uuid.NewV7()).String(),
-				ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			},
-			Purpose: "access",
+			Issuer:    "senjapos",
+			Subject:   uuid.Must(uuid.NewV7()).String(),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			Purpose:   "access",
 		}
 		unsigned, err := jwt.NewWithClaims(jwt.SigningMethodNone, claims).
 			SignedString(jwt.UnsafeAllowNoneSignatureType)

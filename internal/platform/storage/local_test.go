@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func TestNewLocalDiskRequiresARoot(t *testing.T) {
 
 func TestLocalDiskPutGetDelete(t *testing.T) {
 	disk := newDisk(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	if err := disk.Put(ctx, "products/a.txt", strings.NewReader("hello")); err != nil {
 		t.Fatalf("Put: %v", err)
@@ -67,7 +66,7 @@ func TestLocalDiskPutGetDelete(t *testing.T) {
 // refused outright rather than cleaned into a different key.
 func TestLocalDiskRefusesTraversal(t *testing.T) {
 	disk := newDisk(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, key := range []string{
 		"../escape.txt",
@@ -136,7 +135,7 @@ func queryPair(t *testing.T, raw string) (string, string) {
 		t.Fatalf("signed URL has no query: %q", raw)
 	}
 	var exp, sig string
-	for _, pair := range strings.Split(raw[idx+1:], "&") {
+	for pair := range strings.SplitSeq(raw[idx+1:], "&") {
 		key, value, _ := strings.Cut(pair, "=")
 		switch key {
 		case "exp":

@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -115,7 +114,7 @@ func (e *reportEnv) offlineSell(t *testing.T, item map[string]any) (int, map[str
 // that hardcodes 11% stops testing the report the day the default changes.
 func (e *reportEnv) taxBP(t *testing.T) int64 {
 	t.Helper()
-	store, err := e.h.dbx.Repository().Store.Get(context.Background(), mustUUID(t, e.storeID))
+	store, err := e.h.dbx.Repository().Store.Get(t.Context(), mustUUID(t, e.storeID))
 	if err != nil {
 		t.Fatalf("read store: %v", err)
 	}
@@ -124,7 +123,7 @@ func (e *reportEnv) taxBP(t *testing.T) int64 {
 
 func (e *reportEnv) sellPrice(t *testing.T, id uuid.UUID) int64 {
 	t.Helper()
-	p, err := e.h.dbx.Repository().Product.Get(context.Background(), mustUUID(t, e.storeID), id)
+	p, err := e.h.dbx.Repository().Product.Get(t.Context(), mustUUID(t, e.storeID), id)
 	if err != nil {
 		t.Fatalf("read product: %v", err)
 	}
@@ -161,7 +160,7 @@ func (e *reportEnv) storeDay(t *testing.T, offset int) string {
 
 func (e *reportEnv) location(t *testing.T) *time.Location {
 	t.Helper()
-	store, err := e.h.dbx.Repository().Store.Get(context.Background(), mustUUID(t, e.storeID))
+	store, err := e.h.dbx.Repository().Store.Get(t.Context(), mustUUID(t, e.storeID))
 	if err != nil {
 		t.Fatalf("read store: %v", err)
 	}
@@ -386,7 +385,7 @@ func TestPaymentBreakdownKeepsAmountAndCountSeparate(t *testing.T) {
 // testing a database that cannot exist.
 func TestInventoryAlertsAreThreeDisjointBuckets(t *testing.T) {
 	e := newReportEnv(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	storeID := mustUUID(t, e.storeID)
 
 	// oversold: an offline terminal sells more than the shop had, which §7.7 allows and

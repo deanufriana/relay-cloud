@@ -200,7 +200,7 @@ func TestAdminAuditPaginationAndFilters(t *testing.T) {
 	storeID, _ := e.tenant(t)
 
 	// Three auditable changes.
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if status, body := e.do(t, http.MethodPatch, "/admin/stores/"+storeID,
 			map[string]any{"city": "Kota " + string(rune('A'+i))}); status != http.StatusOK {
 			t.Fatalf("seed audit %d = %d: %v", i, status, body)

@@ -17,14 +17,14 @@ import (
 
 // TxnUsecase covers §6.1, §6.2 and §9.7.
 type TxnUsecase interface {
-	Checkout(ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, in domain.CheckoutInput) (domain.CheckoutResult, error)
+	Checkout(ctx context.Context, actor domain.Actor, in domain.CheckoutInput) (domain.CheckoutResult, error)
 	Get(ctx context.Context, actor domain.Actor, id uuid.UUID) (domain.Transaction, error)
 	List(ctx context.Context, actor domain.Actor, f domain.TxnFilter) (domain.Page[domain.Transaction], error)
 	// ExportTxnBytes renders the filtered ledger as a downloadable sheet (§9.7).
 	ExportTxnBytes(ctx context.Context, actor domain.Actor, f domain.TxnFilter, format ExportFormat) ([]byte, string, error)
 	Receipt(ctx context.Context, actor domain.Actor, id uuid.UUID) (domain.Transaction, error)
-	Void(ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, id uuid.UUID, reason string) (domain.Transaction, error)
-	Refund(ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, in domain.RefundInput) (domain.Transaction, error)
+	Void(ctx context.Context, actor domain.Actor, id uuid.UUID, reason string) (domain.Transaction, error)
+	Refund(ctx context.Context, actor domain.Actor, in domain.RefundInput) (domain.Transaction, error)
 }
 
 type txnService struct {
@@ -56,7 +56,7 @@ func NewTxnService(repos repository.Repository) *txnService { return &txnService
 // pricing function that issued its own queries would run them on a different connection,
 // outside the transaction, and could block behind the very rows it is holding.
 func (s *txnService) Checkout(
-	ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, in domain.CheckoutInput,
+	ctx context.Context, actor domain.Actor, in domain.CheckoutInput,
 ) (domain.CheckoutResult, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.CheckoutResult{}, err
@@ -220,7 +220,7 @@ func (s *txnService) List(ctx context.Context, actor domain.Actor, f domain.TxnF
 // Void cancels a sale. Allowed only for `paid`, and only by owner/admin or by the original
 // cashier within the same business day (§6.2).
 func (s *txnService) Void(
-	ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, id uuid.UUID, reason string,
+	ctx context.Context, actor domain.Actor, id uuid.UUID, reason string,
 ) (domain.Transaction, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.Transaction{}, err
@@ -268,7 +268,7 @@ func (s *txnService) canVoid(ctx context.Context, actor domain.Actor, store doma
 // Refund returns all or part of a sale. Idempotent per item: refunded_qty is tracked on the
 // line, so refunding the same quantity twice is refused rather than double-refunded.
 func (s *txnService) Refund(
-	ctx context.Context, actor domain.Actor, idem *IdempotencyGuard, key string, in domain.RefundInput,
+	ctx context.Context, actor domain.Actor, in domain.RefundInput,
 ) (domain.Transaction, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.Transaction{}, err
@@ -409,7 +409,7 @@ func jsonUnmarshal(raw []byte, target any) error { return json.Unmarshal(raw, ta
 
 // uuidLess compares two UUIDs byte-wise, i.e. the ascending order §5.5.3 mandates.
 func uuidLess(a, b uuid.UUID) bool {
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		if a[i] != b[i] {
 			return a[i] < b[i]
 		}

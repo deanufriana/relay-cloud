@@ -165,8 +165,7 @@ func RetryTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 }
 
 func retryable(err error) bool {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pgErr.Code == "40001" || pgErr.Code == "40P01"
 	}
 	return false

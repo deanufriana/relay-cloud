@@ -324,7 +324,7 @@ func TestStockInvariantUnderRandomOperations(t *testing.T) {
 	e := newPhase2Env(t)
 
 	ids := make([]uuid.UUID, 0, 8)
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		p := e.createProduct(t, fmt.Sprintf("Produk %d", i), map[string]any{
 			"openingStock": 10 + i,
 			"minStock":     5,

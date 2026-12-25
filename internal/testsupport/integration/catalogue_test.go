@@ -228,7 +228,7 @@ func kasirOf(t *testing.T, h *harness, ownerToken, storeID string) string {
 // Listing paginates and searches, and a page past the end is empty rather than an error.
 func TestCatalogueListPagination(t *testing.T) {
 	e := newCatalogueEnv(t)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if status, body := e.do(t, http.MethodPost, "/categories", map[string]any{
 			"name": "Kategori " + suffix()[:6],
 		}); status != http.StatusCreated {

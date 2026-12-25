@@ -96,9 +96,11 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 		}
 	}
 
-	if existing, err := g.lookup(ctx, req, hash); err != nil {
+	existing, expired, err := g.lookup(ctx, req, hash)
+	if err != nil {
 		return Outcome{}, err
-	} else if existing != nil {
+	}
+	if existing != nil {
 		return Outcome{Status: existing.StatusCode, Body: existing.ResponseBody, Replayed: true}, nil
 	}
 
@@ -110,6 +112,12 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 	}
 	raw := mustJSON(body)
 
+	// If an expired row already exists, do not fall back to returning that stale response
+	// on ErrDuplicate; return the fresh result from this execution instead.
+	if expired {
+		return Outcome{Status: status, Body: raw}, nil
+	}
+
 	_, err = g.repos.Idempotency.Create(ctx, repository.IdempotencyRecord{
 		Key:          req.Key,
 		StoreID:      req.StoreID,
@@ -120,38 +128,39 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 	})
 	if err != nil {
 		if !errors.Is(err, domain.ErrDuplicate) {
-			// Losing the record is bad but not fatal: the work succeeded, so returning it
-			// is strictly better than failing a completed operation.
-			return Outcome{}, err
+			// Losing the record is bad but not fatal: the work already succeeded, so returning
+			// it is strictly better than failing a completed operation.
+			return Outcome{Status: status, Body: raw}, nil
 		}
 		// Lost the race: the winner stored their response, so return that instead of ours.
 		winner, readErr := g.repos.Idempotency.Get(ctx, req.StoreID, req.Key, req.Endpoint)
 		if readErr == nil && winner.RequestHash == hash {
 			return Outcome{Status: winner.StatusCode, Body: winner.ResponseBody, Replayed: true}, nil
 		}
-		return Outcome{}, err
+		return Outcome{Status: status, Body: raw}, nil
 	}
 	return Outcome{Status: status, Body: raw}, nil
 }
 
 // lookup returns the stored record when it is a valid replay of this request.
-func (g *IdempotencyGuard) lookup(ctx context.Context, req Request, hash string) (*repository.IdempotencyRecord, error) {
+// expired is true when a row existed for this key but had passed its TTL.
+func (g *IdempotencyGuard) lookup(ctx context.Context, req Request, hash string) (*repository.IdempotencyRecord, bool, error) {
 	rec, err := g.repos.Idempotency.Get(ctx, req.StoreID, req.Key, req.Endpoint)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 	if rec.RequestHash != hash {
 		// Same key, different body. §8.5.1: 409 IDEMPOTENCY_KEY_REUSED.
-		return nil, domain.ErrIdempotencyMismatch
+		return nil, false, domain.ErrIdempotencyMismatch
 	}
 	// Past the TTL the key is treated as fresh; the sweeper will remove it shortly.
 	if g.ttl > 0 && time.Since(rec.CreatedAt) > g.ttl {
-		return nil, nil
+		return nil, true, nil
 	}
-	return &rec, nil
+	return &rec, false, nil
 }
 
 // hashBody hashes a payload canonically, so two requests that differ only in JSON key

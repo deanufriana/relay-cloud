@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -310,7 +311,8 @@ func New(d Deps) *gin.Engine {
 	// money costs a shop a customer and earns nothing back.
 	license := v1.Group("/license", auth, requireStore)
 	license.GET("/status", hs.license.Status)
-	license.POST("/activate", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Activate)
+	// Activate has no payment check, so it is super-admin only; owners upgrade via /redeem.
+	license.POST("/activate", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.Activate)
 	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)
 	license.POST("/revoke", ownerOnly, hs.license.Revoke)
 
@@ -425,8 +427,17 @@ func NormalizeRequestBody(maxDepth int) gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		// Bound the read before buffering: per-route maxBodyMiddleware runs after this global
+		// middleware, so an uncapped ReadAll lets an unauthenticated caller exhaust memory.
+		const maxJSONBytes = 1 << 20
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBytes)
 		raw, err := io.ReadAll(c.Request.Body)
 		if err != nil {
+			var maxErr *http.MaxBytesError
+			if strings.Contains(err.Error(), "http: request body too large") || errors.As(err, &maxErr) {
+				httpx.Fail(c, domain.ErrPayloadTooLarge)
+				return
+			}
 			httpx.Fail(c, domain.ErrValidation)
 			return
 		}

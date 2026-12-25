@@ -32,7 +32,8 @@ func NewReportHandler(reports usecase.ReportUsecase, maxPerPage int) *ReportHand
 // Dashboard handles GET /reports/dashboard.
 func (h *ReportHandler) Dashboard(c *gin.Context) {
 	ctx := c.Request.Context()
-	view, err := h.reports.Dashboard(ctx, middleware.MustActor(c), usecase.DateRange{})
+	actor := middleware.MustActor(c)
+	view, err := h.reports.Dashboard(ctx, actor, usecase.DateRange{})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -40,7 +41,7 @@ func (h *ReportHandler) Dashboard(c *gin.Context) {
 	httpx.OK(c, dashboardResponse{
 		DashboardView:      view,
 		RecentTransactions: dto.TransactionsFrom(view.Recent),
-		LowStockItems:      dto.ProductsFrom(view.LowStock),
+		LowStockItems:      dto.ProductsFromForRole(view.LowStock, actor.Role),
 	})
 }
 

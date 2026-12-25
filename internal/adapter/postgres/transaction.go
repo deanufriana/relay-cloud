@@ -386,7 +386,25 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 		}
 
 		refundDate := in.BusinessDate
-		var refundTotal, refundTax, refundCOGS int64
+
+		// Track already-refunded amounts so the final refunded unit absorbs any integer
+		// division remainder and SUM(transaction_refunds) reconciles to txn.Total/TaxAmount.
+		priorRefunds, err := queries.ListTransactionRefunds(ctx, dbgen.ListTransactionRefundsParams{
+			StoreID:       toUUID(in.StoreID),
+			TransactionID: toUUID(in.TxnID),
+		})
+		if err != nil {
+			return toDBErr(err)
+		}
+		var refundedSoFar, refundedTaxSoFar int64
+		for _, pr := range priorRefunds {
+			refundedSoFar += pr.Amount
+			refundedTaxSoFar += pr.TaxAmount
+		}
+		var remainingUnits int64
+		for _, it := range items {
+			remainingUnits += int64(it.Qty - it.RefundedQty)
+		}
 
 		for _, item := range items {
 			itemTxn := transactionItemFrom(item)
@@ -437,14 +455,21 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			}
 
 			// Split the transaction's actual total and tax proportionally against subtotal so
-			// discounts and rounding are respected, and buy_price × qty for COGS.
+			// discounts and rounding are respected, and buy_price × qty for COGS. The final
+			// remaining unit receives the leftover rupiah from integer truncation.
 			rawLine := itemTxn.Price * int64(qty)
 			var lineAmount, lineTax int64
-			if txn.Subtotal > 0 {
+			if remainingUnits == int64(qty) {
+				lineAmount = txn.Total - refundedSoFar
+				lineTax = txn.TaxAmount - refundedTaxSoFar
+			} else if txn.Subtotal > 0 {
 				lineAmount = txn.Total * rawLine / txn.Subtotal
 				lineTax = txn.TaxAmount * rawLine / txn.Subtotal
 			}
 			lineCOGS := itemTxn.BuyPrice * int64(qty)
+			refundedSoFar += lineAmount
+			refundedTaxSoFar += lineTax
+			remainingUnits -= int64(qty)
 
 			itemID := itemTxn.ID
 			productCode := itemTxn.ProductCode
@@ -466,14 +491,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			}); err != nil {
 				return toDBErr(err)
 			}
-
-			refundTotal += lineAmount
-			refundTax += lineTax
-			refundCOGS += lineCOGS
 		}
-		// The running totals are per-refund-row detail, already persisted above; the summary
-		// figure a report needs is the SUM over transaction_refunds for the day.
-		_, _, _ = refundTotal, refundTax, refundCOGS
 
 		// The status is REFUNDED only when every line is fully returned. Deciding that from
 		// the request alone would be wrong: two calls of "1 of 2" fully return the sale but

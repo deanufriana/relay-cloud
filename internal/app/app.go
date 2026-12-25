@@ -103,7 +103,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		Stock:       usecase.NewStockService(repos, dbx),
 		Txn:         usecase.NewTxnService(repos),
 		Settings:    usecase.NewSettingsService(repos, dbx),
-		License:     usecase.NewLicenseService(repos, signer, nil),
+		License:     usecase.NewLicenseService(repos, dbx, signer, nil),
 		Admin:       usecase.NewAdminService(repos, dbx, tokens),
 		Report:      usecase.NewReportService(repos),
 		Idem:        usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),

@@ -229,7 +229,7 @@ func TestRateLimiterWindow(t *testing.T) {
 	now := time.Now()
 	r.now = func() time.Time { return now }
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if ok, _ := r.Allow("1.2.3.4"); !ok {
 			t.Fatalf("request %d should be allowed", i+1)
 		}
@@ -293,7 +293,7 @@ func TestCodeToSlug(t *testing.T) {
 
 func TestNewRequestIDIsV7AndUnique(t *testing.T) {
 	seen := map[string]bool{}
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		id := NewRequestID()
 		if seen[id] {
 			t.Fatalf("duplicate request id %s", id)

@@ -4,7 +4,6 @@ package integration
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -364,7 +363,7 @@ func TestRegisterSeedsCatalogueAndSettings(t *testing.T) {
 	auth := h.registerStore(suffix())
 	storeID := storeIDOf(t, auth)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	repos := h.dbx.Repository()
 
 	for _, slug := range []string{"makanan", "minuman", "cemilan", "sembako", "lainnya"} {
@@ -485,7 +484,7 @@ func TestLogoutIsIdempotent(t *testing.T) {
 	token := tokenOf(t, auth)
 	refresh, _ := auth["refreshToken"].(string)
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		status, body := h.do(http.MethodPost, "/api/v1/auth/logout", token, map[string]any{
 			"refreshToken": refresh,
 		})

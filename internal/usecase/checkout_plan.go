@@ -1,8 +1,9 @@
 package usecase
 
 import (
+	"bytes"
 	"fmt"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -180,8 +181,8 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 	// Ascending product id order, so the re-lock inside ApplyStockChange walks the rows in the
 	// order the repository already locked them (§5.5.3). Two checkouts touching the same pair
 	// of products must not take them in opposite orders.
-	sort.Slice(movements, func(i, j int) bool {
-		return uuidLess(movements[i].ProductID, movements[j].ProductID)
+	slices.SortFunc(movements, func(a, b domain.Movement) int {
+		return bytes.Compare(a.ProductID[:], b.ProductID[:])
 	})
 
 	// sync_warning is only meaningful when something actually went wrong: an offline replay

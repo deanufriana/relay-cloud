@@ -1,8 +1,9 @@
 package httpx
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,7 +129,7 @@ func (m *Metrics) Render() string {
 	for name := range m.gauges {
 		gaugeNames = append(gaugeNames, name)
 	}
-	sort.Strings(gaugeNames)
+	slices.Sort(gaugeNames)
 	for _, name := range gaugeNames {
 		fmt.Fprintf(&b, "senjapos_%s %s\n", name, strconv.FormatFloat(m.gauges[name], 'f', 3, 64))
 	}
@@ -143,14 +144,12 @@ func sortedKeys(m map[metricKey]int) []metricKey {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].route != out[j].route {
-			return out[i].route < out[j].route
-		}
-		if out[i].method != out[j].method {
-			return out[i].method < out[j].method
-		}
-		return out[i].status < out[j].status
+	slices.SortFunc(out, func(a, b metricKey) int {
+		return cmp.Or(
+			cmp.Compare(a.route, b.route),
+			cmp.Compare(a.method, b.method),
+			cmp.Compare(a.status, b.status),
+		)
 	})
 	return out
 }

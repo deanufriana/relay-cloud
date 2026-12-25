@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -68,14 +70,15 @@ func productFilterFrom(c *gin.Context, maxPerPage int) domain.ProductFilter {
 // List handles GET /products.
 func (h *ProductHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
+	actor := middleware.MustActor(c)
 
-	page, err := h.products.List(ctx, middleware.MustActor(c), productFilterFrom(c, h.maxPerPage))
+	page, err := h.products.List(ctx, actor, productFilterFrom(c, h.maxPerPage))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{
-		Data: dto.ProductsFrom(page.Items),
+		Data: dto.ProductsFromForRole(page.Items, actor.Role),
 		Meta: httpx.Meta{
 			Page: page.Page, PerPage: page.PerPage,
 			Total: page.Total, TotalPages: page.TotalPages,
@@ -86,14 +89,15 @@ func (h *ProductHandler) List(c *gin.Context) {
 // LowStock handles GET /products/low-stock.
 func (h *ProductHandler) LowStock(c *gin.Context) {
 	ctx := c.Request.Context()
+	actor := middleware.MustActor(c)
 
 	limit := limitParam(c, 100)
-	items, err := h.products.LowStock(ctx, middleware.MustActor(c), limit)
+	items, err := h.products.LowStock(ctx, actor, limit)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: dto.ProductsFrom(items)})
+	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: dto.ProductsFromForRole(items, actor.Role)})
 }
 
 // LookupGlobal handles GET /products/lookup.
@@ -122,12 +126,13 @@ func (h *ProductHandler) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, err := h.products.Get(ctx, middleware.MustActor(c), id)
+	actor := middleware.MustActor(c)
+	p, err := h.products.Get(ctx, actor, id)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, dto.ProductFrom(p))
+	httpx.OK(c, dto.ProductFromForRole(p, actor.Role))
 }
 
 // Create handles POST /products.
@@ -169,7 +174,7 @@ func (h *ProductHandler) Create(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusCreated, dto.ProductFrom(created), nil
+		return http.StatusCreated, dto.ProductFromForRole(created, actor.Role), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -186,10 +191,23 @@ func (h *ProductHandler) Update(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in dto.UpdateProductRequest
-	if err := c.ShouldBindJSON(&in); err != nil {
+	rawBody, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		httpx.Fail(c, bindError(err))
 		return
+	}
+	var in dto.UpdateProductRequest
+	if err := json.Unmarshal(rawBody, &in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	// Detect explicit JSON null keys so {"categoryId": null} clears the reference instead
+	// of looking identical to an omitted field.
+	var rawKeys map[string]json.RawMessage
+	_ = json.Unmarshal(rawBody, &rawKeys)
+	isExplicitNull := func(field string) bool {
+		val, exists := rawKeys[field]
+		return exists && bytes.Equal(bytes.TrimSpace(val), []byte("null"))
 	}
 	// §9.5 mandates a 400 naming the field, so the mistake is explicit rather than a
 	// silently ignored value.
@@ -207,12 +225,10 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		BuyPrice: in.BuyPrice, SellPrice: in.SellPrice, MinStock: in.MinStock,
 		IsActive: in.IsActive, ImageURL: in.ImageURL, Description: in.Description,
 		ClearFields: domain.CategoryClear{
-			Category: in.CategoryID != nil,
-			Unit:     in.UnitID != nil,
+			Category: in.CategoryID != nil || isExplicitNull("categoryId"),
+			Unit:     in.UnitID != nil || isExplicitNull("unitId"),
 		},
 	}
-	// A JSON null clears the reference; any other value sets it. The pointer alone cannot
-	// express that difference, which is why ClearFields exists.
 	if in.CategoryID != nil {
 		id := *in.CategoryID
 		patch.CategoryID = &id
@@ -235,7 +251,7 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusOK, dto.ProductFrom(updated), nil
+		return http.StatusOK, dto.ProductFromForRole(updated, actor.Role), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -296,7 +312,7 @@ func (h *ProductHandler) StockAdjust(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusOK, dto.ProductFrom(p), nil
+		return http.StatusOK, dto.ProductFromForRole(p, actor.Role), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -378,10 +394,15 @@ func (h *ProductHandler) Import(c *gin.Context) {
 		return
 	}
 
-	data, err := io.ReadAll(io.LimitReader(file, h.maxExcel))
+	// Read one byte past the limit so an oversized stream is rejected instead of truncated.
+	data, err := io.ReadAll(io.LimitReader(file, h.maxExcel+1))
 	if err != nil {
 		httpx.Fail(c, domain.NewValidation("file could not be read",
 			domain.FieldError{Field: "file", Message: err.Error()}))
+		return
+	}
+	if int64(len(data)) > h.maxExcel {
+		httpx.Fail(c, domain.ErrPayloadTooLarge)
 		return
 	}
 
