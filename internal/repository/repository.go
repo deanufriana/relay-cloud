@@ -1,10 +1,5 @@
-// Package repository declares the persistence interfaces consumed by usecases
-// (PRD §4.1.2). No implementation lives here.
-//
-// The tenant-isolation rule is encoded in the signatures: there is deliberately NO
-// FindByID(id) without storeID on any store-scoped repo. The exceptions are the global
-// user/token lookups, which are listed in tenantExceptions and are each followed by a
-// membership check in the usecase or handler.
+// Package repository declares persistence interfaces for usecases (§4.1.2).
+// Store-scoped methods require storeID; global lookups are listed in tenantExceptions.
 package repository
 
 import (
@@ -15,21 +10,16 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
 
-// Repository aggregates every domain repository.
 type Repository struct {
-	Store   StoreRepo
-	User    UserRepo
-	Member  MemberRepo
-	Device  DeviceRepo
-	Token   TokenRepo
-	Audit   AuditRepo
-	Setting SettingRepo
-	License LicenseRepo
-	// Catalog holds the seed-time inserts used by store creation (§9.2). The full CRUD
-	// lives on Category, Unit and ExpenseCategory.
-	Catalog CatalogueRepo
-
-	// Master data (§9.4, §9.5).
+	Store           StoreRepo
+	User            UserRepo
+	Member          MemberRepo
+	Device          DeviceRepo
+	Token           TokenRepo
+	Audit           AuditRepo
+	Setting         SettingRepo
+	License         LicenseRepo
+	Catalog         CatalogueRepo // seed-time inserts on store creation (§9.2)
 	Category        CategoryRepo
 	Unit            UnitRepo
 	ExpenseCategory ExpenseCategoryRepo
@@ -37,23 +27,15 @@ type Repository struct {
 	Stock           StockRepo
 	Idempotency     IdempotencyRepo
 	Txn             TxnRepo
-	// Report is the read-only reporting surface (§9.10, BR-007).
-	Report ReportRepo
-
-	// Admin is the Super Admin tenant directory (BR-002). It is its own repo rather than more
-	// methods on StoreRepo because its rows are a projection across stores, licences, devices
-	// and memberships: no store-scoped method returns it, and no tenant-scoped caller may.
-	Admin AdminRepo
+	Report          ReportRepo // §9.10, BR-007
+	Admin           AdminRepo  // cross-tenant super-admin projection (BR-002)
 }
 
-// TxManager runs fn against a single database transaction with a Repository bound to
-// it. Register needs this: creating a store must also create the owner, the membership
-// and the seeded catalogue in ONE transaction (§9.2).
+// TxManager runs fn in a single DB transaction (§9.2).
 type TxManager interface {
 	InTx(ctx context.Context, fn func(ctx context.Context, repos Repository) error) error
 }
 
-// StoreRepo manages the tenant root.
 type StoreRepo interface {
 	Count(ctx context.Context) (int64, error)
 	Create(ctx context.Context, s domain.Store) (domain.Store, error)
@@ -61,12 +43,10 @@ type StoreRepo interface {
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]domain.StoreWithRole, error)
 	ListAll(ctx context.Context) ([]domain.Store, error)
 	Update(ctx context.Context, storeID uuid.UUID, p StorePatch) (domain.Store, error)
-	// SampleInvoiceNos returns recently issued invoice numbers for the §6.6 shape guard.
-	// It returns domain.ErrNotFound when the store has issued none yet.
+	// SampleInvoiceNos returns recent invoice numbers for §6.6, or domain.ErrNotFound if none exist.
 	SampleInvoiceNos(ctx context.Context, storeID uuid.UUID, limit int) ([]string, error)
 }
 
-// StorePatch is a partial store update; nil fields are left untouched.
 type StorePatch struct {
 	Name            *string
 	Address         *string
@@ -84,23 +64,19 @@ type StorePatch struct {
 	IsActive        *bool
 }
 
-// UserRepo manages the global user identity. Methods without a storeID are the documented
-// exceptions: a user exists independently of any store (§1.2).
+// UserRepo manages global user identities (tenant-independent, §1.2).
 type UserRepo interface {
 	Create(ctx context.Context, u domain.User) (domain.User, error)
 	Get(ctx context.Context, id uuid.UUID) (domain.User, error)
-	// GetByLogin accepts either handle, per §5.4. The hash is always returned so the
-	// caller can run a dummy compare when the row is absent (timing-leak defence).
+	// GetByLogin accepts username or email (§5.4) and always returns the hash for dummy compares.
 	GetByLogin(ctx context.Context, handle string) (domain.User, error)
 	Update(ctx context.Context, id uuid.UUID, p UserPatch) (domain.User, error)
-	// SetSuperAdmin is the vendor-wide back-office flag. It is deliberately not part of
-	// UserPatch: no tenant-facing update path may grant the surface that reads every tenant.
+	// SetSuperAdmin is separate from UserPatch so tenant updates cannot grant vendor-wide access.
 	SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin bool) error
 	TouchLastLogin(ctx context.Context, id uuid.UUID) error
 	SoftDelete(ctx context.Context, id uuid.UUID) error
 }
 
-// UserPatch is a partial user update.
 type UserPatch struct {
 	Username     *string
 	Email        *string
@@ -111,12 +87,10 @@ type UserPatch struct {
 	PasswordHash *string
 }
 
-// MemberRepo manages store_members, which carries the per-store role.
 type MemberRepo interface {
 	Create(ctx context.Context, m domain.StoreMember) (domain.StoreMember, error)
 	Get(ctx context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error)
-	// GetActive is the check behind RequireStore middleware: a valid user who is not
-	// an active member of the target store gets 403 STORE_ACCESS_DENIED.
+	// GetActive backs RequireStore middleware (403 STORE_ACCESS_DENIED when absent).
 	GetActive(ctx context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error)
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.Membership, error)
 	ListByStore(ctx context.Context, storeID uuid.UUID, f MemberFilter) (domain.Page[domain.MemberUser], error)
@@ -126,7 +100,6 @@ type MemberRepo interface {
 	CountActiveOwners(ctx context.Context, storeID uuid.UUID) (int64, error)
 }
 
-// MemberFilter drives the offset-paginated member list (§8.4).
 type MemberFilter struct {
 	Role    *domain.Role
 	Status  *string
@@ -135,13 +108,11 @@ type MemberFilter struct {
 	PerPage int
 }
 
-// MemberPatch is a partial membership update.
 type MemberPatch struct {
 	Role   *domain.Role
 	Status *string
 }
 
-// DeviceRepo manages POS terminals.
 type DeviceRepo interface {
 	GetByName(ctx context.Context, storeID uuid.UUID, name string) (domain.Device, error)
 	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Device, error)
@@ -150,7 +121,6 @@ type DeviceRepo interface {
 	List(ctx context.Context, storeID uuid.UUID) ([]domain.Device, error)
 }
 
-// DevicePatch is a partial device update.
 type DevicePatch struct {
 	Name          *string
 	Platform      *string
@@ -159,40 +129,29 @@ type DevicePatch struct {
 	BlockedReason *string
 }
 
-// LicenseRepo is the per-store licence and the terminals holding its seats.
-//
-// Every method takes storeID explicitly, even the seat reads where the licence id would do:
-// the licence id is opaque to a caller and must never stand in for the tenant boundary
-// (§11.2). A seat lookup that trusted a licence id would let a store read another store's
-// terminals.
+// LicenseRepo manages per-store licences and seat allocations (§11.2).
+// Methods take storeID explicitly so opaque licence IDs never stand in for tenant scoping.
 type LicenseRepo interface {
-	// GetLive returns the one live licence for the store, or ErrNotFound. "Never had one" is
-	// a normal answer, and it is what makes the trial an insert rather than a special case.
 	GetLive(ctx context.Context, storeID uuid.UUID) (domain.License, error)
 	Create(ctx context.Context, l domain.License) (domain.License, error)
 	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt *time.Time) (domain.License, error)
 	Revoke(ctx context.Context, storeID uuid.UUID) error
 	CountSeats(ctx context.Context, licenseID uuid.UUID) (int, error)
 	GetSeat(ctx context.Context, licenseID, deviceID uuid.UUID) (domain.LicenseSeat, error)
-	// UpsertSeat is idempotent on (license_id, device_id): checking a licence fifty times a
-	// day must not spend fifty seats.
+	// UpsertSeat is idempotent on (license_id, device_id).
 	UpsertSeat(ctx context.Context, licenseID, storeID, deviceID uuid.UUID) (domain.LicenseSeat, error)
-	// Set is the Super Admin assign-or-change write (BR-005): one upsert that owns the store's
-	// live licence, so a change and a key redemption cannot both believe they wrote it.
+	// Set upserts the store's live licence (BR-005).
 	Set(ctx context.Context, l domain.License) (domain.License, error)
-	// ReleaseSeat frees one terminal's seat without deleting the device or the sales it made
-	// (BR-006.3). ErrNotFound means the device held no live seat.
+	// ReleaseSeat frees a terminal seat without deleting the device or sales (BR-006.3).
 	ReleaseSeat(ctx context.Context, storeID, deviceID uuid.UUID) error
 
-	// Activation keys are global, not store-scoped: a key is minted by the vendor and redeemed
-	// by whichever store bought it. RedeemKey is the one store-scoped write, and it takes the
-	// store explicitly so the boundary is the caller's, not the key's.
+	// Activation keys are global; RedeemKey takes storeID explicitly.
 	CreateKey(ctx context.Context, k domain.LicenseKey) (domain.LicenseKey, error)
 	GetKeyByHash(ctx context.Context, hash string) (domain.LicenseKey, error)
 	RedeemKey(ctx context.Context, hash string, storeID uuid.UUID) (domain.LicenseKey, error)
 }
 
-// TokenRepo covers both long-lived credentials of §7.8.
+// TokenRepo covers long-lived credentials (§7.8).
 type TokenRepo interface {
 	CreateRefreshToken(ctx context.Context, t RefreshToken) error
 	GetRefreshTokenByHash(ctx context.Context, hash string) (RefreshToken, error)
@@ -206,8 +165,6 @@ type TokenRepo interface {
 	TouchOfflineCredential(ctx context.Context, id uuid.UUID) error
 }
 
-// RefreshToken is a hashed opaque token. The raw token is returned to the client once
-// and never stored.
 type RefreshToken struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -218,7 +175,7 @@ type RefreshToken struct {
 	RevokedAt *time.Time
 }
 
-// OfflineCredential is a device-bound 365-day credential accepted only on /sync/*.
+// OfflineCredential is a device-bound 365-day credential for /sync/*.
 type OfflineCredential struct {
 	ID        uuid.UUID
 	StoreID   uuid.UUID
@@ -228,49 +185,33 @@ type OfflineCredential struct {
 	RevokedAt *time.Time
 }
 
-// AuditRepo writes audit entries. GET requests are never audited (§5.4).
+// AuditRepo writes audit entries; GET requests are never audited (§5.4).
 type AuditRepo interface {
 	Create(ctx context.Context, e AuditEntry) error
-	// List returns a tenant's audit trail newest first, keyed on (created_at, id) so paging
-	// cannot repeat or skip an entry. Scoped by storeID for the same reason everything else is:
-	// the id is not a boundary.
+	// List returns entries newest-first keyed on (created_at, id).
 	List(ctx context.Context, storeID uuid.UUID, f AuditFilter) ([]AuditEntry, error)
 }
 
-// AuditFilter narrows an audit trail read. A nil field means "no filter on this dimension",
-// which is different from a filter that matched nothing.
 type AuditFilter struct {
-	EntityType *string
-	EntityID   *uuid.UUID
-	ActorID    *uuid.UUID
-	Action     *string
-	From       *time.Time
-	To         *time.Time
-	// AfterCreatedAt/AfterID are the keyset cursor: entries strictly older than this pair.
-	AfterCreatedAt *time.Time
+	EntityType     *string
+	EntityID       *uuid.UUID
+	ActorID        *uuid.UUID
+	Action         *string
+	From           *time.Time
+	To             *time.Time
+	AfterCreatedAt *time.Time // keyset cursor
 	AfterID        *uuid.UUID
 	Limit          int
 }
 
-// AdminRepo is the Super Admin read surface: the tenant directory and the licence-key history.
-// Every method is cross-tenant by definition, which is why it is a separate interface from every
-// other repo in this file and why the only callers are the admin usecase.
+// AdminRepo is the cross-tenant Super Admin read surface (BR-002).
 type AdminRepo interface {
-	// ListTenants returns one page of directory rows plus the total matching count.
 	ListTenants(ctx context.Context, f TenantFilter) ([]TenantSummary, int64, error)
-	// ListLicenseKeys returns activation-key history. key_hash is not part of the row and
-	// cannot be selected: the table stores only the hash.
 	ListLicenseKeys(ctx context.Context, used *bool, limit, offset int) ([]LicenseKeySummary, error)
 }
 
-// TenantFilter is the directory's filter set. Pointers because "unset" and "set to the zero
-// value" are different questions: isActive=nil means any, isActive=false means inactive only.
 type TenantFilter struct {
-	// StoreID is an exact tenant lookup, not a search. The detail endpoint uses it because
-	// `Search` is a LIKE over names: "Toko Budi" and "Toko Budi Cabang" would match each
-	// other, and a detail view that picked the wrong row would report the wrong owner and no
-	// licence at all.
-	StoreID      *uuid.UUID
+	StoreID      *uuid.UUID // exact lookup; Search uses LIKE and can match multiple stores
 	Search       *string
 	LicenseState *string
 	Mode         *string
@@ -284,8 +225,7 @@ type TenantFilter struct {
 	Offset       int
 }
 
-// TenantSummary is one directory row: the operational picture of a tenant in a single object.
-// It deliberately carries no transaction lines, no customer data and no credentials (BR-002).
+// TenantSummary excludes transaction lines, customer data, and credentials (BR-002).
 type TenantSummary struct {
 	ID                 uuid.UUID
 	Name               string
@@ -301,19 +241,15 @@ type TenantSummary struct {
 	Devices            TenantDevices
 }
 
-// TenantOwner is the primary owner of a tenant, when one exists.
 type TenantOwner struct {
 	UserID   uuid.UUID
 	Username string
 	Email    string
 	FullName string
 	Phone    string
-	// Status is the membership status, or "none" when the store has no owner membership at
-	// all. A tenant without an active owner is an operational problem the directory must show.
-	Status string
+	Status   string // membership status, or "none" if no owner membership exists
 }
 
-// TenantLicense is the tenant's live licence, flattened for the directory.
 type TenantLicense struct {
 	Present     bool
 	Plan        string
@@ -326,8 +262,6 @@ type TenantLicense struct {
 	ActiveSeats int64
 }
 
-// TenantDevices is the terminal picture: how many, how many are blocked, how many are stale and
-// when the last one spoke.
 type TenantDevices struct {
 	Count        int64
 	BlockedCount int64
@@ -335,7 +269,6 @@ type TenantDevices struct {
 	LastSyncAt   *time.Time
 }
 
-// LicenseKeySummary is activation-key history with no key material in it.
 type LicenseKeySummary struct {
 	ID            uuid.UUID
 	Plan          string
@@ -348,7 +281,6 @@ type LicenseKeySummary struct {
 	CreatedAt     time.Time
 }
 
-// AuditEntry stores DIFFS of changed fields, never full row snapshots.
 type AuditEntry struct {
 	ID         uuid.UUID
 	StoreID    *uuid.UUID
@@ -360,13 +292,10 @@ type AuditEntry struct {
 	After      []byte // JSON diff
 	IPAddress  *string
 	UserAgent  string
-	// CreatedAt is set on write and populated on read; a zero value means the adapter did not
-	// supply one, which no current reader distinguishes from the epoch.
-	CreatedAt time.Time
+	CreatedAt  time.Time
 }
 
-// SettingRepo stores the non-hot-path settings. Tax, rounding, invoice format and store
-// identity are NOT here: they live on the stores row (§5.4).
+// SettingRepo stores non-hot-path settings; tax/rounding/invoice live on stores (§5.4).
 type SettingRepo interface {
 	Upsert(ctx context.Context, storeID uuid.UUID, group, key string, value []byte) error
 	UpsertMany(ctx context.Context, storeID uuid.UUID, rows []SettingRow) error
@@ -374,7 +303,6 @@ type SettingRepo interface {
 	ListGroup(ctx context.Context, storeID uuid.UUID, group string) ([]SettingRow, error)
 }
 
-// SettingRow is one key/value setting.
 type SettingRow struct {
 	ID        uuid.UUID
 	StoreID   uuid.UUID
@@ -383,8 +311,7 @@ type SettingRow struct {
 	Value     []byte
 }
 
-// CatalogueRepo covers the reference data seeded on store creation. It is extended in
-// later phases with the full CRUD for products, categories and units.
+// CatalogueRepo seeds reference data on store creation.
 type CatalogueRepo interface {
 	CreateCategory(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name, slug string) error
 	GetCategoryBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.Category, error)

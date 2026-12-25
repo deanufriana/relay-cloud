@@ -10,21 +10,14 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// stockRepo is the ONLY writer of products.stock (§5.5). Every other repository that
-// needs a stock change must call ApplyStockChange, which is what keeps the ledger and the
-// counter in exact agreement.
+// stockRepo is the sole writer of products.stock (§5.5).
 type stockRepo struct {
 	q *dbgen.Queries
 }
 
 var _ repository.StockRepo = (*stockRepo)(nil)
 
-// Lock takes row locks in ascending id order.
-//
-// The ordering is done in SQL (ORDER BY id) rather than here: Postgres may return rows in
-// whatever order the plan produces, so sorting in Go after the fact would lock rows in the
-// wrong order and still deadlock (§5.5.3). Go-side sorting exists only to produce a stable
-// result for the caller.
+// Lock sorts ORDER BY id in SQL so overlapping baskets do not deadlock (§5.5.3).
 func (r *stockRepo) Lock(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID) ([]repository.LockedProduct, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -52,21 +45,9 @@ func (r *stockRepo) Lock(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID
 	return out, nil
 }
 
-// ApplyStockChange writes one ledger row and updates the counter from the SAME projected
-// value, so the two can never drift.
-//
-// Divergence between online and offline is deliberate (§5.5.1):
-//
-//	online  -> reject an oversell with ErrInsufficientStock; the server has live stock
-//	offline -> ALLOW negative stock and flag it; the sale happened and money changed hands
-//
-// The offline branch is where this repository differs from the PRD's §5.5.1 snippet, which
-// clamps to zero. Clamping would break the §5.5 invariant that products.stock equals
-// SUM(qty_delta), and §11.5's test asserts exactly that; §5.5, §7.7 and §15.1 all specify
-// the permissive behaviour this implements.
+// ApplyStockChange writes the ledger row and sets products.stock from the same projected value.
+// Online rejects oversells (§5.5.1); offline allows negative stock to keep ledger parity (§7.7).
 func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (int, error) {
-	// 1. lock the product row. The caller has already locked in ascending order for the
-	//    multi-item case; re-locking here is free and makes this method safe on its own.
 	row, err := r.q.GetStockForUpdate(ctx, toUUID(m.ProductID))
 	if err != nil {
 		return 0, toDBErr(err)
@@ -80,9 +61,6 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 	if projected < 0 {
 		switch m.Mode {
 		case domain.MovementOfflineSync:
-			// Real sale, impossible stock. Keep the arithmetic exact and let the owner
-			// reconcile: the note records what was intended, sync_conflicts gets a row, and
-			// GET /reports/inventory-alerts surfaces it (§7.7).
 			oversold = true
 			note = appendOversellNote(note, projected, current)
 		default:
@@ -95,7 +73,6 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 		}
 	}
 
-	// 2. write the movement with the projected value
 	if _, err := r.q.InsertStockMovement(ctx, dbgen.InsertStockMovementParams{
 		ID:              toUUID(m.ID),
 		StoreID:         toUUID(m.StoreID),
@@ -113,7 +90,6 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 		return 0, toDBErr(err)
 	}
 
-	// 3. update the counter from the same value, not by re-reading
 	if _, err := r.q.SetProductStock(ctx, dbgen.SetProductStockParams{
 		ID:    toUUID(m.ProductID),
 		Stock: int32(projected),
@@ -122,8 +98,7 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 	}
 
 	if oversold && m.Type == domain.MovementSale {
-		// Best-effort conflict row for the owner console. A failure here must not fail the
-		// sale: the money is already taken and the ledger is already correct.
+		// Best-effort; never fail an already-recorded sale.
 		_ = r.recordOversellConflict(ctx, m, projected)
 	}
 	return projected, nil

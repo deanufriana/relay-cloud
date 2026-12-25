@@ -8,8 +8,7 @@ import (
 	"uuid"
 )
 
-// Role is the per-store role carried by a store_members row (§1.2). A user is a global
-// identity; the role is per store.
+// Role is the per-store role on store_members (§1.2).
 type Role string
 
 const (
@@ -35,21 +34,17 @@ func (r Role) rank() int {
 	}
 }
 
-// AtLeast reports whether r satisfies a requirement of min. An unknown role satisfies
-// nothing, so a corrupt row fails closed instead of open.
+// AtLeast reports whether r >= min. Unknown roles fail closed.
 func (r Role) AtLeast(min Role) bool { return r.rank() >= min.rank() }
 
-// Valid reports whether r is one of the three allowed values.
 func (r Role) Valid() bool { return r.rank() > 0 }
 
-// ParseRole validates a role string from the wire.
 func ParseRole(s string) (Role, bool) {
 	r := Role(s)
 	return r, r.Valid()
 }
 
-// Actor is the request-scoped identity resolved once by middleware and passed down as a
-// value (§4.1.2). Handlers never pass *gin.Context past their own frame.
+// Actor is the request-scoped identity resolved by middleware (§4.1.2).
 type Actor struct {
 	UserID       uuid.UUID
 	StoreID      uuid.UUID
@@ -63,13 +58,11 @@ type Actor struct {
 	UserAgent string
 }
 
-// FullName is a best-effort display name for audit and refund rows. The JWT carries only the
-// role, so the cashier's name is not available here without a lookup; the authoritative name
-// is snapshotted on the transaction row itself.
+// FullName returns "" because the JWT omits the display name; the authoritative name is
+// snapshotted on the transaction row.
 func (a Actor) FullName() string { return "" }
 
-// Audit records the actor's id with a nullable store, for actions that happen outside
-// any store scope (login, for example).
+// Audit returns userID and a nullable storeID (nil for store-less super-admin actions).
 func (a Actor) Audit() (userID *uuid.UUID, storeID *uuid.UUID) {
 	u := a.UserID
 	s := a.StoreID
@@ -79,8 +72,7 @@ func (a Actor) Audit() (userID *uuid.UUID, storeID *uuid.UUID) {
 	return &u, &s
 }
 
-// User is a global identity (§5.4 users). PasswordHash never leaves this package: DTOs
-// are built from the fields below, never from the whole struct.
+// User is a global identity (§5.4). Never copy PasswordHash into DTOs.
 type User struct {
 	ID           uuid.UUID
 	Username     string
@@ -96,26 +88,19 @@ type User struct {
 	UpdatedAt    time.Time
 }
 
-// Active reports whether the account may authenticate.
 func (u User) Active() bool { return u.Status == "active" }
 
-// Store is the tenant root. Tax, rounding and invoice formatting live here rather than
-// in settings because checkout reads them on the hot path (§5.4).
+// Store is the tenant root (§5.4). Tax, rounding, and invoice formatting live here for checkout.
 type Store struct {
-	ID       uuid.UUID
-	Name     string
-	Address  string
-	Phone    string
-	Whatsapp string
-	NPWP     string
-	// City and Province are collected at public registration and shown in the admin
-	// tenant directory. Empty for a store created before the fields existed; nothing
-	// backfills them, because inventing a location is worse than an empty cell.
-	City     string
-	Province string
-	// RegistrationSource is self_service or manual. Set explicitly on every write path; it is
-	// what the back office filters on to tell a walk-in tenant from one we created for them.
-	RegistrationSource string
+	ID                 uuid.UUID
+	Name               string
+	Address            string
+	Phone              string
+	Whatsapp           string
+	NPWP               string
+	City               string
+	Province           string
+	RegistrationSource string // "self_service" | "manual"
 	LogoURL            string
 	Timezone           string
 	Currency           string
@@ -128,8 +113,7 @@ type Store struct {
 	UpdatedAt          time.Time
 }
 
-// Location returns the store's timezone, falling back to Asia/Jakarta when the value is
-// unusable, so a bad setting can never break date bucketing.
+// Location returns the store timezone, falling back to WIB (UTC+7) if missing or invalid.
 func (s Store) Location() *time.Location {
 	if s.Timezone == "" {
 		return time.FixedZone("WIB", 7*60*60)
@@ -141,7 +125,6 @@ func (s Store) Location() *time.Location {
 	return loc
 }
 
-// StoreMember is the membership join that carries the role.
 type StoreMember struct {
 	ID        uuid.UUID
 	StoreID   uuid.UUID
@@ -152,15 +135,13 @@ type StoreMember struct {
 	UpdatedAt time.Time
 }
 
-// StoreWithRole is a store plus the caller's membership in it.
 type StoreWithRole struct {
 	Store
 	Role         Role
 	MemberStatus string
 }
 
-// MemberUser is one row of the store member list (§9.3), joining the global user with
-// the per-store membership.
+// MemberUser joins a global user with their per-store membership (§9.3).
 type MemberUser struct {
 	UserID       uuid.UUID
 	Username     string
@@ -176,7 +157,7 @@ type MemberUser struct {
 	MemberStatus string
 }
 
-// Membership pairs a store with the caller's role, as returned by GET /auth/me.
+// Membership is returned by GET /auth/me.
 type Membership struct {
 	StoreID       uuid.UUID
 	StoreName     string
@@ -193,7 +174,6 @@ type Membership struct {
 	Phone         string
 }
 
-// Device is one POS terminal (§5.4).
 type Device struct {
 	ID            uuid.UUID
 	StoreID       uuid.UUID
@@ -207,22 +187,17 @@ type Device struct {
 	UpdatedAt     time.Time
 }
 
-// Page is the generic collection result, so offset and keyset strategies can both
-// return it (§4.1.2).
+// Page carries either offset or keyset pagination results (§4.1.2, §8.4).
 type Page[T any] struct {
-	Items []T
-	// Offset strategy only. An exact COUNT over an append-only table is itself a
-	// performance problem, so keyset responses leave these zero (§8.4).
-	Total      int64
+	Items      []T
+	Total      int64 // offset only
 	Page       int
 	PerPage    int
 	TotalPages int
-	// Keyset strategy only.
-	HasMore    bool
+	HasMore    bool // keyset only
 	NextCursor string
 }
 
-// NewOffsetPage builds a page for offset pagination.
 func NewOffsetPage[T any](items []T, total int64, page, perPage int) Page[T] {
 	pages := 0
 	if perPage > 0 {
@@ -234,7 +209,6 @@ func NewOffsetPage[T any](items []T, total int64, page, perPage int) Page[T] {
 	return Page[T]{Items: items, Total: total, Page: page, PerPage: perPage, TotalPages: pages}
 }
 
-// NewCursorPage builds a page for keyset pagination.
 func NewCursorPage[T any](items []T, hasMore bool, nextCursor string) Page[T] {
 	if items == nil {
 		items = []T{}
@@ -242,22 +216,13 @@ func NewCursorPage[T any](items []T, hasMore bool, nextCursor string) Page[T] {
 	return Page[T]{Items: items, HasMore: hasMore, NextCursor: nextCursor}
 }
 
-// EncodeCursor packs a keyset cursor into an opaque string.
-//
-// The cursor lives here rather than in the transport because both ends must agree on it and
-// they are in different packages: the repository writes Page.NextCursor and the HTTP handler
-// reads it back. Two implementations of the same format is how a cursor ends up unparseable.
-//
-// The encoding is base64url so the value survives a query string unmodified and reveals
-// nothing about the sort order to a client that does not decode it.
+// EncodeCursor encodes a keyset cursor shared by repositories and HTTP handlers.
 func EncodeCursor(day time.Time, id uuid.UUID) string {
 	blob := day.Format(time.DateOnly) + "|" + id.String()
 	return base64.RawURLEncoding.EncodeToString([]byte(blob))
 }
 
-// DecodeCursor is the inverse of EncodeCursor. A malformed cursor is a client error, not a
-// silently ignored filter: dropping it would restart the scan from the beginning and return
-// rows the client has already seen.
+// DecodeCursor rejects malformed cursors instead of restarting the scan.
 func DecodeCursor(raw string) (time.Time, uuid.UUID, error) {
 	blob, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {

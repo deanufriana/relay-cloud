@@ -1,5 +1,4 @@
-// Package db owns the pgx pool, the transaction helper, migrations and health checks
-// (PRD §3, §11.4).
+// Package db owns the pgx pool, tx helpers, migrations, and health checks (§3, §11.4).
 package db
 
 import (
@@ -18,11 +17,9 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/platform/logger"
 )
 
-// Pool is the shared connection pool.
 type Pool = pgxpool.Pool
 
-// Querier is satisfied by both *pgxpool.Pool and pgx.Tx, so repository methods can
-// run either standalone or inside Checkout's single transaction (PRD §4.1.2).
+// Querier is satisfied by both *pgxpool.Pool and pgx.Tx (§4.1.2).
 type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -30,18 +27,7 @@ type Querier interface {
 	CopyFrom(ctx context.Context, tableName pgx.Identifier, columnNames []string, rowSrc pgx.CopyFromSource) (int64, error)
 }
 
-// Open dials Postgres and waits for it to accept connections. The process stays
-// un-ready until then rather than crash-looping (§11.4).
-// registerNumericAsText teaches pgx to send NUMERIC in text format.
-//
-// pgx delivers NUMERIC in BINARY format and decodes it into pgtype.Numeric. But
-// pgtype.Numeric also implements database/sql's Scanner, and pgx routes sql.Scanner
-// destinations through a plan that hands the Scanner the RAW WIRE BYTES in binary format.
-// pgtype.Numeric.Scan only accepts a string or nil, so every read of a numeric column fails
-// with the otherwise unattributable "cannot scan []uint8".
-//
-// tax_rate is numeric(5,4) - at most six characters - so asking for text costs nothing
-// measurable and makes the column readable on every path.
+// registerNumericAsText forces text wire format so pgtype.Numeric.Scan never receives raw binary bytes.
 func registerNumericAsText(m *pgtype.Map) {
 	m.RegisterType(&pgtype.Type{
 		Name:  "numeric",
@@ -50,8 +36,6 @@ func registerNumericAsText(m *pgtype.Map) {
 	})
 }
 
-// textPreferredCodec is pgx's own numeric codec with the wire format switched to text.
-// Decoding is unchanged; only the transport differs.
 type textPreferredCodec struct {
 	pgtype.NumericCodec
 }
@@ -109,11 +93,7 @@ func Open(ctx context.Context, cfg config.Database) (*Pool, error) {
 	return pool, nil
 }
 
-// InTx runs fn inside a single transaction, committing on success and rolling back on
-// error or panic. Checkout is one such transaction (§6.1).
-//
-// Isolation is pinned to READ COMMITTED: §5.5.2 rejects stronger levels because
-// SERIALIZABLE adds retry storms under concurrent checkout.
+// InTx runs fn in a READ COMMITTED transaction (§5.5.2, §6.1).
 func InTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
@@ -138,9 +118,7 @@ func InTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 	return nil
 }
 
-// RetryTx retries fn on serialisation failure (40001) and deadlock (40P01) up to
-// three times with jittered backoff, as mandated by §5.5.2. The retry wraps the
-// usecase, not the repository method.
+// RetryTx retries 40001/40P01 up to 3 times with jittered backoff (§5.5.2).
 func RetryTx(ctx context.Context, pool *Pool, fn func(tx pgx.Tx) error) error {
 	backoff := []time.Duration{10 * time.Millisecond, 30 * time.Millisecond, 90 * time.Millisecond}
 	var err error
@@ -171,7 +149,6 @@ func retryable(err error) bool {
 	return false
 }
 
-// jitter adds +/-20% so competing retries do not resynchronise.
 func jitter(d time.Duration) time.Duration {
 	spread := d / 5
 	if spread <= 0 {
@@ -181,7 +158,7 @@ func jitter(d time.Duration) time.Duration {
 	return d - spread + off
 }
 
-// Ping reports database reachability for GET /readyz (§9.12).
+// Ping checks database reachability for GET /readyz (§9.12).
 func Ping(ctx context.Context, pool *Pool) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()

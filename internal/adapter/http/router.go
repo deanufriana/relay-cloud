@@ -27,7 +27,6 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// Deps wires router dependencies explicitly (§3.1).
 type Deps struct {
 	Config config.Config
 
@@ -54,15 +53,11 @@ type Deps struct {
 	OpenAPISpec []byte
 }
 
-// MemberLookup is implemented by the member repository adapter.
 type MemberLookup interface {
 	ActiveMembership(ctx context.Context, storeID, userID uuid.UUID) (domain.Role, error)
 }
 
-// New builds the engine with the middleware order mandated by §11.2:
-//
-//	RequestID → Logger → Recovery → CORS → RateLimit → Authenticate → RequireStore →
-//	RequireRole → handler
+// New builds the router with §11.2 middleware order.
 func New(d Deps) *gin.Engine {
 	if !d.Config.IsProduction() {
 		gin.SetMode(gin.DebugMode)
@@ -71,19 +66,15 @@ func New(d Deps) *gin.Engine {
 	r.RedirectTrailingSlash = false
 	r.HandleMethodNotAllowed = true
 
-	// maxBody caps JSON bodies. Uploads use their own per-route limit (§8.3).
-	const maxBody = 1 << 20
+	const maxBody = 1 << 20 // uploads use per-route limits (§8.3)
 
 	r.Use(middleware.RequestID())
 	r.Use(middleware.Logger())
-	// snake_case request keys are accepted alongside camelCase (§8). This must sit AFTER the
-	// recovery middleware so a malformed body cannot escape it, and BEFORE any handler binds.
+	// Accepts snake_case alongside camelCase (§8). Runs before handler binding.
 	r.Use(NormaliseRequestBody(12))
 
 	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
-		// The panic value is deliberately not echoed to the client; it goes to the log
-		// with the requestId that the error body carries. It MUST be logged: without it a
-		// panic is indistinguishable from any other 500, and the stack is the only evidence.
+		// Log the panic with stack here; never echo it to the client.
 		logger.From(c.Request.Context()).Error("panic",
 			slog.Any("panic", recovered),
 			slog.String("stack", string(debug.Stack())))
@@ -113,15 +104,10 @@ func New(d Deps) *gin.Engine {
 	auth := middleware.Authenticator(d.Auth)
 	requireStore := middleware.StoreResolver(d.Member)
 	adminOnly := middleware.RequireRole(domain.RoleAdmin)
-	// Spending money on a licence is narrower than running the shop. An admin runs a store
-	// day to day; the owner decides what the business pays for.
 	ownerOnly := middleware.RequireRole(domain.RoleOwner)
-	// §9.5 product creation, update and stock adjustment are open to kasir and above.
-	kasirOrAbove := middleware.RequireRole(domain.RoleKasir)
+	kasirOrAbove := middleware.RequireRole(domain.RoleKasir) // §9.5
 
-	// ------------------------------------------------------------ operational --
-	// Served at the root as well as under the versioned prefix, because orchestrators
-	// and container probes expect unprefixed paths.
+	// operational (unprefixed for probes/orchestrators)
 	registerOps := func(group *gin.RouterGroup) {
 		group.GET("/healthz", d.Health.Liveness)
 		group.GET("/readyz", d.Health.Readiness)
@@ -190,8 +176,7 @@ func New(d Deps) *gin.Engine {
 
 	v1 := r.Group(d.Config.Server.BasePath)
 
-	// ------------------------------------------------------------------ auth --
-	// Unauthenticated, and login is the one place with an IP limit (§9.1).
+	// auth (§9.1: IP rate limit on login/register)
 	authGroup := v1.Group("/auth")
 	authGroup.POST("/register", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.Register)
@@ -206,14 +191,11 @@ func New(d Deps) *gin.Engine {
 	authed.POST("/auth/change-password", maxBodyMiddleware(maxBody), hs.auth.ChangePassword)
 	authed.GET("/auth/me", hs.auth.Me)
 
-	// ---------------------------------------------------- development helpers --
 	if d.Config.Auth.DevResetTokenLogging && !d.Config.IsProduction() {
-		// v1 ships no mail transport, so without this the reset flow cannot be completed
-		// locally. Never registered in production.
 		v1.POST("/dev/reset-link", maxBodyMiddleware(maxBody), hs.auth.IssueResetLink)
 	}
 
-	// --------------------------------------------------------------- stores --
+	// stores
 	stores := v1.Group("/stores", auth)
 	stores.GET("", hs.store.List)
 	stores.GET("/:id", requireStore, hs.store.Get)
@@ -221,31 +203,22 @@ func New(d Deps) *gin.Engine {
 	stores.POST("/:id/invoice-format/preview", requireStore, adminOnly,
 		maxBodyMiddleware(maxBody), hs.store.PreviewInvoiceFormat)
 
-	// POST /stores is super-admin only. There is no group middleware for that: the check
-	// reads users.is_super_admin through the actor, which the usecase performs, and
-	// duplicating it here would be a second source of truth.
+	// Super-admin check lives in the usecase.
 	v1.POST("/stores", auth, maxBodyMiddleware(maxBody), hs.store.Create)
 
-	// ---------------------------------------------------------------- users --
+	// users
 	users := v1.Group("/users", auth, requireStore)
 	users.GET("", adminOnly, hs.user.List)
-	// These MUST reach UserHandler, not StoreHandler. Sharing a handler looks like harmless
-	// reuse until a user has no store name to send, which then fails a required-field check.
 	users.POST("", adminOnly, maxBodyMiddleware(maxBody), hs.user.Create)
 	users.GET("/:id", hs.user.Get)
 	users.PATCH("/:id", maxBodyMiddleware(maxBody), hs.user.Update)
 	users.DELETE("/:id", adminOnly, hs.user.Delete)
-	// The admin reset takes {newPassword} alone; the self-service handler on
-	// /auth/reset-password also demands a reset token this route cannot have, so pointing
-	// there made every admin reset answer 400 on a missing "token" field.
 	users.POST("/:id/reset-password", adminOnly, maxBodyMiddleware(maxBody), hs.user.ResetPassword)
 	users.POST("/:id/memberships", adminOnly, maxBodyMiddleware(maxBody), hs.user.AddMembership)
 	users.PATCH("/:id/memberships/:storeId", adminOnly, maxBodyMiddleware(maxBody), hs.user.UpdateMembership)
 	users.DELETE("/:id/memberships/:storeId", adminOnly, hs.user.RemoveMembership)
 
-	// ------------------------------------------------- categories & units --
-	// Reads are open to every role; writes are admin (§9.4). Static segments are registered
-	// before the :id wildcard so they win the match.
+	// categories & units (§9.4)
 	catalogue := v1.Group("", auth, requireStore)
 	catalogue.GET("/categories", hs.catalogue.ListCategories)
 	catalogue.POST("/categories", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.CreateCategory)
@@ -259,9 +232,7 @@ func New(d Deps) *gin.Engine {
 
 	catalogue.GET("/expense-categories", hs.catalogue.ListExpenseCategories)
 
-	// ------------------------------------------------------------ products --
-	// Registration order matters: the static paths must be declared before /products/:id,
-	// otherwise a request for /products/export is matched as a product id.
+	// products: static routes must precede /:id
 	products := v1.Group("/products", auth, requireStore)
 	products.GET("", hs.product.List)
 	products.POST("", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.Create)
@@ -280,51 +251,33 @@ func New(d Deps) *gin.Engine {
 		products.POST("/:id/image", maxBodyMiddleware(d.Config.Limits.MaxImageBytes+(64<<10)), d.Images.Upload)
 	}
 
-	// -------------------------------------------------------- transactions --
-	// §9.7. checkout is declared before /transactions/:id so "checkout" is never parsed as
-	// a transaction id.
+	// transactions (§9.7): static routes must precede /:id
 	txns := v1.Group("/transactions", auth, requireStore)
 	txns.POST("/checkout", kasirOrAbove, maxBodyMiddleware(maxBody), hs.txn.Checkout)
 	txns.GET("", hs.txn.List)
-	// "export" must be declared before "/:id" or gin parses it as a uuid.
 	txns.GET("/export", adminOnly, hs.txn.Export)
 	txns.GET("/:id", hs.txn.Get)
 	txns.POST("/:id/void", maxBodyMiddleware(maxBody), hs.txn.Void)
 	txns.POST("/:id/refund", adminOnly, maxBodyMiddleware(maxBody), hs.txn.Refund)
 	txns.GET("/:id/receipt", hs.txn.Receipt)
 
-	// -------------------------------------------------------------- settings --
-	// GET is open to any member because the till needs the tax rate and the printer needs the
-	// paper size; PATCH is owner/admin because these are business decisions (§9.9).
+	// settings (§9.9)
 	settings := v1.Group("/settings", auth, requireStore)
 	settings.GET("", hs.settings.Get)
 	settings.PATCH("", adminOnly, maxBodyMiddleware(maxBody), hs.settings.Update)
 
-	// --------------------------------------------------------------- license --
-	// GET is open to any member: a till has to know whether management features are open
-	// before a manager walks over, and the answer reveals nothing a member cannot already
-	// read. Activating is owner-only, buying a licence is not an admin's decision.
-	//
-	// Note what this group does NOT do: it never blocks a sale. An expired licence closes
-	// management features and the register keeps working, because a till that stops taking
-	// money costs a shop a customer and earns nothing back.
+	// license: never blocks sales when expired
 	license := v1.Group("/license", auth, requireStore)
 	license.GET("/status", hs.license.Status)
-	// Activate has no payment check, so it is super-admin only; owners upgrade via /redeem.
+	// /activate has no payment check (super-admin only); owners use /redeem.
 	license.POST("/activate", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.Activate)
 	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)
 	license.POST("/revoke", ownerOnly, hs.license.Revoke)
 
-	// Minting keys is the vendor's, not a store's, so it sits outside the store-scoped group. The
-	// super-admin check lives in the usecase, the same shape POST /stores uses.
+	// Super-admin check lives in the usecase.
 	v1.POST("/license/keys", auth, maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
-	// ---------------------------------------------------------- reports (§9.10) --
-	//
-	// Store-scoped like everything else: the tenant is the caller's current store, and every
-	// report reads through it. cashier-performance and device-performance rank people and tills
-	// by money taken, so they are owner-and-above; the rest is open to every role, because a
-	// cashier asking "how much did I sell today" is a legitimate question.
+	// reports (§9.10)
 	reports := v1.Group("/reports", auth, requireStore)
 	reports.GET("/dashboard", hs.report.Dashboard)
 	reports.GET("/sales-trend", hs.report.SalesTrend)
@@ -339,11 +292,7 @@ func New(d Deps) *gin.Engine {
 	reports.GET("/multi-store/dashboard", hs.report.MultiStoreDashboard)
 	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
 
-	// ------------------------------------------------- super admin (BR-002+) --
-	//
-	// Deliberately NOT under requireStore: these routes cross tenant boundaries by design, and
-	// a caller has no "current store" that would mean anything here. Authorization is
-	// RequireSuperAdmin, which reads the token claim rather than a store membership.
+	// super admin (BR-002+): cross-tenant, deliberately outside requireStore
 	superAdmin := middleware.RequireSuperAdmin()
 	adminGroup := v1.Group("/admin", auth, superAdmin)
 	adminGroup.GET("/stores", hs.admin.ListTenants)
@@ -368,7 +317,6 @@ func New(d Deps) *gin.Engine {
 	return r
 }
 
-// handlerSet avoids constructing handlers on every route registration.
 type handlerSet struct {
 	auth      *handler.AuthHandler
 	store     *handler.StoreHandler
@@ -382,9 +330,7 @@ type handlerSet struct {
 	report    *handler.ReportHandler
 }
 
-// validUpdateName scopes /updates/files/:name to one flat filename. Anything containing a
-// path separator (or Windows' backslash) would let the request name a file outside the
-// published directory, so those are refused before any filesystem call.
+// validUpdateName restricts /updates/files/:name to a flat filename (no path traversal).
 func validUpdateName(name string) bool {
 	if name == "" || name == "." || name == ".." || len(name) > 255 {
 		return false
@@ -407,13 +353,7 @@ func maxBodyMiddleware(max int64) gin.HandlerFunc {
 	}
 }
 
-// NormaliseRequestBody rewrites snake_case JSON keys to lowerCamelCase so a client may
-// send either form (§8). It runs only on requests with a JSON body and never touches
-// values, so a product name containing "user_id" is unaffected.
-//
-// maxDepth is how many levels of nesting are rewritten. A body nested deeper than that is
-// passed through unnormalised rather than recursed into: the API's own payloads are one or
-// two levels deep, and an unbounded walk is a stack-overflow vector on hostile input.
+// NormaliseRequestBody rewrites snake_case JSON keys to camelCase (§8) up to maxDepth.
 func NormaliseRequestBody(maxDepth int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body == nil || c.Request.Method == http.MethodGet ||
@@ -426,8 +366,7 @@ func NormaliseRequestBody(maxDepth int) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// Bound the read before buffering: per-route maxBodyMiddleware runs after this global
-		// middleware, so an uncapped ReadAll lets an unauthenticated caller exhaust memory.
+		// Bound before ReadAll because per-route maxBodyMiddleware runs after this global middleware.
 		const maxJSONBytes = 1 << 20
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBytes)
 		raw, err := io.ReadAll(c.Request.Body)
@@ -486,7 +425,6 @@ func normaliseKeys(v any, depth, maxDepth int) any {
 	}
 }
 
-// snakeToCamel converts sell_price to sellPrice, leaving already-camelCase keys alone.
 func snakeToCamel(s string) string {
 	if !strings.Contains(s, "_") {
 		return s
@@ -508,7 +446,7 @@ func snakeToCamel(s string) string {
 	return b.String()
 }
 
-// Server starts the HTTP listener with a graceful 30s drain (§11.4).
+// Server starts the HTTP listener with graceful shutdown (§11.4).
 func Server(ctx context.Context, addr string, handler http.Handler, shutdownTimeout time.Duration) error {
 	srv := &http.Server{
 		Addr:              addr,
@@ -528,8 +466,6 @@ func Server(ctx context.Context, addr string, handler http.Handler, shutdownTime
 	return srv.Shutdown(shutdownCtx)
 }
 
-// LocalSpecFile loads api/openapi.yaml for serving. A missing file is not fatal: the API
-// still runs, it just cannot serve its own contract.
 func LocalSpecFile(path string) []byte {
 	b, err := os.ReadFile(path)
 	if err != nil {

@@ -6,19 +6,14 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
 
-// -------------------------------------------------------------- catalogue --
-
-// CategoryRequest is POST/PATCH /categories.
 type CategoryRequest struct {
 	Name string `json:"name" binding:"required"`
 }
 
-// UnitRequest is POST/PATCH /units.
 type UnitRequest struct {
 	Name string `json:"name" binding:"required"`
 }
 
-// CategoryResponse is the category projection.
 type CategoryResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -27,14 +22,12 @@ type CategoryResponse struct {
 	ServerSeq int64     `json:"serverSeq"`
 }
 
-// UnitResponse is the unit projection.
 type UnitResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	ServerSeq int64     `json:"serverSeq"`
 }
 
-// ExpenseCategoryResponse is the expense category projection.
 type ExpenseCategoryResponse struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
@@ -42,13 +35,7 @@ type ExpenseCategoryResponse struct {
 	IsActive bool      `json:"isActive"`
 }
 
-// --------------------------------------------------------------- products --
-
-// ProductRequest is POST /products.
-//
-// `stock` is deliberately absent: §9.5 requires PATCH to reject it with a 400 naming the
-// field, because stock moves through the ledger or not at all (§5.5). Opening stock is
-// accepted on create only, and it is written as an `initial` movement.
+// ProductRequest rejects Stock on create/update; use OpeningStock or stock-adjust (§5.5, §9.5).
 type ProductRequest struct {
 	ID           *uuid.UUID `json:"id"`
 	Code         *string    `json:"code"`
@@ -63,11 +50,9 @@ type ProductRequest struct {
 	ImageURL     string     `json:"imageUrl"`
 	Description  string     `json:"description"`
 	OpeningStock int        `json:"openingStock"`
-	// Stock is present ONLY so the error message can be precise. It is rejected below.
-	Stock *int `json:"stock"`
+	Stock        *int       `json:"stock"` // accepted only to return a field-specific error
 }
 
-// UpdateProductRequest is PATCH /products/:id. Pointers distinguish "absent" from "zero".
 type UpdateProductRequest struct {
 	Code        *string    `json:"code"`
 	Barcode     *string    `json:"barcode"`
@@ -83,7 +68,6 @@ type UpdateProductRequest struct {
 	Stock       *int       `json:"stock"`
 }
 
-// ProductResponse is the product projection.
 type ProductResponse struct {
 	ID           uuid.UUID  `json:"id"`
 	Code         string     `json:"code"`
@@ -105,7 +89,6 @@ type ProductResponse struct {
 	UpdatedAt    string     `json:"updatedAt"`
 }
 
-// StockAdjustRequest is POST /products/:id/stock-adjust.
 type StockAdjustRequest struct {
 	Type      string `json:"type" binding:"required"`
 	TargetQty *int   `json:"targetQty"`
@@ -113,7 +96,6 @@ type StockAdjustRequest struct {
 	Note      string `json:"note"`
 }
 
-// StockMovementResponse is one ledger row.
 type StockMovementResponse struct {
 	ID         uuid.UUID  `json:"id"`
 	ProductID  uuid.UUID  `json:"productId"`
@@ -126,13 +108,10 @@ type StockMovementResponse struct {
 	CreatedAt  string     `json:"createdAt"`
 }
 
-// SoftDeleteResponse is the DELETE /products/:id body.
 type SoftDeleteResponse struct {
 	SoftDeleted bool   `json:"softDeleted"`
 	Note        string `json:"note,omitempty"`
 }
-
-// ------------------------------------------------------------- projections --
 
 func CategoryFrom(c domain.Category) CategoryResponse {
 	return CategoryResponse{
@@ -164,12 +143,11 @@ func ProductFrom(p domain.Product) ProductResponse {
 		Stock:        p.Stock,
 		MinStock:     p.MinStock,
 		IsActive:     p.IsActive,
-		// Server-computed so the client never reimplements §6.3 and gets it subtly wrong.
-		IsLowStock:  p.LowStock(),
-		ImageURL:    p.ImageURL,
-		Description: p.Description,
-		CreatedAt:   p.CreatedAt.Format(rfc3339),
-		UpdatedAt:   p.UpdatedAt.Format(rfc3339),
+		IsLowStock:   p.LowStock(), // §6.3
+		ImageURL:     p.ImageURL,
+		Description:  p.Description,
+		CreatedAt:    p.CreatedAt.Format(rfc3339),
+		UpdatedAt:    p.UpdatedAt.Format(rfc3339),
 	}
 }
 

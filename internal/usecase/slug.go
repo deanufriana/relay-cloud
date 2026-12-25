@@ -9,11 +9,6 @@ import (
 	"unicode"
 )
 
-// Slugify turns a display name into a URL and database safe slug.
-//
-// The frontend is Indonesian and product names are things like "Ocha 500ml" or
-// "Roti Bakar Koklat", so this must handle spaces, digits, and mixed case, and it must
-// produce something a human recognises rather than a hash.
 func Slugify(s string) string {
 	var b strings.Builder
 	lastDash := true // suppress a leading dash
@@ -23,7 +18,6 @@ func Slugify(s string) string {
 			b.WriteRune(r)
 			lastDash = false
 		default:
-			// Everything else - spaces, punctuation, slashes - becomes a single dash.
 			if !lastDash {
 				b.WriteByte('-')
 				lastDash = true
@@ -38,20 +32,10 @@ var (
 	repeatDash       = regexp.MustCompile(`-{2,}`)
 )
 
-// NormaliseCode prepares a user-supplied product code.
-//
-// Uniqueness is enforced by the database, case-insensitively (§5.4), so the code is stored
-// lower-cased to keep the printed receipt and the stored value identical.
-//
-// Non-ASCII characters are REPLACED, not transliterated: "Café" becomes "caf-" rather than
-// "cafe". Codes are typed by an operator into a Latin keyboard, so transliteration would
-// be machinery for a case that barely occurs, and silently guessing at a user's intent in
-// a UNIQUE column is worse than producing a visibly wrong code that returns a clear 409.
+// NormaliseCode lower-cases and strips non-ASCII/invalid chars (no transliteration, §5.4).
 func NormaliseCode(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = invalidCodeChars.ReplaceAllString(s, "-")
-	// Collapse the runs that replacing adjacent non-ASCII characters can produce, so
-	// "Ação" yields "a-o" rather than "a--o".
 	s = repeatDash.ReplaceAllString(s, "-")
 	s = strings.Trim(s, "-")
 	if len(s) > 64 {
@@ -60,17 +44,15 @@ func NormaliseCode(s string) string {
 	return s
 }
 
-// FormatGeneratedCode is the §6.3 auto-code: BRG-001.
+// FormatGeneratedCode formats auto-generated product codes as BRG-001 (§6.3).
 func FormatGeneratedCode(n int64) string {
 	if n < 1 {
 		n = 1
 	}
-	// %03d means at least three digits, and longer numbers grow rather than wrap.
 	return fmt.Sprintf("BRG-%03d", n)
 }
 
-// UniqueSlug appends a numeric suffix until the slug is not taken. §9.4 requires a
-// collision suffix rather than an error: two cashiers naming things the same is routine.
+// UniqueSlug appends a numeric suffix on collision (§9.4).
 func UniqueSlug(base string, exists func(slug string) (bool, error)) (string, error) {
 	if base == "" {
 		base = "item"

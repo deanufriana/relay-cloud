@@ -9,30 +9,15 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// Reporting (§9.10, PRD-BACKEND-PORTAL-ENABLEMENT BR-007).
-//
-// This usecase owns the answers, not just the SQL: the date window, the store's timezone, who
-// may read a report at all, and the arithmetic. A handler that assembled these numbers itself
-// would be one refactor away from a second set of formulas.
-//
-// Multi-store and device reports live in reports_multi.go; date-range and arithmetic helpers
-// live in reports_helpers.go.
+// Reporting (§9.10, BR-007).
+// Multi-store and device reports live in reports_multi.go; helpers in reports_helpers.go.
 
 const (
-	// DefaultTrendDays is the window used when a caller does not choose one. The upper bound is
-	// the enum below, not a separate constant: two rules describing the same window can drift.
 	DefaultTrendDays = 30
-	// MaxTopProducts keeps the export and the screen in agreement.
-	MaxTopProducts = 50
-	// MaxTrendSpanDays bounds a date-range timeline. The single-store trend is bounded
-	// implicitly by its 7/30/90 enum; the multi-store one takes a range, and an unbounded range
-	// is an unbounded allocation: GapFill builds one point per day, so a 200-year window is
-	// 73,050 objects per request. A year and a day covers any comparison an owner actually
-	// makes.
-	MaxTrendSpanDays = 366
+	MaxTopProducts   = 50
+	MaxTrendSpanDays = 366 // bounds GapFill allocation on range queries
 )
 
-// ReportUsecase is the reporting surface.
 type ReportUsecase interface {
 	Dashboard(ctx context.Context, actor domain.Actor, in DateRange) (DashboardView, error)
 	SalesTrend(ctx context.Context, actor domain.Actor, days int) ([]domain.TrendPoint, error)
@@ -53,45 +38,32 @@ type reportService struct {
 	now   func() time.Time
 }
 
-// NewReportService builds the reporting usecase.
 func NewReportService(repos repository.Repository) *reportService {
 	return &reportService{repos: repos, now: func() time.Time { return time.Now().UTC() }}
 }
 
 var _ ReportUsecase = (*reportService)(nil)
 
-// DateRange is an inclusive range of business days. Empty fields default in the usecase rather
-// than the handler, so the CLI and the API get the same window for the same call.
 type DateRange struct {
 	From string
 	To   string
 }
 
-// -------------------------------------------------------------------- types
-
-// DashboardView is one call for everything the dashboard screen needs. It is one call on purpose:
-// a dashboard that fires six report requests can show six different periods.
 type DashboardView struct {
-	Date         string         `json:"date"`
-	SummaryCards DashboardCards `json:"summaryCards"`
-	Period       DateRangeView  `json:"period"`
-	Revenue      int64          `json:"revenue"`
-	COGS         int64          `json:"cogs"`
-	GrossProfit  int64          `json:"grossProfit"`
-	Opex         int64          `json:"opex"`
-	NetProfit    int64          `json:"netProfit"`
-	ItemsSold    int64          `json:"itemsSold"`
-	Expenses     int64          `json:"expenses"`
-	// These two carry no JSON tag of their own. domain.Transaction has no JSON tags, so
-	// encoding one directly would publish Go field names (ID, StoreID, InvoiceNo) and the
-	// internal columns that the store-scoped transactions route does not expose either. The
-	// handler re-projects them through the same DTOs every other route uses; see
-	// dashboardResponse.
-	Recent   []domain.Transaction `json:"-"`
-	LowStock []domain.Product     `json:"-"`
+	Date         string               `json:"date"`
+	SummaryCards DashboardCards       `json:"summaryCards"`
+	Period       DateRangeView        `json:"period"`
+	Revenue      int64                `json:"revenue"`
+	COGS         int64                `json:"cogs"`
+	GrossProfit  int64                `json:"grossProfit"`
+	Opex         int64                `json:"opex"`
+	NetProfit    int64                `json:"netProfit"`
+	ItemsSold    int64                `json:"itemsSold"`
+	Expenses     int64                `json:"expenses"`
+	Recent       []domain.Transaction `json:"-"` // re-projected via DTOs in handler
+	LowStock     []domain.Product     `json:"-"`
 }
 
-// DashboardCards are the numbers that need a comparison, so they carry one.
 type DashboardCards struct {
 	TodaySales      int64   `json:"todaySales"`
 	TodaySalesCount int64   `json:"todaySalesCount"`
@@ -255,8 +227,6 @@ type DeviceRow struct {
 	Revenue          int64      `json:"revenue"`
 	LastBusinessDate string     `json:"lastBusinessDate"`
 }
-
-// ------------------------------------------------------------------ queries
 
 // Dashboard answers for the store's business day plus a month of context.
 //

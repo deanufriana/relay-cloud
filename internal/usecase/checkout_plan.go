@@ -12,11 +12,7 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// planInput is everything the pricing step needs. It is deliberately a flat struct of values
-// with no repository and no context: buildCheckoutPlan is the §6.1 pipeline, and it has to be
-// testable without a database, because it is the code that decides what a customer is charged.
-//
-// Every field is captured BEFORE the products are locked. See Checkout for why.
+// planInput holds pre-lock values for buildCheckoutPlan (§6.1) so pricing stays pure.
 type planInput struct {
 	Items []domain.CheckoutItem
 
@@ -27,11 +23,8 @@ type planInput struct {
 	CustomerName string
 	DeviceID     *uuid.UUID
 
-	// TxnID is the transaction's id, minted by the caller so an offline terminal's id can be
-	// the sync key (§7.2).
-	TxnID uuid.UUID
-	// BusinessDate is the store-local day the sale happened on (§6.5).
-	BusinessDate    time.Time
+	TxnID           uuid.UUID // optional client UUIDv7 (§7.2)
+	BusinessDate    time.Time // store-local day (§6.5)
 	ClientCreatedAt *time.Time
 
 	DiscountType  string
@@ -40,28 +33,16 @@ type planInput struct {
 	PaidAmount    int64
 	Note          string
 
-	// Store settings that affect the money.
 	TaxEnabled   bool
 	TaxRateBP    int64
 	RoundingStep int64
 	MaxDiscount  int64
 
-	// OfflineSync is §7.7. It changes exactly two things: an oversell no longer fails the plan,
-	// and the movements carry MovementOfflineSync so the single stock writer allows negative
-	// stock and records the note. Every money figure is computed identically either way.
-	OfflineSync bool
+	OfflineSync bool // §7.7: allow and flag oversells without altering pricing math
 }
 
-// buildCheckoutPlan is §6.1 steps 4b through 4d: validate the basket against the locked
-// products, then compute every money figure. It is pure.
-//
-// The separation matters for more than testability: because this function cannot touch the
-// database, it cannot run for longer than the caller holds the product locks in a way that
-// would block a second cashier. The only thing it is allowed to do with the locked rows is
-// read them.
-//
-// The returned plan is the complete shape of the sale. The repository fills in the invoice
-// number and writes it.
+// buildCheckoutPlan validates the basket against locked products and computes money (§6.1).
+// Pure function: must not perform I/O while row locks are held.
 func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (repository.CheckoutPlan, error) {
 	byID := make(map[uuid.UUID]repository.LockedProduct, len(locked))
 	for _, p := range locked {
@@ -88,8 +69,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			}
 		}
 
-		// §6.1: a client-sent price must still match, or the sale is refused so the UI can say
-		// "harga berubah". Self-checkout terminals may omit it and get the locked price.
+		// §6.1: client-supplied price, when present, must match locked sell_price.
 		if item.Price != nil && *item.Price != product.SellPrice {
 			return repository.CheckoutPlan{}, &domain.PriceChangedError{
 				ProductID:    product.ID.String(),
@@ -119,29 +99,22 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			ProductCode: product.Code,
 			ProductName: product.Name,
 			Price:       sellPrice,
-			// buy_price is snapshotted under the lock so last month's profit stays true after
-			// today's price edit (§12.3).
-			BuyPrice:  product.BuyPrice,
-			Qty:       item.Qty,
-			LineTotal: money.LineTotal(sellPrice, item.Qty),
+			BuyPrice:    product.BuyPrice, // snapshotted under lock (§12.3)
+			Qty:         item.Qty,
+			LineTotal:   money.LineTotal(sellPrice, item.Qty),
 		})
 	}
 
-	// Every shortfall is reported at once. Failing on the first would make a cashier fix a
-	// basket only to hit the next problem on the next scan.
+	// Report all shortfalls at once.
 	if len(shortfalls) > 0 {
 		return repository.CheckoutPlan{}, &domain.StockError{Items: shortfalls}
 	}
 
 	pricing, err := money.Price(money.PriceInput{
-		Subtotal: money.SumSubtotal(lines),
-		// One integer serves both discount types: 10 means 10% for percent, 10000 means
-		// Rp 10.000 for fixed. money.Discount does the disambiguation.
+		Subtotal:      money.SumSubtotal(lines),
 		DiscountType:  money.DiscountKind(in.DiscountType),
 		DiscountValue: in.DiscountValue,
 		MaxDiscount:   in.MaxDiscount,
-		// A client-supplied tax flag is never consulted: the store's setting wins, or a
-		// client could turn off tax on its own sale.
 		TaxRateBP:     in.TaxRateBP,
 		RoundingStep:  in.RoundingStep,
 		PaymentMethod: money.PaymentMethod(in.PaymentMethod),
@@ -151,12 +124,9 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		return repository.CheckoutPlan{}, translateMoneyError(err)
 	}
 
-	// A replayed offline sale keeps its own mode so the single stock writer tolerates the
-	// oversell and appends the note (§7.7). An online sale is unchanged and still refused, which
-	// is the whole point: only the path that is provably a replay loses the stock guard.
 	mode := domain.MovementOnline
 	if in.OfflineSync {
-		mode = domain.MovementOfflineSync
+		mode = domain.MovementOfflineSync // §7.7
 	}
 
 	movements := make([]domain.Movement, 0, len(checkoutItems))
@@ -177,16 +147,11 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			Mode:      mode,
 		})
 	}
-	// Ascending product id order, so the re-lock inside ApplyStockChange walks the rows in the
-	// order the repository already locked them (§5.5.3). Two checkouts touching the same pair
-	// of products must not take them in opposite orders.
+	// Sort ascending by product ID to match the SQL lock order (§5.5.3).
 	slices.SortFunc(movements, func(a, b domain.Movement) int {
 		return bytes.Compare(a.ProductID[:], b.ProductID[:])
 	})
 
-	// sync_warning is only meaningful when something actually went wrong: an offline replay
-	// that stayed within stock is a normal sale that happened to be recorded late, and labelling
-	// it "oversell" would make the owner's review queue lie.
 	syncWarning := ""
 	if in.OfflineSync && oversold {
 		syncWarning = domain.SyncWarningOversell

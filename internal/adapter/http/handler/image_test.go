@@ -9,10 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// MAX_PER_PAGE used to be a config field that no handler read, while every list endpoint
-// hardcoded 100 instead: setting the env var changed nothing. The cap now comes from the
-// handler's configured maxPerPage, so this pins that the value is actually plumbed through
-// rather than ignored.
 func TestProductFilterUsesConfiguredMaxPerPage(t *testing.T) {
 	for _, maxPerPage := range []int{100, 7} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -24,9 +20,7 @@ func TestProductFilterUsesConfiguredMaxPerPage(t *testing.T) {
 	}
 }
 
-// Uploads are validated by MAGIC BYTES, never by the client's Content-Type (§11.2). These
-// vectors pin the sniffers, because a regression here is how a text file gets stored as an
-// image and then served back with an image content type.
+// §11.2: magic-byte sniffing.
 func TestDetectImageExtension(t *testing.T) {
 	jpg := append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, []byte("JFIF....")...)
 	png := append([]byte("\x89PNG\r\n\x1a\n"), []byte{0x00, 0x01, 0x02}...)
@@ -78,8 +72,6 @@ func TestDetectImageExtension(t *testing.T) {
 	}
 }
 
-// SVG is refused for product images specifically because it can carry script and would be
-// served from the API origin. The store logo path allows it as an explicit exception.
 func TestSVGIsNeverAcceptedAsAProductImage(t *testing.T) {
 	svgs := [][]byte{
 		[]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`),

@@ -1,9 +1,4 @@
-// Package validation holds primitive input rules shared across layers. Handlers bind and
-// shape-check DTOs (PRD §14.2); this package enforces the rules that are business meaning
-// rather than transport shape, so a usecase called from a non-HTTP path is still guarded.
-//
-// It must not import usecase: composite validation that needs a usecase input struct
-// lives next to that struct instead.
+// Package validation holds shared primitive input rules (§14.2); must not import usecase.
 package validation
 
 import (
@@ -21,13 +16,7 @@ const MinPasswordLength = 8
 // bcrypt, which would make two different passwords equivalent.
 const MaxPasswordLength = 72
 
-// ValidatePassword enforces §11.2 and the bcrypt 72-byte rule.
-//
-// The two rules are mutually exclusive, so at most one FieldError is ever produced. The
-// message must carry the rule itself, not a summary: Register and CreateUser flatten this
-// with err.Error() into a parent ValidationError, and a summary ("invalid password") throws
-// away the constraint the client needs to fix the field. Unwrap still yields ErrValidation,
-// so the endpoints that return this error directly stay 400 with the field detail attached.
+// ValidatePassword enforces §11.2 and bcrypt's 72-byte limit.
 func ValidatePassword(pw string) error {
 	switch {
 	case len(pw) < MinPasswordLength:

@@ -25,10 +25,7 @@ func (r *memberRepo) Create(ctx context.Context, m domain.StoreMember) (domain.S
 		Status:  m.Status,
 	})
 	if err != nil {
-		// store_members is UNIQUE (store_id, user_id) over soft-deleted rows too, so adding
-		// someone who was removed used to collide forever and a shop could never re-hire the
-		// cashier it let go. The collision is either "already an active member", which stays a
-		// duplicate error, or "a row to revive".
+		// Revive soft-deleted membership if UNIQUE(store_id, user_id) collides.
 		if errors.Is(toDBErr(err), domain.ErrDuplicate) {
 			if revived, reviveErr := r.q.ReviveStoreMember(ctx, dbgen.ReviveStoreMemberParams{
 				StoreID: toUUID(m.StoreID), UserID: toUUID(m.UserID),
@@ -161,7 +158,7 @@ func (r *memberRepo) CountActiveOwners(ctx context.Context, storeID uuid.UUID) (
 	return n, toDBErr(err)
 }
 
-// offsetBounds turns a 1-based page into LIMIT/OFFSET with sane bounds (PRD §8.4).
+// offsetBounds clamps 1-based page params to LIMIT/OFFSET (§8.4).
 func offsetBounds(page, perPage int) (limit, offset int) {
 	if page < 1 {
 		page = 1

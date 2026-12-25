@@ -9,11 +9,7 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// StockUsecase owns every stock change that is not part of a sale (§9.5).
-//
-// There is exactly one writer of products.stock in this codebase and it is
-// StockRepo.ApplyStockChange; this service exists so that "call the ledger" is enforced by
-// review of one small file rather than by remembering a rule.
+// StockUsecase handles non-sale stock mutations via StockRepo.ApplyStockChange (§9.5).
 type StockUsecase interface {
 	Adjust(ctx context.Context, actor domain.Actor, productID uuid.UUID, in domain.StockAdjustInput) (domain.Product, error)
 	Movements(ctx context.Context, actor domain.Actor, productID uuid.UUID, limit int) ([]domain.StockMovement, error)
@@ -32,15 +28,7 @@ func NewStockService(repos repository.Repository, txm repository.TxManager) *sto
 	return &stockService{repos: repos, txm: txm}
 }
 
-// Adjust applies a stock change through the ledger.
-//
-// Rules from §9.5 and §6.3:
-//   - `note` is REQUIRED. An unexplained stock change is how shrinkage becomes invisible.
-//   - Exactly one of targetQty (an opname) or delta (an adjustment) must be given.
-//   - The whole thing runs in one transaction: read the product, compute the delta, write
-//     the movement, update the counter.
-//   - Online adjustments may not drive stock negative: unlike an offline sale, nobody's
-//     money has changed hands, so the server simply refuses.
+// Adjust requires a note and either targetQty (opname) or delta (adjustment); rejects negative stock (§9.5, §6.3).
 func (s *stockService) Adjust(
 	ctx context.Context, actor domain.Actor, productID uuid.UUID, in domain.StockAdjustInput,
 ) (domain.Product, error) {
@@ -89,8 +77,6 @@ func (s *stockService) Adjust(
 		return domain.Product{}, err
 	}
 
-	// Which field carries the number depends on the operation, and the validation above has
-	// already established that the one being read is present.
 	var delta int
 	if in.TargetQty != nil {
 		delta = *in.TargetQty - product.Stock
@@ -150,7 +136,6 @@ func (s *stockService) Oversold(ctx context.Context, actor domain.Actor, limit i
 	return s.repos.Product.Oversold(ctx, actor.StoreID, limit)
 }
 
-// InvariantBreach is one product whose counter disagrees with its ledger.
 type InvariantBreach struct {
 	ProductID uuid.UUID `json:"productId"`
 	Code      string    `json:"code"`
@@ -159,14 +144,7 @@ type InvariantBreach struct {
 	Ledger    int64     `json:"ledger"`
 }
 
-// VerifyInvariant implements the §11.5 assertion: for every product,
-// products.stock == SUM(stock_movements.qty_delta).
-//
-// It is a single SQL statement rather than a Go loop, because the PRD requires every
-// aggregation to happen in PostgreSQL rather than by streaming rows into Go. An empty
-// result is the pass condition.
-//
-// The store scope comes from the caller: the check runs over one tenant, never all of them.
+// VerifyInvariant checks products.stock == SUM(stock_movements.qty_delta) in SQL (§11.5).
 func (s *stockService) VerifyInvariant(ctx context.Context, actor domain.Actor) ([]InvariantBreach, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return nil, err

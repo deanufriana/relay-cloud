@@ -77,14 +77,7 @@ func startPostgres(ctx context.Context) (string, testcontainers.Container, error
 			"POSTGRES_PASSWORD": "pos",
 			"POSTGRES_DB":       "senjapos_test",
 		},
-		// Postgres opens 5432 while it is still recovering, so ForListeningPort returns
-		// "ready" before the server can answer a query and the suite fails at random with
-		// SQLSTATE 57P03 ("the database system is starting up"). Wait for the readiness log
-		// line instead.
-		//
-		// Occurrence 2: the image's entrypoint runs a throwaway server on a unix socket to
-		// run initdb, and that server logs the same line. Waiting for one occurrence would
-		// pass during init and fail the same way.
+		// Occurrence 2 skips the entrypoint's temporary initdb server (avoids SQLSTATE 57P03).
 		WaitingFor: wait.ForLog("database system is ready to accept connections").
 			WithOccurrence(2).
 			WithStartupTimeout(2 * time.Minute),

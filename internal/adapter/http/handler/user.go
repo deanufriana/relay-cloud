@@ -19,12 +19,10 @@ type UserHandler struct {
 	maxPerPage int
 }
 
-// NewUserHandler builds the handler.
 func NewUserHandler(users usecase.UserUsecase, maxPerPage int) *UserHandler {
 	return &UserHandler{users: users, maxPerPage: maxPerPage}
 }
 
-// List handles GET /users.
 func (h *UserHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -63,7 +61,6 @@ func (h *UserHandler) List(c *gin.Context) {
 	})
 }
 
-// Get handles GET /users/:id.
 func (h *UserHandler) Get(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -79,7 +76,6 @@ func (h *UserHandler) Get(c *gin.Context) {
 	httpx.OK(c, dto.UserFrom(user))
 }
 
-// Create handles POST /users.
 func (h *UserHandler) Create(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -106,7 +102,6 @@ func (h *UserHandler) Create(c *gin.Context) {
 	httpx.Created(c, dto.MemberFrom(member))
 }
 
-// Update handles PATCH /users/:id.
 func (h *UserHandler) Update(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -130,7 +125,6 @@ func (h *UserHandler) Update(c *gin.Context) {
 	httpx.OK(c, dto.UserFrom(user))
 }
 
-// Delete handles DELETE /users/:id.
 func (h *UserHandler) Delete(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -145,7 +139,6 @@ func (h *UserHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ResetPassword handles POST /users/:id/reset-password.
 func (h *UserHandler) ResetPassword(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -165,7 +158,6 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// AddMembership handles POST /users/:id/memberships.
 func (h *UserHandler) AddMembership(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -186,7 +178,6 @@ func (h *UserHandler) AddMembership(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// UpdateMembership handles PATCH /users/:id/memberships/:storeId.
 func (h *UserHandler) UpdateMembership(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -211,7 +202,6 @@ func (h *UserHandler) UpdateMembership(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// RemoveMembership handles DELETE /users/:id/memberships/:storeId.
 func (h *UserHandler) RemoveMembership(c *gin.Context) {
 	ctx := c.Request.Context()
 

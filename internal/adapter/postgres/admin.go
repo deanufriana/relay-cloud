@@ -9,8 +9,7 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// adminRepo serves the Super Admin surface. Every method here is cross-tenant on purpose, and
-// every method here is only reachable behind middleware.RequireSuperAdmin.
+// adminRepo is cross-tenant; reachable only behind middleware.RequireSuperAdmin.
 type adminRepo struct {
 	q *dbgen.Queries
 }
@@ -45,9 +44,7 @@ func (r *adminRepo) ListTenants(
 		out = append(out, tenantFrom(row))
 	}
 	if len(rows) == 0 {
-		// The window count cannot answer an empty page, and an empty page is what a search
-		// that matches nothing produces. One extra round trip in that case, never on the
-		// normal path.
+		// Window count returns 0 rows on an empty page; fall back to COUNT.
 		counted, err := r.q.CountAdminStores(ctx, dbgen.CountAdminStoresParams{
 			StoreID:      uuidOrNilPtr(f.StoreID),
 			Search:       textOrNil(f.Search),
@@ -84,9 +81,7 @@ func tenantFrom(row dbgen.ListAdminStoresRow) repository.TenantSummary {
 			Email:    row.OwnerEmail,
 			FullName: row.OwnerFullName,
 			Phone:    row.OwnerPhone,
-			// A store with no owner membership still has to be listed, so an absent lateral
-			// join reads as "none" rather than an empty owner with a blank status.
-			Status: row.OwnerStatus,
+			Status:   row.OwnerStatus, // coalesced to "none" in SQL when absent
 		},
 		Devices: repository.TenantDevices{
 			Count:        row.DeviceCount,
@@ -98,10 +93,6 @@ func tenantFrom(row dbgen.ListAdminStoresRow) repository.TenantSummary {
 	if row.OwnerID.Valid {
 		s.Owner.UserID = mustUUID(row.OwnerID)
 	}
-	// OwnerStatus is already coalesced to 'none' in SQL, so a store with no owner membership
-	// arrives saying so rather than as an empty string the Go side has to interpret.
-	// starts_at is NULL only when there is no live licence at all: the lateral join produces
-	// all-NULL plan/mode for a tenant that never had one.
 	if row.Plan != "" {
 		s.License = repository.TenantLicense{
 			Present:     true,
@@ -150,7 +141,6 @@ func (r *adminRepo) ListLicenseKeys(
 	return out, nil
 }
 
-// Set writes the store's live licence, creating it when there is none.
 func (r *licenseRepo) Set(ctx context.Context, l domain.License) (domain.License, error) {
 	row, err := r.q.SetLicense(ctx, dbgen.SetLicenseParams{
 		ID:          toUUID(l.ID),
@@ -169,9 +159,7 @@ func (r *licenseRepo) Set(ctx context.Context, l domain.License) (domain.License
 }
 
 func (r *licenseRepo) ReleaseSeat(ctx context.Context, storeID, deviceID uuid.UUID) error {
-	// :one on purpose. No row means the device held no live seat, which is a different
-	// answer from "released", and the caller must not tell an operator a seat was freed when
-	// there was none.
+	// :one so no row surfaces as ErrNotFound when the device held no live seat.
 	_, err := r.q.RevokeLicenseSeat(ctx, dbgen.RevokeLicenseSeatParams{
 		StoreID:  toUUID(storeID),
 		DeviceID: toUUID(deviceID),

@@ -10,15 +10,7 @@ import (
 	"testing"
 )
 
-// TestStoreScopedRoutesRejectForeignIDs covers PRD-BACKEND-PORTAL-ENABLEMENT
-// BR-009/BR-011: a store-scoped route must reject a UUID belonging to another
-// tenant, on reads and on writes alike. TestTenantIsolation covers /stores/{id}
-// and the X-Store-Id header; this walks the rest of the surface so every
-// store-scoped family has an obvious place to be declared safe.
-//
-// The assertion is deliberately "a client error, not a success": whether a route
-// answers 403 or 404 depends on whether it may confirm the id exists, and that is
-// the route's choice, not this table's.
+// TestStoreScopedRoutesRejectForeignIDs covers BR-009/BR-011 across store-scoped routes.
 func TestStoreScopedRoutesRejectForeignIDs(t *testing.T) {
 	h := newHarness(t)
 	storeA := h.registerStore(suffix() + "a")

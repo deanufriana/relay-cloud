@@ -28,8 +28,7 @@ const (
 	SyncWarningBusinessDateClamp = "business_date_clamped"
 )
 
-// Transaction is a recorded sale. Money fields are server-computed: the client sends
-// intent only (§6.1).
+// Transaction is a recorded sale with server-computed money (§6.1).
 type Transaction struct {
 	ID           uuid.UUID
 	StoreID      uuid.UUID
@@ -46,8 +45,7 @@ type Transaction struct {
 	DiscountAmount int64
 	TaxRateBP      int64
 	TaxAmount      int64
-	// RoundingDiscount is the amount removed to round the total down to the store's step.
-	// It is a discount, so TaxAmount is the exact tax and is never adjusted to fit it.
+	// RoundingDiscount rounds total down as a discount so TaxAmount stays exact.
 	RoundingDiscount int64
 	Total            int64
 	PaidAmount       int64
@@ -68,9 +66,7 @@ type Transaction struct {
 	Adjustments []TransactionAdjustment
 }
 
-// TransactionItem is a line with its own snapshots (§5.4). price and buy_price are
-// snapshotted so last month's profit survives today's price edit, and so a receipt printed
-// today from a six-month-old sale still reads correctly (§12.3).
+// TransactionItem snapshots price and buy_price at sale time (§5.4, §12.3).
 type TransactionItem struct {
 	ID            uuid.UUID
 	StoreID       uuid.UUID
@@ -86,9 +82,7 @@ type TransactionItem struct {
 	CreatedAt     time.Time
 }
 
-// TransactionAdjustment is a void or refund shown to the user as "happened on 8 Oct"
-// (§6.2). The original row is never rewritten, so a report for 3 Oct does not change
-// because someone voided a sale on 8 Oct.
+// TransactionAdjustment records a void or refund without rewriting the original row (§6.2).
 type TransactionAdjustment struct {
 	ID             uuid.UUID
 	Type           string // "void" | "refund"
@@ -98,18 +92,13 @@ type TransactionAdjustment struct {
 	Actor          string
 }
 
-// CheckoutItem is one requested basket line.
 type CheckoutItem struct {
 	ProductID uuid.UUID
 	Qty       int
-	// Price is optional. When present it MUST equal the product's current sell_price, else
-	// the sale is refused with ErrPriceChanged so the client can show "harga berubah"
-	// (§6.1). Self-checkout terminals may omit it.
-	Price *int64
+	Price     *int64 // optional; when set, must match sell_price or ErrPriceChanged (§6.1)
 }
 
-// CheckoutInput is the checkout request (§6.1). No total is accepted: the server computes
-// all money.
+// CheckoutInput carries client intent only; totals are computed server-side (§6.1).
 type CheckoutInput struct {
 	Items           []CheckoutItem
 	DiscountType    string
@@ -120,16 +109,10 @@ type CheckoutInput struct {
 	Note            string
 	ClientCreatedAt *time.Time
 	DeviceID        *uuid.UUID
-	// ClientID is the client-generated UUIDv7 for the transaction itself, so an offline
-	// terminal's id is already the sync key (§7.2).
-	ClientID *uuid.UUID
-	// OfflineSync marks a sale replayed out of a device's outbox. §7.7: such a sale is applied
-	// even when it oversells, because the money already changed hands and refusing it discards a
-	// real sale. It is flagged on the row, not silently permitted.
-	OfflineSync bool
+	ClientID        *uuid.UUID // optional client UUIDv7 for offline sync (§7.2)
+	OfflineSync     bool       // allows and flags oversells on replayed sales (§7.7)
 }
 
-// VoidInput is POST /transactions/:id/void.
 type VoidInput struct {
 	StoreID uuid.UUID
 	TxnID   uuid.UUID
@@ -137,26 +120,21 @@ type VoidInput struct {
 	Reason  string
 }
 
-// RefundLine is one item being refunded.
 type RefundLine struct {
 	ItemID uuid.UUID
 	Qty    int
 }
 
-// RefundInput is POST /transactions/:id/refund.
 type RefundInput struct {
-	StoreID uuid.UUID
-	TxnID   uuid.UUID
-	Actor   Actor
-	Items   []RefundLine // empty means a full refund
-	Reason  string
-	// BusinessDate is the day the REFUND posts to, which is today in the store timezone,
-	// never the original sale's date (§6.2).
-	BusinessDate time.Time
+	StoreID      uuid.UUID
+	TxnID        uuid.UUID
+	Actor        Actor
+	Items        []RefundLine // empty means a full refund
+	Reason       string
+	BusinessDate time.Time // refund posting date (today in store tz), never original sale date (§6.2)
 }
 
-// TxnFilter is the keyset-paginated transaction query (§8.4). Offset pagination on an
-// append-only, time-ordered table duplicates and hides rows, so this list takes a cursor.
+// TxnFilter uses keyset pagination (§8.4).
 type TxnFilter struct {
 	From          *time.Time
 	To            *time.Time
@@ -170,14 +148,12 @@ type TxnFilter struct {
 	Limit         int
 }
 
-// CheckoutResult is what the usecase returns.
 type CheckoutResult struct {
 	Transaction Transaction
 	Pricing     Pricing
 }
 
-// Pricing mirrors money.Pricing without importing the money package into domain, so the
-// domain stays free of arithmetic.
+// Pricing mirrors money.Pricing so domain avoids importing internal/pkg/money.
 type Pricing struct {
 	Subtotal         int64
 	DiscountAmount   int64
@@ -189,15 +165,12 @@ type Pricing struct {
 	ChangeAmount     int64
 }
 
-// Refundable reports whether the transaction can still be voided.
 func (t Transaction) Refundable() bool {
 	return t.Status == TxnPaid || t.Status == TxnPartialRefund
 }
 
-// Voids cleanly when it is paid.
 func (t Transaction) Voidable() bool { return t.Status == TxnPaid }
 
-// Item returns the line with the given id.
 func (t Transaction) Item(id uuid.UUID) (TransactionItem, bool) {
 	for _, it := range t.Items {
 		if it.ID == id {

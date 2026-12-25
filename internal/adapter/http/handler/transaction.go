@@ -24,7 +24,6 @@ type TxnHandler struct {
 	idem *usecase.IdempotencyGuard
 }
 
-// NewTxnHandler builds the handler.
 func NewTxnHandler(txn usecase.TxnUsecase, idem *usecase.IdempotencyGuard) *TxnHandler {
 	return &TxnHandler{txn: txn, idem: idem}
 }
@@ -46,8 +45,7 @@ func (h *TxnHandler) Checkout(c *gin.Context) {
 		})
 	}
 
-	// The device clock is the device's claim, not a fact: it is parsed, then clamped against
-	// the store's calendar (§6.5).
+	// Clamped against the store calendar in the usecase (§6.5).
 	var clientAt *time.Time
 	if in.ClientCreatedAt != nil {
 		if parsed, err := time.Parse(time.RFC3339, *in.ClientCreatedAt); err == nil {
@@ -55,8 +53,7 @@ func (h *TxnHandler) Checkout(c *gin.Context) {
 		}
 	}
 
-	// X-Device-Id is authoritative over the body (§8.7), because the header is set by the
-	// terminal's own client and cannot be forgotten by a forgotten field.
+	// X-Device-Id takes precedence over the body (§8.7).
 	deviceID := in.DeviceID
 	if header := c.GetHeader(httpx.HeaderDeviceID); header != "" {
 		if id, err := uuid.Parse(header); err == nil {
@@ -98,7 +95,6 @@ func (h *TxnHandler) Checkout(c *gin.Context) {
 	writeOutcome(c, outcome)
 }
 
-// Get handles GET /transactions/:id.
 func (h *TxnHandler) Get(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -114,10 +110,7 @@ func (h *TxnHandler) Get(c *gin.Context) {
 	httpx.OK(c, dto.TransactionFrom(txn))
 }
 
-// Receipt handles GET /transactions/:id/receipt?format=json|html|pdf.
-//
-// §9.7: v1 serves json and html; pdf is explicitly not implemented and says so rather than
-// returning a broken file.
+// Receipt serves json or html; pdf returns 501 (§9.7).
 func (h *TxnHandler) Receipt(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -149,7 +142,7 @@ func (h *TxnHandler) Receipt(c *gin.Context) {
 	}
 }
 
-// List handles GET /transactions with KEYSET pagination (§8.4).
+// List uses keyset pagination (§8.4).
 func (h *TxnHandler) List(c *gin.Context) {
 	f, err := txnFilterFrom(c)
 	if err != nil {
@@ -167,8 +160,6 @@ func (h *TxnHandler) List(c *gin.Context) {
 	})
 }
 
-// txnFilterFrom reads the shared query parameters. Export and List use the same filters so
-// that what a manager sees on screen and what they download are the same set.
 func txnFilterFrom(c *gin.Context) (domain.TxnFilter, error) {
 	f := domain.TxnFilter{Limit: limitParam(c, 50)}
 
@@ -220,8 +211,6 @@ func txnFilterFrom(c *gin.Context) (domain.TxnFilter, error) {
 		f.CashierID = &id
 	}
 
-	// The cursor is opaque to the client: it packs (business_date, id) so the keyset predicate
-	// is exactly the sort order.
 	if raw := c.Query("cursor"); raw != "" {
 		date, id, err := decodeTxnCursor(raw)
 		if err != nil {
@@ -233,10 +222,7 @@ func txnFilterFrom(c *gin.Context) (domain.TxnFilter, error) {
 	return f, nil
 }
 
-// Export handles GET /transactions/export?format=xlsx|csv.
-//
-// The route is registered BEFORE /transactions/:id because gin would otherwise try to parse
-// "export" as a uuid and answer 400 for a perfectly good export request.
+// Export serves GET /transactions/export (registered before /:id in router.go).
 func (h *TxnHandler) Export(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -260,7 +246,6 @@ func (h *TxnHandler) Export(c *gin.Context) {
 	download(c, contentType, "transaksi."+string(format), data)
 }
 
-// Void handles POST /transactions/:id/void. Requires Idempotency-Key.
 func (h *TxnHandler) Void(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -269,7 +254,6 @@ func (h *TxnHandler) Void(c *gin.Context) {
 		return
 	}
 	var in dto.VoidRequest
-	// A void with no body is legal.
 	if err := c.ShouldBindJSON(&in); err != nil {
 		in = dto.VoidRequest{}
 	}
@@ -296,7 +280,6 @@ func (h *TxnHandler) Void(c *gin.Context) {
 	writeOutcome(c, outcome)
 }
 
-// Refund handles POST /transactions/:id/refund. Requires Idempotency-Key.
 func (h *TxnHandler) Refund(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -353,27 +336,21 @@ func dateError(field, value string) error {
 		domain.FieldError{Field: field, Message: strconv.Quote(value) + " is not a valid date"})
 }
 
-// uuidError reports a malformed id. The field name is echoed so the frontend can highlight
-// the offending input rather than showing a generic toast.
 func uuidError(field, value string) error {
 	return domain.NewValidation("invalid "+field,
 		domain.FieldError{Field: field, Message: strconv.Quote(value) + " is not a uuid"})
 }
 
-// download writes a file response with an attachment disposition.
 func download(c *gin.Context, contentType, filename string, data []byte) {
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
 	c.Data(http.StatusOK, contentType, data)
 }
 
-// decodeTxnCursor unpacks the opaque keyset cursor. The codec lives in domain so the
-// repository that writes Page.NextCursor and this reader cannot drift apart.
 func decodeTxnCursor(raw string) (time.Time, uuid.UUID, error) {
 	return domain.DecodeCursor(raw)
 }
 
-// receiptHTML is a minimal print-optimised page. §3 defers server-side PDF generation, so
-// this exists to give a thermal printer something that needs no JavaScript.
+// receiptHTML renders a print-friendly receipt while PDF is deferred (§3).
 func receiptHTML(txn domain.Transaction) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="id"><head><meta charset="utf-8">`)
@@ -415,7 +392,6 @@ func receiptHTML(txn domain.Transaction) string {
 }
 
 func formatIDR(v int64) string {
-	// Thousands separated with dots, matching id-ID, without pulling in a locale library.
 	s := strconv.FormatInt(v, 10)
 	neg := strings.HasPrefix(s, "-")
 	if neg {

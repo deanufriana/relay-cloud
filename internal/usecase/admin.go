@@ -11,17 +11,8 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
-// The Super Admin surface (PRD-BACKEND-PORTAL-ENABLEMENT BR-002, BR-003, BR-005, BR-006).
-//
-// Two rules shape everything here:
-//
-//  1. This is a different surface, not a higher store role. Nothing here is reachable by an owner,
-//     an admin or a cashier, and no store-scoped usecase may call into it.
-//  2. Every write is auditable with actor, target, before/after and a reason. An operator
-//     changing a shop's licence is doing something a shop cannot do to itself, so the trail is
-//     the only thing that makes it defensible later.
-//
-// Implementations are split across admin_tenants.go, admin_license.go, and admin_provision.go.
+// Super Admin surface (BR-002, BR-003, BR-005, BR-006); every write is audited.
+// Split across admin_tenants.go, admin_license.go, and admin_provision.go.
 
 // AdminUsecase is the vendor-side tenant and licence management surface.
 type AdminUsecase interface {
@@ -38,12 +29,8 @@ type AdminUsecase interface {
 	ListAudit(ctx context.Context, auth AuthInput, storeID uuid.UUID, in AuditQuery) (AuditPage, error)
 }
 
-// MaxAdminPerPage is the directory ceiling from BR-002: offset pagination, default 20, max 100.
-const MaxAdminPerPage = 100
+const MaxAdminPerPage = 100 // BR-002
 
-// adminStaleAfter is how long a terminal may be silent before the directory calls it stale.
-// Seven days is the same window the POS uses to warn an owner, and it is a constant rather than
-// a setting because an operator's "is this shop healthy" question has to mean one thing.
 const adminStaleAfter = 7 * 24 * time.Hour
 
 type adminService struct {
@@ -53,16 +40,12 @@ type adminService struct {
 	now    func() time.Time
 }
 
-// NewAdminService builds the Super Admin usecase.
 func NewAdminService(repos repository.Repository, txm repository.TxManager, tokens *TokenIssuer) *adminService {
 	return &adminService{repos: repos, txm: txm, tokens: tokens, now: func() time.Time { return time.Now().UTC() }}
 }
 
 var _ AdminUsecase = (*adminService)(nil)
 
-// requireSuperAdmin is the single authorization point for this surface. The middleware already
-// refuses a non-admin token, but a usecase that could be called from anywhere must not depend on
-// its caller's routing.
 func requireSuperAdmin(actor domain.Actor) error {
 	if !actor.IsSuperAdmin {
 		return domain.ErrForbidden
@@ -70,10 +53,6 @@ func requireSuperAdmin(actor domain.Actor) error {
 	return nil
 }
 
-// --------------------------------------------------------------------- types
-
-// TenantFilterInput is the directory query. Pointer fields distinguish "not filtering" from
-// "filtering for the zero value", which is why isActive is *bool rather than bool.
 type TenantFilterInput struct {
 	Search       string
 	LicenseState string
@@ -88,8 +67,6 @@ type TenantFilterInput struct {
 	PerPage      int
 }
 
-// TenantPage is one directory page. Total is the number of rows matching the filters, not the
-// number returned, because "page 3 of 1" is a bug the client can see.
 type TenantPage struct {
 	Data    []TenantSummary `json:"data"`
 	Total   int64           `json:"total"`
@@ -98,7 +75,6 @@ type TenantPage struct {
 	HasMore bool            `json:"hasMore"`
 }
 
-// TenantSummary is the directory row as the API returns it.
 type TenantSummary struct {
 	ID                 uuid.UUID      `json:"id"`
 	Name               string         `json:"name"`
@@ -114,29 +90,21 @@ type TenantSummary struct {
 	Devices            TenantDevDTO   `json:"devices"`
 }
 
-// TenantOwnerDTO is the primary owner as the directory shows it.
 type TenantOwnerDTO struct {
 	UserID   uuid.UUID `json:"userId,omitzero"`
 	Username string    `json:"username"`
 	Email    string    `json:"email"`
 	FullName string    `json:"fullName"`
 	Phone    string    `json:"phone"`
-	// Status is the membership status, or "none" when the tenant has no owner membership.
-	Status string `json:"status"`
-	// Role is the membership role. The directory only ever picks owner memberships, so it is
-	// there to say so rather than to be filtered on.
-	Role string `json:"role"`
+	Status   string    `json:"status"` // "none" when tenant has no owner membership
+	Role     string    `json:"role"`
 }
 
-// TenantLicDTO is the tenant's live licence, flattened. The embedded state machine means the
-// client never recomputes expiry (BR-005).
+// TenantLicDTO exposes computed licence state so clients never recompute expiry (BR-005).
 type TenantLicDTO struct {
-	Present bool `json:"present"`
-	// State is the domain ladder: scheduled, active, grace, expired, revoked.
-	State string `json:"state"`
-	// AccessStatus is the honest label for what the shop may actually do, which is not the same
-	// thing as state: an expired licence closes management features, not the register.
-	AccessStatus  string     `json:"accessStatus"`
+	Present       bool       `json:"present"`
+	State         string     `json:"state"`        // scheduled | active | grace | expired | revoked
+	AccessStatus  string     `json:"accessStatus"` // expired closes management, not checkout
 	Plan          string     `json:"plan"`
 	Mode          string     `json:"mode"`
 	StartsAt      *time.Time `json:"startsAt"`
@@ -149,14 +117,12 @@ type TenantLicDTO struct {
 	AdminNote     string     `json:"adminNote"`
 }
 
-// TenantDevDTO is the terminal picture for one tenant.
 type TenantDevDTO struct {
 	Count        int64      `json:"count"`
 	BlockedCount int64      `json:"blockedCount"`
 	StaleCount   int64      `json:"staleCount"`
 	LastSyncAt   *time.Time `json:"lastSyncAt"`
-	// SyncStatus is the same vocabulary the filter uses, so a badge and a filter agree.
-	SyncStatus string `json:"syncStatus"`
+	SyncStatus   string     `json:"syncStatus"`
 }
 
 // TenantDetail is one tenant in full: the store profile, the directory summary, the licence, the
@@ -337,8 +303,6 @@ type AuditEntry struct {
 	After      map[string]any `json:"after,omitempty"`
 	CreatedAt  time.Time      `json:"createdAt"`
 }
-
-// ------------------------------------------------------------------ helpers
 
 var licenseStates = []string{"none", "scheduled", "active", "grace", "expired"}
 

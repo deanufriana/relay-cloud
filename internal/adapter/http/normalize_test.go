@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// §8 accepts snake_case on the way in and emits camelCase on the way out. This middleware is
-// the only thing making the first half true, and it was once defined but never registered, so
-// nothing caught it. These tests pin the behaviour; the integration suite pins the wiring.
+// §8: snake_case accepted on input, camelCase emitted on output.
 func TestSnakeToCamel(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"sell_price", "sellPrice"},
@@ -95,15 +93,12 @@ func TestNormalizeKeysRewritesNestedStructures(t *testing.T) {
 	}
 }
 
-// A hostile body must not be able to blow the stack.
 func TestNormalizeKeysRespectsDepthLimit(t *testing.T) {
-	// Build a chain deeper than the limit.
 	var deep any = map[string]any{"leaf_key": 1}
 	for range 40 {
 		deep = map[string]any{"nested_key": deep}
 	}
 
-	// It must return rather than recurse forever, and must not panic.
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -112,9 +107,6 @@ func TestNormalizeKeysRespectsDepthLimit(t *testing.T) {
 	<-done
 }
 
-// Beyond the depth limit the payload passes through unchanged rather than being dropped.
-// Rewriting stops partway down a very deep body; that is deliberate, because refusing the
-// request outright would be a worse failure than an unmapped key nobody sends.
 func TestNormalizeKeysStopsAtTheDepthLimit(t *testing.T) {
 	// 20 levels of nesting, limit 12. The top is rewritten; the tail is not.
 	var deep any = map[string]any{"leaf_key": 1}
@@ -168,9 +160,6 @@ func TestNormalizeKeysHandlesScalars(t *testing.T) {
 	}
 }
 
-// A body that is not JSON is handed back untouched so ShouldBindJSON produces the normal
-// validation error rather than a confusing synthetic one. That path lives in the middleware,
-// so this only pins the helper it relies on.
 func TestSnakeToCamelNeverPanicsOnOddInput(t *testing.T) {
 	for _, s := range []string{"", "_", "__", "___", "a_b_c_d_e_f_g_h", "\n\t", "ID", "x_İ"} {
 		_ = snakeToCamel(s)

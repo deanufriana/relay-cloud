@@ -17,10 +17,8 @@ type StoreHandler struct {
 	stores usecase.StoreUsecase
 }
 
-// NewStoreHandler builds the handler.
 func NewStoreHandler(stores usecase.StoreUsecase) *StoreHandler { return &StoreHandler{stores: stores} }
 
-// List handles GET /stores. Returns only the caller's memberships.
 func (h *StoreHandler) List(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -37,7 +35,6 @@ func (h *StoreHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.Envelope[dto.StoreWithRoleResponse]{Data: out})
 }
 
-// ListAll handles GET /stores?scope=all for super admins.
 func (h *StoreHandler) ListAll(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -58,7 +55,6 @@ func (h *StoreHandler) ListAll(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.Envelope[dto.StoreResponse]{Data: out})
 }
 
-// Get handles GET /stores/:id.
 func (h *StoreHandler) Get(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -74,7 +70,6 @@ func (h *StoreHandler) Get(c *gin.Context) {
 	httpx.OK(c, dto.StoreFrom(store))
 }
 
-// Create handles POST /stores (super admin only).
 func (h *StoreHandler) Create(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -95,7 +90,6 @@ func (h *StoreHandler) Create(c *gin.Context) {
 	httpx.Created(c, dto.StoreFrom(store))
 }
 
-// Update handles PATCH /stores/:id.
 func (h *StoreHandler) Update(c *gin.Context) {
 	ctx := c.Request.Context()
 

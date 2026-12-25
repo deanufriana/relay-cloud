@@ -5,9 +5,7 @@ import (
 	"time"
 )
 
-// BR-007.2: the documented formula, pinned. grossProfit = (revenue - taxTotal) - cogs, and
-// netProfit = grossProfit - opex. Nothing rounds and nothing clamps: a shop that lost money
-// reports a loss, because a clamped zero is a number an owner will make a decision on.
+// BR-007.2: grossProfit = (revenue - taxTotal) - cogs; netProfit = grossProfit - opex.
 func TestComputeProfitAppliesTheDocumentedFormula(t *testing.T) {
 	cases := []struct {
 		name string
@@ -53,8 +51,7 @@ func TestComputeProfitAppliesTheDocumentedFormula(t *testing.T) {
 	}
 }
 
-// The subtotal is derived, never stored: revenue = subtotal - discount + tax, so
-// subtotal = revenue - tax + discount. Subtracting discount instead would understate it.
+// subtotal = revenue - tax + discount (not minus discount).
 func TestComputeProfitSubtotalIsNotDoubleCounted(t *testing.T) {
 	got := ComputeProfit(ProfitInput{
 		Revenue: 90_000, TaxTotal: 10_000, DiscountTotal: 20_000,
@@ -67,8 +64,7 @@ func TestComputeProfitSubtotalIsNotDoubleCounted(t *testing.T) {
 	}
 }
 
-// BR-007.4: a timeline with a missing day is worse than no timeline, because a chart draws a
-// straight line through the gap and reads as a trend that did not happen.
+// BR-007.4
 func TestGapFillIncludesDaysWithNoSales(t *testing.T) {
 	from := dateForTest(t, "2026-10-01")
 	to := dateForTest(t, "2026-10-05")
@@ -98,19 +94,15 @@ func TestGapFillIncludesDaysWithNoSales(t *testing.T) {
 	}
 }
 
-// An inverted range must not spin: a caller that sends from > to gets an empty timeline, and the
-// usecase refuses the range before it ever gets here.
 func TestGapFillOnAnInvertedRangeTerminates(t *testing.T) {
 	from := dateForTest(t, "2026-10-05")
 	to := dateForTest(t, "2026-10-01")
-	// Zero points, not one and certainly not an endless loop: there is no day in an inverted
-	// range, and the usecase refuses the range long before this.
 	if points := GapFill(from, to, nil); len(points) != 0 {
 		t.Errorf("inverted range produced %d points, want none", len(points))
 	}
 }
 
-// BR-007.4 again, for the timezone: "today" is the shop's today, not the server's.
+// BR-007.4
 func TestBusinessDateNowUsesTheStoreTimezone(t *testing.T) {
 	// 2026-10-18T20:00Z is already the 19th in Jakarta (UTC+7).
 	instant := mustTime(t, "2026-10-18T20:00:00Z")
@@ -124,8 +116,6 @@ func TestBusinessDateNowUsesTheStoreTimezone(t *testing.T) {
 		t.Errorf("UTC business date = %s, want 2026-10-18", got)
 	}
 }
-
-// ------------------------------------------------------------------ helpers
 
 var nowForTest = time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
 
@@ -156,8 +146,6 @@ func mustLocation(t *testing.T, name string) *time.Location {
 	return loc
 }
 
-// compare asserts the money fields. The dates and generatedAt are checked separately because a
-// report's window is part of its answer.
 func compare(t *testing.T, got, want ProfitReport) {
 	t.Helper()
 	for _, f := range []struct {

@@ -5,11 +5,8 @@ import (
 	"uuid"
 )
 
-// Product is a catalogue item (§5.4).
-//
-// Stock is a CACHED PROJECTION of SUM(stock_movements.qty_delta) and may be negative after
-// an offline oversell; that is deliberate, because the alternative (clamping) breaks the
-// ledger equality the invariant test asserts (§5.5).
+// Product is a catalogue item (§5.4). Stock is a cached projection of
+// SUM(stock_movements.qty_delta) and may go negative after offline oversell (§5.5).
 type Product struct {
 	ID          uuid.UUID
 	StoreID     uuid.UUID
@@ -29,19 +26,17 @@ type Product struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 
-	// Present on list responses only: computed in SQL so the client never has to
-	// recompute it, and so the filtered index can serve it.
+	// List responses only (computed in SQL).
 	IsLowStock   bool
 	CategoryName string
 	CategorySlug string
 	UnitName     string
 }
 
-// LowStock is the §6.3 definition: below the minimum, active, not deleted. Callers
-// working with a bare Product (no list context) can use it as the single source of truth.
+// LowStock matches §6.3 for bare Product values without list-query context.
 func (p Product) LowStock() bool { return p.IsActive && p.Stock < p.MinStock }
 
-// ProductFilter is the offset-paginated product query (§9.5).
+// ProductFilter (§9.5).
 type ProductFilter struct {
 	Search     *string
 	CategoryID *uuid.UUID
@@ -52,8 +47,7 @@ type ProductFilter struct {
 	PerPage    int
 }
 
-// ProductSortAllowList is the set of sorts §8.4 permits. An unknown value falls back to
-// name rather than reaching SQL, so the sort cannot be injected.
+// ProductSortAllowList restricts sort parameters (§8.4).
 var ProductSortAllowList = map[string]bool{
 	"name": true, "-name": true,
 	"code": true, "-code": true,
@@ -62,8 +56,7 @@ var ProductSortAllowList = map[string]bool{
 	"createdAt": true, "-createdAt": true,
 }
 
-// ProductPatch is a partial update. Stock is deliberately ABSENT: §9.5 rejects a `stock`
-// field on PATCH and §5.5 allows exactly one writer of that column.
+// ProductPatch omits Stock on purpose: §5.5 allows only StockRepo.ApplyStockChange to write it.
 type ProductPatch struct {
 	Code        *string
 	Barcode     *string
@@ -79,14 +72,13 @@ type ProductPatch struct {
 	Description *string
 }
 
-// CategoryClear distinguishes "leave the category alone" from "set it to null", because a
-// plain *uuid.UUID cannot express the difference.
+// CategoryClear distinguishes omitting a field from setting it to NULL.
 type CategoryClear struct {
 	Category bool // true when CategoryID should be applied, including as NULL
 	Unit     bool
 }
 
-// MovementType is the stock ledger's type column (§5.4).
+// MovementType (§5.4).
 type MovementType string
 
 const (
@@ -99,7 +91,6 @@ const (
 	MovementVoidRestore MovementType = "void_restore"
 )
 
-// ValidMovementType mirrors the CHECK constraint.
 func (m MovementType) Valid() bool {
 	switch m {
 	case MovementSale, MovementSaleReturn, MovementPurchase,
@@ -109,8 +100,7 @@ func (m MovementType) Valid() bool {
 	return false
 }
 
-// StockMovement is one append-only ledger row. The ledger is COMMUTATIVE, which is
-// exactly what makes out-of-order offline sync safe (§5.4).
+// StockMovement is an append-only, commutative ledger row (§5.4).
 type StockMovement struct {
 	ID              uuid.UUID
 	StoreID         uuid.UUID
@@ -128,21 +118,15 @@ type StockMovement struct {
 	ServerSeq       int64
 }
 
-// MovementMode decides what happens when stock would go negative.
 type MovementMode string
 
 const (
-	// MovementOnline REJECTS an oversell with ErrInsufficientStock: the server has live
-	// stock, so there is no reason to accept an impossible sale (§5.5.1).
+	// MovementOnline rejects oversells with ErrInsufficientStock (§5.5.1).
 	MovementOnline MovementMode = "online"
-	// MovementOfflineSync ALLOWS negative stock and flags it. The sale already happened
-	// and money changed hands; rejecting it would lose a real transaction. The ledger
-	// stays in exact parity with the counter, which is what makes the oversell
-	// recoverable rather than merely detectable (§7.7).
+	// MovementOfflineSync allows negative stock to preserve offline sales (§7.7).
 	MovementOfflineSync MovementMode = "offline_sync"
 )
 
-// Movement is one request to change stock.
 type Movement struct {
 	ID              uuid.UUID
 	StoreID         uuid.UUID
@@ -160,8 +144,7 @@ type Movement struct {
 	OversellNote bool
 }
 
-// StockAdjustInput is POST /products/:id/stock-adjust (§9.5). Exactly one of TargetQty or
-// Delta must be supplied.
+// StockAdjustInput (§9.5) requires exactly one of TargetQty or Delta.
 type StockAdjustInput struct {
 	Type      MovementType
 	TargetQty *int
@@ -169,28 +152,22 @@ type StockAdjustInput struct {
 	Note      string
 }
 
-// NewProductInput is POST /products (§9.5).
 type NewProductInput struct {
-	// ID may be supplied by the client as a UUIDv7 so an offline terminal can create a
-	// product and have the id already be the sync key (§7.2).
-	ID          *uuid.UUID
-	Code        *string
-	Barcode     string
-	Name        string
-	CategoryID  *uuid.UUID
-	UnitID      *uuid.UUID
-	BuyPrice    int64
-	SellPrice   int64
-	MinStock    int
-	IsActive    *bool
-	ImageURL    string
-	Description string
-	// OpeningStock writes an `initial` movement rather than setting the column directly,
-	// so a new product starts from a ledger row (§10.2).
-	OpeningStock int
+	ID           *uuid.UUID // optional client UUIDv7 for offline sync (§7.2)
+	Code         *string
+	Barcode      string
+	Name         string
+	CategoryID   *uuid.UUID
+	UnitID       *uuid.UUID
+	BuyPrice     int64
+	SellPrice    int64
+	MinStock     int
+	IsActive     *bool
+	ImageURL     string
+	Description  string
+	OpeningStock int // recorded as an initial stock movement (§10.2)
 }
 
-// InventorySummary is the aggregate behind GET /reports/inventory-value (§9.10).
 type InventorySummary struct {
 	TotalItems         int
 	TotalUnits         int64
@@ -198,7 +175,6 @@ type InventorySummary struct {
 	TotalValueAtRetail int64
 }
 
-// GlobalProduct represents a shared catalog product by barcode across stores.
 type GlobalProduct struct {
 	Barcode   string
 	Name      string

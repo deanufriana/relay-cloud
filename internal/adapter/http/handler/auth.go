@@ -1,8 +1,4 @@
-// Package handler holds the gin HTTP handlers.
-//
-// Layering rule (PRD §4.1): a handler decodes a DTO, calls exactly one usecase method and
-// encodes a response. No sqlc, no pgx, no business rules. The first statement extracts
-// the stdlib context and *gin.Context never travels further (§4.1.1).
+// Package handler holds gin HTTP handlers (§4.1): decode DTO, call one usecase, encode response.
 package handler
 
 import (
@@ -26,18 +22,13 @@ import (
 // AuthHandler serves §9.1.
 type AuthHandler struct {
 	auth usecase.AuthUsecase
-	// idem makes POST /auth/register replayable. Registration is the one endpoint where a
-	// duplicated request creates a duplicated tenant, and a browser retrying after a
-	// dropped response is ordinary rather than adversarial.
 	idem *usecase.IdempotencyGuard
 }
 
-// NewAuthHandler builds the handler.
 func NewAuthHandler(auth usecase.AuthUsecase, idem *usecase.IdempotencyGuard) *AuthHandler {
 	return &AuthHandler{auth: auth, idem: idem}
 }
 
-// Register handles POST /auth/register.
 func (h *AuthHandler) Register(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -59,9 +50,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		},
 	}
 
-	// The guard is keyed on the request body, so a replay of the same key with the same
-	// payload returns the original response and a different payload is refused rather than
-	// quietly creating a second tenant. StoreID stays zero: there is no tenant yet.
+	// StoreID stays zero because the tenant does not exist yet.
 	outcome, err := h.idem.Do(ctx, usecase.Request{
 		Endpoint: "POST /auth/register",
 		Key:      c.GetHeader(httpx.HeaderIdempotency),
@@ -83,7 +72,6 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
 }
 
-// Login handles POST /auth/login.
 func (h *AuthHandler) Login(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -109,7 +97,6 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
-// Refresh handles POST /auth/refresh.
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -126,12 +113,10 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
-// Logout handles POST /auth/logout. Idempotent by contract.
 func (h *AuthHandler) Logout(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var in dto.LogoutRequest
-	// A logout with no body is legal: revoking "nothing" is still success.
 	if err := c.ShouldBindJSON(&in); err != nil {
 		in = dto.LogoutRequest{}
 	}
@@ -142,7 +127,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	c.Status(204)
 }
 
-// Me handles GET /auth/me.
 func (h *AuthHandler) Me(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -155,10 +139,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
-// ForgotPassword handles POST /auth/forgot-password.
-//
-// It answers 501 NOT_IMPLEMENTED: v1 has no mail transport, so there is nowhere to send a
-// token. Returning 202 here would tell a locked-out cashier that a mail is on its way.
+// ForgotPassword returns 501 because v1 has no mail transport.
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -176,7 +157,6 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	})
 }
 
-// ResetPassword handles POST /auth/reset-password.
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -192,7 +172,6 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	httpx.OK(c, gin.H{"message": "Password berhasil diperbarui."})
 }
 
-// ChangePassword handles POST /auth/change-password.
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -209,9 +188,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	httpx.OK(c, gin.H{"message": "Password berhasil diperbarui."})
 }
 
-// IssueResetLink is a development-only helper exposed outside the versioned API. It is
-// registered ONLY when DEV_RESET_TOKEN_LOGGING is on, because v1 ships no mail transport
-// and otherwise there is no way to complete the reset flow in a local environment.
+// IssueResetLink is registered only when DEV_RESET_TOKEN_LOGGING is enabled.
 func (h *AuthHandler) IssueResetLink(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -228,7 +205,6 @@ func (h *AuthHandler) IssueResetLink(c *gin.Context) {
 	httpx.OK(c, gin.H{"resetLink": link})
 }
 
-// authInput collects the attribution fields an audit row needs.
 func authInput(c *gin.Context) usecase.AuthInput {
 	in := usecase.AuthInput{
 		RequestID: httpx.RequestID(c),
@@ -242,7 +218,6 @@ func authInput(c *gin.Context) usecase.AuthInput {
 	return in
 }
 
-// bindError converts a validator failure into the RFC 9457 field-error shape.
 func bindError(err error) error {
 	if verrs, ok := errors.AsType[validator.ValidationErrors](err); ok && len(verrs) > 0 {
 		fields := make([]domain.FieldError, 0, len(verrs))
@@ -274,7 +249,6 @@ func lowerFirst(s string) string {
 	return string(b)
 }
 
-// pathUUID parses a uuid path parameter.
 func pathUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 	id, err := uuid.Parse(c.Param(name))
 	if err != nil {
@@ -285,8 +259,6 @@ func pathUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 	return id, true
 }
 
-// rolePtr converts an optional role string into an optional domain role. An empty string
-// is treated as absent, so a client can send {"role": ""} without changing anything.
 func rolePtr(s *string) *domain.Role {
 	if s == nil || *s == "" {
 		return nil

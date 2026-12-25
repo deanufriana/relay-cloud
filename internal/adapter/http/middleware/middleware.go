@@ -1,8 +1,4 @@
-// Package middleware holds the hand-written gin middleware chain.
-//
-// Auth, tenancy and rate limiting MUST be hand-written (§11.2): §3 mandates stateless
-// JWT with Postgres-backed rotating refresh tokens, which no off-the-shelf gin
-// middleware implements correctly. Recovery, CORS and metrics may use the built-ins.
+// Package middleware holds gin auth, tenancy, rate-limit, CORS, and logging middleware (§11.2).
 package middleware
 
 import (
@@ -25,7 +21,6 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// RequestID echoes or generates X-Request-Id and puts it on the context.
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader(httpx.HeaderRequestID)
@@ -79,8 +74,7 @@ func Logger() gin.HandlerFunc {
 	}
 }
 
-// CORS applies an origin allow-list. Credentials stay off: the API is bearer-token based
-// (§11.2).
+// CORS applies an origin allow-list without credentials (§11.2).
 func CORS(allowed []string) gin.HandlerFunc {
 	allow := make(map[string]bool, len(allowed))
 	for _, o := range allowed {
@@ -107,7 +101,6 @@ func CORS(allowed []string) gin.HandlerFunc {
 	}
 }
 
-// RateLimit applies a fixed-window limit keyed by keyFn.
 func RateLimit(limiter *httpx.RateLimiter, keyFn func(*gin.Context) string) gin.HandlerFunc {
 	if limiter == nil {
 		return func(c *gin.Context) { c.Next() }
@@ -128,7 +121,6 @@ func RateLimit(limiter *httpx.RateLimiter, keyFn func(*gin.Context) string) gin.
 	}
 }
 
-// IPKey keys a limiter by client IP (used for login).
 func IPKey(c *gin.Context) string {
 	ip := net.ParseIP(c.ClientIP())
 	if ip == nil {
@@ -137,7 +129,6 @@ func IPKey(c *gin.Context) string {
 	return ip.String()
 }
 
-// UserKey keys a limiter by the authenticated user id.
 func UserKey(c *gin.Context) string {
 	if actor, ok := Actor(c); ok {
 		return actor.UserID.String()
@@ -152,7 +143,6 @@ func itoa(n int) string {
 	return strconv.Itoa(n)
 }
 
-// Authenticator verifies the bearer token and stores the actor on the context.
 func Authenticator(auth usecase.AuthUsecase) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := bearerToken(c)
@@ -206,8 +196,7 @@ func bearerToken(c *gin.Context) string {
 	return ""
 }
 
-// StoreResolver pins the request to a store: X-Store-Id when present, otherwise the
-// store carried in the token (§8.7).
+// StoreResolver pins the request to X-Store-Id or the token's store (§8.7).
 func StoreResolver(member MemberLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		actor, ok := Actor(c)
@@ -243,13 +232,10 @@ func StoreResolver(member MemberLookup) gin.HandlerFunc {
 	}
 }
 
-// MemberLookup is the narrow slice of the member repository the middleware needs.
 type MemberLookup interface {
 	ActiveMembership(ctx context.Context, storeID, userID uuid.UUID) (domain.Role, error)
 }
 
-// clientIP normalises the peer address, tolerating an unparseable value (a unix socket
-// or a misconfigured proxy) instead of panicking on a nil net.IP.
 func clientIP(c *gin.Context) netip.Addr {
 	ip, err := netip.ParseAddr(c.ClientIP())
 	if err != nil {
@@ -258,8 +244,6 @@ func clientIP(c *gin.Context) netip.Addr {
 	return ip.Unmap()
 }
 
-// RequireRole enforces owner > admin > kasir. It runs after StoreResolver so the role is
-// already known.
 func RequireRole(min domain.Role) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		actor, ok := Actor(c)
@@ -275,12 +259,7 @@ func RequireRole(min domain.Role) gin.HandlerFunc {
 	}
 }
 
-// RequireSuperAdmin gates the /admin surface (BR-002..BR-006).
-//
-// It is a separate check from RequireRole on purpose. A Super Admin is not a store owner who
-// happens to see more: the flag lives on the user, not on a membership, so there is no store to
-// resolve and no role ladder that could reach it. Someone with a valid token but without the flag
-// gets 403, never a partial view of the directory.
+// RequireSuperAdmin gates /admin via users.is_super_admin claim (BR-002..BR-006).
 func RequireSuperAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		actor, ok := Actor(c)
@@ -296,10 +275,7 @@ func RequireSuperAdmin() gin.HandlerFunc {
 	}
 }
 
-// Actor returns the request-scoped actor.
-//
-// This accessor is the reason no *gin.Context ever reaches a usecase (§4.1.1): the
-// handler copies the value out and works with the stdlib context from then on.
+// Actor extracts the request-scoped actor so *gin.Context stays in handlers (§4.1.1).
 func Actor(c *gin.Context) (domain.Actor, bool) {
 	v, ok := c.Get(httpx.CtxActor)
 	if !ok {
@@ -309,7 +285,6 @@ func Actor(c *gin.Context) (domain.Actor, bool) {
 	return actor, ok
 }
 
-// MustActor is Actor for handlers that run behind Authenticate.
 func MustActor(c *gin.Context) domain.Actor {
 	actor, _ := Actor(c)
 	return actor

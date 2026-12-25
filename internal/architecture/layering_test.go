@@ -1,10 +1,4 @@
-// Package architecture holds cross-cutting structural tests that no single package owns.
-//
-// The layering rule lives here because Go cannot express it: `internal/usecase` importing
-// `internal/adapter`, or a handler importing pgx, compiles cleanly and only shows up as a
-// tangled dependency later. AGENTS.md trap 5 records that nothing enforces this, so this
-// file does. It is intentionally the only test in the repo that reads other packages'
-// sources, everything else tests behaviour through its own API.
+// Package architecture enforces layering boundaries that Go imports alone cannot check (AGENTS.md trap 5).
 package architecture
 
 import (
@@ -18,28 +12,16 @@ import (
 
 const modulePath = "gitlab.com/pos-system3031735/server"
 
-// forbidden maps a package directory, relative to the repo root, to the import prefixes it
-// must never reach for. The adapters are the only place SQL and pgx are allowed to appear,
-// and nothing inward of them may depend on an adapter at all.
 var forbidden = map[string][]string{
-	// domain, usecase and repository are the inside of the hexagon. They talk to each
-	// other and to stdlib/third-party packages; the postgres adapter depends on their
-	// interfaces, never the other way round.
 	"internal/domain":     {modulePath + "/internal/adapter"},
 	"internal/usecase":    {modulePath + "/internal/adapter"},
 	"internal/repository": {modulePath + "/internal/adapter"},
-	// Handlers bind DTOs, call usecases and hand errors to httpx. Both of these would put
-	// a *gin.Context next to a pgxpool, which is the coupling the layering exists to stop.
 	"internal/adapter/http": {
 		"github.com/jackc/pgx",
 		modulePath + "/internal/adapter/postgres",
 	},
 }
 
-// TestLayeringImports fails if any package imports something its layer forbids.
-//
-// This is a structural guard, not a behaviour test: there is no runtime assertion to make,
-// only an import edge to refuse. Run with `make test`.
 func TestLayeringImports(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()

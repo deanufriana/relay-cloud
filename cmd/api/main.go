@@ -43,7 +43,6 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// ------------------------------------------------------------- database --
 	pool, err := db.Open(ctx, cfg.Database)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -70,20 +69,15 @@ func run() error {
 		log.Info("migrations applied", slog.Int("version", int(version)))
 	}
 
-	// ---------------------------------------------------------- dependencies --
-	// app.Build is the single composition root; the integration harness calls it too, so a
-	// new service is wired once and both the server and the HTTP suite get it.
 	deps, dbx, err := app.Build(cfg, pool, started)
 	if err != nil {
 		return fmt.Errorf("build dependencies: %w", err)
 	}
 
-	// ---------------------------------------------------------- background --
 	if cfg.Jobs.Enabled {
 		go runMaintenanceJobs(ctx, log, dbx.Maintenance(), cfg.Jobs)
 	}
 
-	// --------------------------------------------------------------- router --
 	engine := http.New(deps)
 
 	addr := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
@@ -96,11 +90,7 @@ func run() error {
 	return nil
 }
 
-// runMaintenanceJobs sweeps expired rows on a timer.
-//
-// The operational tables grow without bound otherwise: idempotency rows after 7 days
-// (§8.5.1) and audit logs after 24 months (§5.4). The financial record itself,
-// transactions + transaction_items, is never swept.
+// runMaintenanceJobs sweeps idempotency keys (§8.5.1) and audit logs (§5.4); transactions are never swept.
 func runMaintenanceJobs(ctx context.Context, log *slog.Logger, m *postgres.Maintenance, cfg config.Jobs) {
 	ticker := time.NewTicker(cfg.BackgroundInterval)
 	defer ticker.Stop()

@@ -15,21 +15,13 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// AdminHandler serves the Super Admin surface: the tenant directory (BR-002), administrative
-// provisioning (BR-003), licence assignment and revocation (BR-005) and terminal administration
-// (BR-006).
-//
-// Every route in this file sits behind middleware.RequireSuperAdmin. The handler re-checks
-// nothing, because the usecase re-checks: an authorization rule that lives only in the router is
-// one refactor away from being gone.
+// AdminHandler serves the Super Admin surface (BR-002, BR-003, BR-005, BR-006).
 type AdminHandler struct {
-	admin usecase.AdminUsecase
-	idem  *usecase.IdempotencyGuard
-	// maxPerPage is the directory ceiling from BR-002.
+	admin      usecase.AdminUsecase
+	idem       *usecase.IdempotencyGuard
 	maxPerPage int
 }
 
-// NewAdminHandler builds the handler.
 func NewAdminHandler(admin usecase.AdminUsecase, idem *usecase.IdempotencyGuard, maxPerPage int) *AdminHandler {
 	if maxPerPage <= 0 || maxPerPage > usecase.MaxAdminPerPage {
 		maxPerPage = usecase.MaxAdminPerPage
@@ -37,7 +29,6 @@ func NewAdminHandler(admin usecase.AdminUsecase, idem *usecase.IdempotencyGuard,
 	return &AdminHandler{admin: admin, idem: idem, maxPerPage: maxPerPage}
 }
 
-// ListTenants handles GET /admin/stores.
 func (h *AdminHandler) ListTenants(c *gin.Context) {
 	ctx := c.Request.Context()
 	page := httpx.ParsePage(c, h.maxPerPage)
@@ -52,8 +43,6 @@ func (h *AdminHandler) ListTenants(c *gin.Context) {
 		Page:         page.Page,
 		PerPage:      page.PerPage,
 	}
-	// isActive is tri-state on the wire: absent means any, so a bare flag is not enough and a
-	// pointer is the only honest shape.
 	if raw := c.Query("isActive"); raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -94,7 +83,6 @@ func (h *AdminHandler) ListTenants(c *gin.Context) {
 	})
 }
 
-// GetTenant handles GET /admin/stores/:storeId.
 func (h *AdminHandler) GetTenant(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -109,10 +97,7 @@ func (h *AdminHandler) GetTenant(c *gin.Context) {
 	httpx.OK(c, out)
 }
 
-// ProvisionTenant handles POST /admin/stores.
-//
-// Idempotent by contract (BR-003): an operator who clicks twice, or retries after a dropped
-// response, must not end up with two tenants and two owners.
+// ProvisionTenant is idempotent (BR-003).
 func (h *AdminHandler) ProvisionTenant(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -155,7 +140,6 @@ func (h *AdminHandler) ProvisionTenant(c *gin.Context) {
 	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
 }
 
-// UpdateTenant handles PATCH /admin/stores/:storeId.
 func (h *AdminHandler) UpdateTenant(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -175,7 +159,6 @@ func (h *AdminHandler) UpdateTenant(c *gin.Context) {
 	httpx.OK(c, dto.StoreFrom(store))
 }
 
-// TenantLicense handles GET /admin/stores/:storeId/license.
 func (h *AdminHandler) TenantLicense(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -190,7 +173,6 @@ func (h *AdminHandler) TenantLicense(c *gin.Context) {
 	httpx.OK(c, view)
 }
 
-// SetTenantLicense handles PUT /admin/stores/:storeId/license.
 func (h *AdminHandler) SetTenantLicense(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -210,8 +192,6 @@ func (h *AdminHandler) SetTenantLicense(c *gin.Context) {
 	httpx.OK(c, view)
 }
 
-// RevokeTenantLicense handles POST /admin/stores/:storeId/license/revoke. The reason is
-// required: this is the one action in the system an operator cannot undo for a shop.
 func (h *AdminHandler) RevokeTenantLicense(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -230,7 +210,6 @@ func (h *AdminHandler) RevokeTenantLicense(c *gin.Context) {
 	httpx.OK(c, gin.H{"status": "revoked", "storeId": storeID})
 }
 
-// TenantDevices handles GET /admin/stores/:storeId/devices.
 func (h *AdminHandler) TenantDevices(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -245,7 +224,6 @@ func (h *AdminHandler) TenantDevices(c *gin.Context) {
 	httpx.OK(c, gin.H{"data": devices})
 }
 
-// ReleaseSeat handles POST /admin/stores/:storeId/devices/:deviceId/release-seat.
 func (h *AdminHandler) ReleaseSeat(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -270,13 +248,10 @@ func (h *AdminHandler) ReleaseSeat(c *gin.Context) {
 	}
 	httpx.OK(c, gin.H{
 		"status": "released", "deviceId": deviceID,
-		// Said back explicitly because the operator has to tell the shop: the terminal keeps
-		// whatever it had not yet uploaded, and nothing in this API can recover it.
 		"pendingDataOnTerminal": "stranded",
 	})
 }
 
-// ListLicenseKeys handles GET /admin/license-keys.
 func (h *AdminHandler) ListLicenseKeys(c *gin.Context) {
 	ctx := c.Request.Context()
 	page := httpx.ParsePage(c, h.maxPerPage)
@@ -301,7 +276,6 @@ func (h *AdminHandler) ListLicenseKeys(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.Envelope[usecase.LicenseKeyDTO]{Data: out.Data})
 }
 
-// ListAudit handles GET /admin/stores/:storeId/audit.
 func (h *AdminHandler) ListAudit(c *gin.Context) {
 	ctx := c.Request.Context()
 	storeID, ok := storeIDParam(c)
@@ -355,9 +329,7 @@ func storeIDParam(c *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-// parseDateParam reads a YYYY-MM-DD filter bound. The upper bound is inclusive of the whole day,
-// so createdTo=2026-01-31 must include a tenant created at 23:59 on that date; the exclusive
-// midnight trick is what makes an inclusive range behave.
+// parseDateParam parses YYYY-MM-DD; endOfDay makes upper bounds inclusive.
 func parseDateParam(raw string, endOfDay bool) (*time.Time, error) {
 	t, err := time.Parse("2006-01-02", raw)
 	if err != nil {

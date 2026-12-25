@@ -17,9 +17,6 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/platform/storage"
 )
 
-// The health and media handlers. Both are small, and both are the first thing an orchestrator or
-// a browser touches, so their failure modes matter more than their size suggests.
-
 func healthRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -30,8 +27,6 @@ func healthRouter() *gin.Engine {
 	return r
 }
 
-// Liveness answers while the process is running; it must not depend on the database, or a brief
-// database blip would restart a healthy container.
 func TestHealthLivenessIsIndependentOfTheDatabase(t *testing.T) {
 	r := healthRouter()
 	w := httptest.NewRecorder()
@@ -47,8 +42,6 @@ func TestHealthLivenessIsIndependentOfTheDatabase(t *testing.T) {
 	}
 }
 
-// Readiness is where a broken database must show. A nil checker means "no database configured"
-// and is treated as ready, which is what the test harness uses; a checker that fails is a 503.
 func TestHealthReadinessReflectsTheDatabase(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -73,14 +66,12 @@ func TestHealthReadinessReflectsTheDatabase(t *testing.T) {
 	}
 }
 
-// stubReady is the narrow ReadyChecker the handler needs.
 type stubReady struct{ err error }
 
 func (s stubReady) Ping(context.Context) error { return s.err }
 
 var errStub = errors.New("database is down")
 
-// Root is the unprefixed alias orchestrators sometimes probe.
 func TestHealthRootAnswers(t *testing.T) {
 	r := healthRouter()
 	w := httptest.NewRecorder()
@@ -93,8 +84,6 @@ func TestHealthRootAnswers(t *testing.T) {
 	}
 }
 
-// Media is authorised by a signed URL rather than a bearer token, because an <img src> cannot
-// send a header. Every refusal here is a 404: a browser must not learn whether a key exists.
 func TestMediaHandlerRequiresAValidSignature(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
@@ -167,8 +156,6 @@ func TestMediaHandlerRequiresAValidSignature(t *testing.T) {
 	}
 }
 
-// An SVG is served as an attachment under a sandbox policy: user-uploaded SVG can carry script,
-// and it must never execute on the API origin.
 func TestMediaHandlerSandboxesSVG(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()

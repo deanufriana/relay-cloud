@@ -643,8 +643,6 @@ func TestAdminLicenseKeyHistoryIsRedacted(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------- helpers
-
 func (h *harness) loginKasir(t *testing.T) string {
 	t.Helper()
 	auth := h.registerStore(suffix())

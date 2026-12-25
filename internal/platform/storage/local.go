@@ -145,12 +145,7 @@ func (d *LocalDisk) Delete(_ context.Context, key string) error {
 	return nil
 }
 
-// URLFor returns a signed, expiring URL:
-//
-//	/media/products/BRG-001.jpg?exp=1767225600&sig=<base64url hmac>
-//
-// The signature covers the key and the expiry, so a URL cannot be edited to read a
-// different key or to live forever.
+// URLFor returns a signed expiring URL covering key and expiry.
 func (d *LocalDisk) URLFor(key string) string {
 	if key == "" {
 		return ""
@@ -180,14 +175,7 @@ func (d *LocalDisk) sign(key string, exp int64) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// relativeKey normalises a key and refuses to escape the root. A key is
-// attacker-controlled (it comes from a multipart filename), so traversal is blocked here
-// rather than trusted; callers then confine I/O with os.OpenRoot.
-//
-// A ".." segment is REFUSED outright. filepath.Clean would happily rewrite
-// "../products/a.jpg" into "/products/a.jpg", which stays inside the root but
-// silently changes the key the caller asked for - the stored key and the key later
-// used to build a URL would disagree.
+// relativeKey rejects ".." segments outright so keys cannot traverse or silently rewrite.
 func (d *LocalDisk) relativeKey(key string) (string, error) {
 	trimmed := strings.TrimPrefix(key, "/")
 	for seg := range strings.SplitSeq(trimmed, "/") {

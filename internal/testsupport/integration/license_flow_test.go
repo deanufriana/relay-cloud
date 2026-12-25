@@ -17,18 +17,8 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// The licence engine. It is the commercial core and, until this file, the least exercised part
-// of the server: the suite had zero tests against /license/*, so a regression that handed out a
-// free upgrade or locked a paying shop out of management features would have shipped green.
-//
-// Two rules run through every case:
-//
-//  1. A licence gates management features, never selling. Nothing here asserts that a sale is
-//     blocked, because nothing may block one.
-//  2. The store is the actor's, never a body field. A caller naming someone else's store is the
-//     bug this surface would have if it trusted the payload.
+// Licence invariants: expired never blocks checkout; store always comes from the actor.
 
-// licenceEnv is a store with an owner and an admin token for the same deployment.
 type licenceEnv struct {
 	h           *harness
 	ownerToken  string

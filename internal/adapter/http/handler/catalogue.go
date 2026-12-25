@@ -18,12 +18,10 @@ type CatalogueHandler struct {
 	maxPerPage int
 }
 
-// NewCatalogueHandler builds the handler.
 func NewCatalogueHandler(cat usecase.CatalogueUsecase, maxPerPage int) *CatalogueHandler {
 	return &CatalogueHandler{cat: cat, maxPerPage: maxPerPage}
 }
 
-// ListCategories handles GET /categories.
 func (h *CatalogueHandler) ListCategories(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -52,7 +50,6 @@ func (h *CatalogueHandler) ListCategories(c *gin.Context) {
 	})
 }
 
-// CreateCategory handles POST /categories.
 func (h *CatalogueHandler) CreateCategory(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -69,7 +66,6 @@ func (h *CatalogueHandler) CreateCategory(c *gin.Context) {
 	httpx.Created(c, dto.CategoryFrom(created))
 }
 
-// UpdateCategory handles PATCH /categories/:id.
 func (h *CatalogueHandler) UpdateCategory(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -90,7 +86,6 @@ func (h *CatalogueHandler) UpdateCategory(c *gin.Context) {
 	httpx.OK(c, dto.CategoryFrom(updated))
 }
 
-// DeleteCategory handles DELETE /categories/:id.
 func (h *CatalogueHandler) DeleteCategory(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -105,7 +100,6 @@ func (h *CatalogueHandler) DeleteCategory(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// ListUnits handles GET /units.
 func (h *CatalogueHandler) ListUnits(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -134,7 +128,6 @@ func (h *CatalogueHandler) ListUnits(c *gin.Context) {
 	})
 }
 
-// CreateUnit handles POST /units.
 func (h *CatalogueHandler) CreateUnit(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -151,7 +144,6 @@ func (h *CatalogueHandler) CreateUnit(c *gin.Context) {
 	httpx.Created(c, dto.UnitFrom(created))
 }
 
-// UpdateUnit handles PATCH /units/:id.
 func (h *CatalogueHandler) UpdateUnit(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -172,7 +164,6 @@ func (h *CatalogueHandler) UpdateUnit(c *gin.Context) {
 	httpx.OK(c, dto.UnitFrom(updated))
 }
 
-// DeleteUnit handles DELETE /units/:id.
 func (h *CatalogueHandler) DeleteUnit(c *gin.Context) {
 	ctx := c.Request.Context()
 

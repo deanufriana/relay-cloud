@@ -14,14 +14,7 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
 
-// Meta is the pagination block of the success envelope (§8.1). Keyset responses leave
-// the offset fields at zero and fill cursor/hasMore instead (§8.4).
-//
-// total and totalPages are always present, including at zero. `omitempty` on them meant an empty
-// result omitted `total`, so a client could not tell "no matches" from "a server that forgot to
-// count" — and the admin directory, whose most common response is a search that matched nothing,
-// is exactly where that ambiguity hurts. An absent cursor or a false hasMore is genuinely an
-// absence, so those keep their omitempty.
+// Meta is the pagination block (§8.1, §8.4). Total and TotalPages omit omitempty so 0 is explicit.
 type Meta struct {
 	Page       int    `json:"page"`
 	PerPage    int    `json:"perPage"`

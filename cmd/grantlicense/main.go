@@ -1,15 +1,7 @@
-// Command grantlicense sets a store's licence from the vendor back office.
-//
-// This is the manual-transfer path: the buyer pays out of band, the vendor records it here, and
-// the store's terminals pick up the new tier on their next GET /license/status (login). No
-// activation key is minted and nothing is typed in the app.
+// Command grantlicense grants a store licence manually (out-of-band payment).
 //
 //	$ go run ./cmd/grantlicense -store <store-uuid> -mode online -months 12 -seats 2
 //	$ go run ./cmd/grantlicense -store <store-uuid> -mode offline -perpetual
-//
-// It exists because the super-admin HTTP path is not wired (IsSuperAdmin is never set on a
-// request), so POST /license/keys is unreachable. When that is fixed, this CLI can call the same
-// usecase behind the endpoint.
 package main
 
 import (
@@ -66,8 +58,6 @@ func run(store, plan, mode string, months, seats int, perpetual bool) error {
 	defer pool.Close()
 
 	repos := postgres.New(pool).Repository()
-	// Grant never signs a claim, so the service is built without a signer. The vendor actor has no
-	// user id; the audit row records the target store and a NULL actor.
 	license := usecase.NewLicenseService(repos, nil, nil, nil)
 
 	lic, err := license.Grant(ctx, domain.Actor{IsSuperAdmin: true, StoreID: storeID},

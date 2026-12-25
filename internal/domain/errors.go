@@ -1,7 +1,5 @@
-// Package domain holds pure entities, value objects and error sentinels.
-//
-// Layering rule (PRD §4.1): this package must not import net/http, gin or pgx. IDs use
-// Go's standard library uuid package ([16]byte value type with no I/O).
+// Package domain holds pure entities, value objects and error sentinels (§4.1).
+// Must not import net/http, gin or pgx.
 package domain
 
 import (
@@ -37,13 +35,12 @@ var (
 	ErrNotImplemented         = errors.New("not implemented")
 )
 
-// FieldError is one entry of the RFC 9457 `errors[]` array (§8.2).
+// FieldError is one entry of RFC 9457 `errors[]` (§8.2).
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 }
 
-// ValidationError carries per-field detail alongside ErrValidation.
 type ValidationError struct {
 	Message string
 	Fields  []FieldError
@@ -52,12 +49,10 @@ type ValidationError struct {
 func (e *ValidationError) Error() string { return e.Message }
 func (e *ValidationError) Unwrap() error { return ErrValidation }
 
-// NewValidation builds a ValidationError.
 func NewValidation(msg string, fields ...FieldError) *ValidationError {
 	return &ValidationError{Message: msg, Fields: fields}
 }
 
-// StockShortfall names one product that blocked a checkout (§6.1 step 3).
 type StockShortfall struct {
 	ProductID string `json:"productId"`
 	Name      string `json:"name"`
@@ -65,7 +60,6 @@ type StockShortfall struct {
 	Available int    `json:"available"`
 }
 
-// StockError is returned as ErrInsufficientStock with the offending products.
 type StockError struct {
 	Items []StockShortfall
 }
@@ -73,8 +67,7 @@ type StockError struct {
 func (e *StockError) Error() string { return "insufficient stock" }
 func (e *StockError) Unwrap() error { return ErrInsufficientStock }
 
-// InactiveProductError is returned as ErrInactiveProduct: an inactive product cannot be sold
-// but stays visible in reports and history (§6.3).
+// InactiveProductError wraps ErrInactiveProduct (§6.3).
 type InactiveProductError struct {
 	ProductID   string
 	ProductName string
@@ -83,8 +76,7 @@ type InactiveProductError struct {
 func (e *InactiveProductError) Error() string { return "product is inactive: " + e.ProductName }
 func (e *InactiveProductError) Unwrap() error { return ErrInactiveProduct }
 
-// PriceChangedError is returned as ErrPriceChanged and carries the current price so
-// the client can show "harga berubah" (§6.1).
+// PriceChangedError wraps ErrPriceChanged (§6.1).
 type PriceChangedError struct {
 	ProductID    string
 	ProductName  string
@@ -95,7 +87,6 @@ type PriceChangedError struct {
 func (e *PriceChangedError) Error() string { return "price changed" }
 func (e *PriceChangedError) Unwrap() error { return ErrPriceChanged }
 
-// DuplicateError names the field that collided.
 type DuplicateError struct {
 	Field   string
 	Value   string
@@ -110,9 +101,7 @@ func (e *DuplicateError) Error() string {
 }
 func (e *DuplicateError) Unwrap() error { return ErrDuplicate }
 
-// InvoiceFormatError is returned as ErrInvoiceFormatConflict. §6.6 guard 2: changing
-// the template in a way that re-renders already-issued numbers would eventually produce
-// a duplicate invoice_no and trip transactions_store_invoice_key in production.
+// InvoiceFormatError wraps ErrInvoiceFormatConflict (§6.6 guard 2).
 type InvoiceFormatError struct {
 	Format      string
 	Sample      string
@@ -124,8 +113,7 @@ func (e *InvoiceFormatError) Error() string {
 }
 func (e *InvoiceFormatError) Unwrap() error { return ErrInvoiceFormatConflict }
 
-// BusinessDateError is returned as ErrBusinessDateOutOfRange (§6.5). A device clock can
-// drift in either direction, so the window is enforced rather than trusted.
+// BusinessDateError wraps ErrBusinessDateOutOfRange (§6.5).
 type BusinessDateError struct {
 	Got      string
 	Earliest string
@@ -139,7 +127,6 @@ func (e *BusinessDateError) Error() string {
 }
 func (e *BusinessDateError) Unwrap() error { return ErrBusinessDateOutOfRange }
 
-// StateConflictError describes an illegal transition, e.g. refunding a voided sale.
 type StateConflictError struct {
 	Message string
 	Current string

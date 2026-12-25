@@ -644,8 +644,6 @@ func TestImageUploadValidatesMagicBytes(t *testing.T) {
 	}
 }
 
-// helpers ---------------------------------------------------------------------
-
 func (h *harness) doRaw(method, path, token string, body any) (int, []byte) {
 	h.t.Helper()
 	status, resp, err := h.doRawErr(method, path, token, body)

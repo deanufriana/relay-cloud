@@ -61,8 +61,6 @@ func constraintField(name string) string {
 	return name
 }
 
-// ---------------------------------------------------------------- conversions --
-
 func toUUID(u uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: u, Valid: true}
 }
@@ -134,8 +132,6 @@ func int64OrNil(v *int64) pgtype.Int8 {
 	return pgtype.Int8{Int64: *v, Valid: true}
 }
 
-// int64ToInt4 was byte-identical to int32OrNil and called two lines away from it in
-// storeFrom. One name for one behaviour: this is now the alias.
 var int64ToInt4 = int32OrNil
 
 // textOf reads a nullable column into the plain string the domain uses.
@@ -204,8 +200,6 @@ func numericToBPErr(n pgtype.Numeric) (int64, error) {
 	}
 	return money.ParseRateBP(s)
 }
-
-// ------------------------------------------------------------------- mappers --
 
 func storeFrom(r dbgenStore) (domain.Store, error) {
 	bp, err := numericToBPErr(r.TaxRate)

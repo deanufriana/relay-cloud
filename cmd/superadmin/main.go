@@ -1,14 +1,4 @@
-// Command superadmin grants or revokes the vendor back-office flag on a user.
-//
-// The flag lives on users.is_super_admin and is read at login: the access token carries it and
-// /admin/* requires it. There is no self-service path to becoming one, deliberately — the surface
-// it unlocks can read every tenant and change every licence.
-//
-//	$ go run ./cmd/superadmin -username senja.owner -grant
-//	$ go run ./cmd/superadmin -username senja.owner -revoke
-//
-// A grant takes effect on that user's next login: a token already in flight keeps the claim it
-// was minted with, and shortening that window would mean reading the database on every request.
+// Command superadmin grants or revokes users.is_super_admin (takes effect on next login).
 package main
 
 import (

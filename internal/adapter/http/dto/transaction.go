@@ -7,48 +7,32 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/pkg/money"
 )
 
-// ------------------------------------------------------------ checkout --
-
-// CheckoutItemRequest is one basket line.
 type CheckoutItemRequest struct {
 	ProductID uuid.UUID `json:"productId" binding:"required"`
 	Qty       int       `json:"qty"       binding:"required,min=1"`
-	// Price is optional. When sent it must equal the product's current sell_price, else the
-	// sale is refused with 409 PRICE_CHANGED so the UI can say "harga berubah".
-	Price *int64 `json:"price"`
+	Price     *int64    `json:"price"` // optional; checked against sell_price (409 PRICE_CHANGED)
 }
 
-// CheckoutRequest is POST /transactions/checkout.
-//
-// There is deliberately no total, subtotal or tax field: the client sends intent and the
-// server computes all money (§6.1). A client that sends one is ignored.
+// CheckoutRequest accepts intent only; totals are computed server-side (§6.1).
 type CheckoutRequest struct {
-	Items []CheckoutItemRequest `json:"items" binding:"required,min=1"`
-	// DiscountType is "percent" or "fixed".
-	DiscountType string `json:"discountType"`
-	// DiscountValue is 10 for "10%" or 10000 for Rp 10.000.
-	DiscountValue   int64      `json:"discountValue"`
-	CustomerID      *uuid.UUID `json:"customerId"`
-	PaymentMethod   string     `json:"paymentMethod" binding:"required,oneof=cash qris"`
-	PaidAmount      int64      `json:"paidAmount"`
-	Note            string     `json:"note"`
-	ClientCreatedAt *string    `json:"clientCreatedAt"`
-	DeviceID        *uuid.UUID `json:"deviceId"`
-	// ID is the client-generated UUIDv7 for the transaction, so an offline terminal's id is
-	// already the sync key (§7.2).
-	ID *uuid.UUID `json:"id"`
-	// OfflineSync marks a sale replayed from a terminal's outbox. §7.7: it is applied even when
-	// it oversells, and the row is flagged is_synced_offline + sync_warning for the owner.
-	// Honoured only alongside clientCreatedAt; see the usecase for why that gate exists.
-	OfflineSync bool `json:"offlineSync"`
+	Items           []CheckoutItemRequest `json:"items" binding:"required,min=1"`
+	DiscountType    string                `json:"discountType"`  // "percent" | "fixed"
+	DiscountValue   int64                 `json:"discountValue"` // 10 for 10% or 10000 for Rp 10.000
+	CustomerID      *uuid.UUID            `json:"customerId"`
+	PaymentMethod   string                `json:"paymentMethod" binding:"required,oneof=cash qris"`
+	PaidAmount      int64                 `json:"paidAmount"`
+	Note            string                `json:"note"`
+	ClientCreatedAt *string               `json:"clientCreatedAt"`
+	DeviceID        *uuid.UUID            `json:"deviceId"`
+	ID              *uuid.UUID            `json:"id"`          // optional client UUIDv7 (§7.2)
+	OfflineSync     bool                  `json:"offlineSync"` // honoured only with clientCreatedAt (§7.7)
 }
 
-// VoidRequest is POST /transactions/:id/void.
 type VoidRequest struct {
 	Reason string `json:"reason"`
 }
 
-// RefundRequest is POST /transactions/:id/refund. Omit items for a full refund.
+// RefundRequest omits items for a full refund.
 type RefundRequest struct {
 	Reason string `json:"reason" binding:"required"`
 	Items  []struct {
@@ -57,9 +41,6 @@ type RefundRequest struct {
 	} `json:"items"`
 }
 
-// --------------------------------------------------------- projections --
-
-// TransactionItemResponse is a receipt line with its snapshots.
 type TransactionItemResponse struct {
 	ID          string  `json:"id"`
 	ProductID   *string `json:"productId,omitempty"`
@@ -72,7 +53,6 @@ type TransactionItemResponse struct {
 	RefundedQty int     `json:"refundedQty"`
 }
 
-// TransactionAdjustmentResponse is a void or refund shown as "happened on 8 Oct" (§6.2).
 type TransactionAdjustmentResponse struct {
 	ID             string `json:"id"`
 	Type           string `json:"type"`
@@ -82,7 +62,7 @@ type TransactionAdjustmentResponse struct {
 	Actor          string `json:"actor,omitempty"`
 }
 
-// TransactionResponse is the checkout and list projection (§9.7's example body).
+// TransactionResponse (§9.7).
 type TransactionResponse struct {
 	ID           string `json:"id"`
 	InvoiceNo    string `json:"invoiceNo"`
@@ -93,18 +73,12 @@ type TransactionResponse struct {
 	CashierName  string `json:"cashierName"`
 	DeviceID     string `json:"deviceId,omitempty"`
 
-	Subtotal       int64  `json:"subtotal"`
-	DiscountType   string `json:"discountType"`
-	DiscountValue  int64  `json:"discountValue"`
-	DiscountAmount int64  `json:"discountAmount"`
-	// TaxRate is the exact decimal string, e.g. "0.1100". A JSON number would be a float on
-	// the wire, and 0.11 has no exact binary representation: the value the frontend re-sends
-	// could come back subtly different, and the owner would find out in a tax return.
-	TaxRate   string `json:"taxRate"`
-	TaxAmount int64  `json:"taxAmount"`
-	// RoundingDiscount is separate from discountAmount because it is not a staff decision: it
-	// is the mechanical result of the store's rounding preference, and a receipt that lumps the
-	// two together hides how much the shop actually gave away.
+	Subtotal         int64  `json:"subtotal"`
+	DiscountType     string `json:"discountType"`
+	DiscountValue    int64  `json:"discountValue"`
+	DiscountAmount   int64  `json:"discountAmount"`
+	TaxRate          string `json:"taxRate"` // exact decimal string to avoid float drift
+	TaxAmount        int64  `json:"taxAmount"`
 	RoundingDiscount int64  `json:"roundingDiscount"`
 	Total            int64  `json:"total"`
 	PaidAmount       int64  `json:"paidAmount"`
@@ -120,9 +94,8 @@ type TransactionResponse struct {
 	CreatedAt       string `json:"createdAt"`
 	ItemsSold       int64  `json:"itemsSold"`
 
-	Items []TransactionItemResponse `json:"items,omitempty"`
-	// Adjustments is populated by GET /transactions/:id and the receipt, not by the list.
-	Adjustments []TransactionAdjustmentResponse `json:"adjustments,omitempty"`
+	Items       []TransactionItemResponse       `json:"items,omitempty"`
+	Adjustments []TransactionAdjustmentResponse `json:"adjustments,omitempty"` // detail/receipt only
 }
 
 func TransactionFrom(t domain.Transaction) TransactionResponse {
@@ -152,8 +125,6 @@ func TransactionFrom(t domain.Transaction) TransactionResponse {
 		CreatedAt:        t.CreatedAt.Format(rfc3339),
 		ItemsSold:        t.ItemsSold,
 	}
-	// Nulls are emitted as empty strings rather than null so the frontend can treat every
-	// id as a string without a null check.
 	if t.CustomerID != nil {
 		resp.CustomerID = t.CustomerID.String()
 	}

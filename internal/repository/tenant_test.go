@@ -10,14 +10,8 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/domain"
 )
 
-// storeScopeDecl declares, for every store-scoped repository method, where its store id
-// comes from. The test below checks each declaration against the real signature AND fails
-// on any method that has no declaration.
-//
-// Why a declaration instead of pure reflection: `Get(ctx, storeID)` and `Get(ctx, id)`
-// have identical types, so no amount of reflection can tell a safe signature from the
-// cross-tenant read §4.1.2 forbids. Declaring the scope makes the intent explicit, and the
-// test then keeps the declaration honest in both directions.
+// storeScopeDecl declares where each repo method gets its storeID (§4.1.2).
+// Reflection cannot distinguish Get(ctx, storeID) from Get(ctx, id).
 type scopeKind string
 
 const (
@@ -117,35 +111,24 @@ var storeScopeDecl = map[string]struct {
 	"IdempotencyRepo.DeleteBefore": {scopeNone, 0, "retention sweep over every tenant"},
 	"IdempotencyRepo.Count":        {scopeParam, 1, "params are (storeID, endpoint)"},
 
-	// Licensing. The seat methods take a licence id rather than a store id, and that is
-	// exactly why they are listed here: a licence id is opaque, so the tenant boundary has
-	// to come from the caller. The signature carries the store too, and the usecase checks
-	// membership before it ever asks for a seat.
-	"LicenseRepo.GetLive":    {scopeParam, 1, "parameter is the store id"},
-	"LicenseRepo.Create":     {scopeEntity, 1, "domain.License carries its own StoreID"},
-	"LicenseRepo.Renew":      {scopeParam, 1, "parameter is the store id"},
-	"LicenseRepo.Revoke":     {scopeParam, 1, "parameter is the store id"},
-	"LicenseRepo.CountSeats": {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
-	"LicenseRepo.GetSeat":    {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
-	"LicenseRepo.UpsertSeat": {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
-	// Activation keys are minted by the vendor and redeemed by any store, so they carry no
-	// tenant. The redemption is the one store-scoped write, and it takes the store explicitly.
+	"LicenseRepo.GetLive":      {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.Create":       {scopeEntity, 1, "domain.License carries its own StoreID"},
+	"LicenseRepo.Renew":        {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.Revoke":       {scopeParam, 1, "parameter is the store id"},
+	"LicenseRepo.CountSeats":   {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+	"LicenseRepo.GetSeat":      {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+	"LicenseRepo.UpsertSeat":   {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
 	"LicenseRepo.CreateKey":    {scopeNone, 0, "a key is global; it is not owned by a store until it is redeemed"},
 	"LicenseRepo.GetKeyByHash": {scopeNone, 0, "a key is global; the hash identifies it, not a store"},
 	"LicenseRepo.RedeemKey":    {scopeParam, 2, "params are (hash, storeID): the redeeming store is the tenant"},
 
-	// The Super Admin licence writes. Both carry the store explicitly: a licence id is opaque to
-	// a caller and must never stand in for the tenant boundary.
 	"LicenseRepo.Set":         {scopeEntity, 1, "domain.License carries its own StoreID"},
 	"LicenseRepo.ReleaseSeat": {scopeParam, 1, "params are (storeID, deviceID): the store is the tenant"},
 
-	// The audit trail is a tenant read like any other, so it is scoped like one.
 	"AuditRepo.List": {scopeParam, 1, "parameter is the store id"},
 }
 
 func allRepoTypes() map[string]reflect.Type {
-	// Every store-scoped interface must appear here. A new repository that is not listed
-	// is simply unchecked, which is how a tenant leak would slip in.
 	return map[string]reflect.Type{
 		"StoreRepo":           reflect.TypeFor[StoreRepo](),
 		"MemberRepo":          reflect.TypeFor[MemberRepo](),
@@ -163,9 +146,7 @@ func allRepoTypes() map[string]reflect.Type {
 	}
 }
 
-// TestStoreScopeDeclarationsMatchSignatures is the §11.2 "test that enumerates
-// repository methods". It fails when a store-scoped method is undeclared, and when a
-// declaration no longer matches the code.
+// TestStoreScopeDeclarationsMatchSignatures enforces §11.2 in both directions.
 func TestStoreScopeDeclarationsMatchSignatures(t *testing.T) {
 	uuidType := reflect.TypeFor[uuid.UUID]()
 
@@ -185,7 +166,6 @@ func TestStoreScopeDeclarationsMatchSignatures(t *testing.T) {
 			base := argOffset(typ)
 			switch decl.kind {
 			case scopeNone:
-				// Nothing to verify beyond the doc comment.
 			case scopeParam:
 				idx := base + decl.index
 				if m.Type.NumIn() <= idx {
@@ -215,8 +195,6 @@ func TestStoreScopeDeclarationsMatchSignatures(t *testing.T) {
 	}
 }
 
-// TestNoStaleScopeDeclarations catches a declaration left behind after a rename or
-// deletion, which would otherwise silently stop protecting a method.
 func TestNoStaleScopeDeclarations(t *testing.T) {
 	types := allRepoTypes()
 	for full := range storeScopeDecl {
@@ -232,8 +210,6 @@ func TestNoStaleScopeDeclarations(t *testing.T) {
 	}
 }
 
-// TestStoreScopedReposTakeContextFirst guards cancellation and timeouts, and requires
-// every method to be able to report failure.
 func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 	ctxType := reflect.TypeFor[context.Context]()
 	errType := reflect.TypeFor[error]()
@@ -256,8 +232,6 @@ func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 	}
 }
 
-// Repository must expose every sub-repository, so missing wiring is a compile error
-// rather than a nil dereference at runtime.
 func TestRepositoryFieldsPresent(t *testing.T) {
 	typ := reflect.TypeFor[Repository]()
 	for _, name := range []string{
@@ -275,8 +249,7 @@ func TestRepositoryFieldsPresent(t *testing.T) {
 	}
 }
 
-// carriesStoreID accepts a pointer StoreID too: an audit row may legitimately have no
-// store, for example a failed login.
+// carriesStoreID accepts *uuid.UUID for audit rows without a store (e.g. failed login).
 func carriesStoreID(t reflect.Type) bool {
 	if t.Kind() != reflect.Struct {
 		return false
@@ -288,9 +261,7 @@ func carriesStoreID(t reflect.Type) bool {
 	return f.Type == reflect.TypeFor[uuid.UUID]() || f.Type == reflect.TypeFor[*uuid.UUID]()
 }
 
-// argOffset returns where the declared parameters start. Reflecting a method off an
-// INTERFACE type reports no receiver; off a CONCRETE type the receiver is parameter 0.
-// Reading the wrong index makes every check inspect the wrong value.
+// argOffset skips the receiver when reflecting off a concrete type instead of an interface.
 func argOffset(declaring reflect.Type) int {
 	if declaring.Kind() == reflect.Interface {
 		return 0
@@ -306,7 +277,6 @@ func splitMethod(full string) [2]string {
 	return [2]string{repo, method}
 }
 
-// The audit entry must be able to carry a diff and must never carry a credential.
 func TestAuditEntryCarriesDiffs(t *testing.T) {
 	e := AuditEntry{Before: []byte(`{"role":"kasir"}`), After: []byte(`{"role":"admin"}`)}
 	if string(e.Before) == string(e.After) {

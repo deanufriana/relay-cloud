@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// baseEnv is a minimal valid environment. Tests override single keys to isolate one rule.
 func baseEnv(t *testing.T) map[string]string {
 	t.Helper()
 	return map[string]string{
@@ -19,9 +18,7 @@ func baseEnv(t *testing.T) map[string]string {
 func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
 	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
-	// Ensure a previously-set value in the ambient environment cannot mask a rule.
-	// `make test` includes .env and exports it, so a local PORT=8090 would otherwise
-	// turn this into a test of the developer's .env instead of the default.
+	// Override ambient env so a developer's .env (exported by `make test`) cannot mask defaults.
 	t.Setenv("STORAGE_DRIVER", "local")
 	t.Setenv("ACCESS_TOKEN_TTL", "24h")
 	t.Setenv("PORT", "")
@@ -46,9 +43,6 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	if cfg.Jobs.IdempotencyTTL != 168*time.Hour {
 		t.Errorf("idempotency TTL = %s, want 168h (§8.5.1)", cfg.Jobs.IdempotencyTTL)
 	}
-	// The business-date window is deliberately NOT asserted here: it is a usecase
-	// constant, and MAX_BUSINESS_DATE_AGE_DAYS was removed from config because nothing
-	// read it. The live value is pinned in usecase/businessdate_test.go.
 	if len(cfg.CORS.AllowedOrigins) == 0 {
 		t.Error("CORS must default to the dev origin rather than allow everything")
 	}
@@ -57,8 +51,6 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	}
 }
 
-// Empty UPDATE_DIR disables the updater routes, which is what lets a server-only deployment
-// ignore this feature entirely.
 func TestLoadDefaultsUpdatesToDisabled(t *testing.T) {
 	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
 	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
@@ -95,8 +87,7 @@ func TestValidateRejectsWeakJWTSecret(t *testing.T) {
 	}
 }
 
-// §7.8: an access token shorter than a shift would strand a cashier who loses
-// connectivity mid-shift, so config refuses it.
+// §7.8
 func TestValidateEnforcesOfflineShiftToken(t *testing.T) {
 	cfg := validConfig()
 	cfg.Auth.AccessTTL = 2 * time.Hour
@@ -116,8 +107,7 @@ func TestValidateRejectsRefreshLongerThanCredential(t *testing.T) {
 	}
 }
 
-// §7.4.1: a feed grace of zero would advance the cursor past in-flight transactions and
-// lose rows permanently.
+// §7.4.1
 func TestValidateRejectsZeroSyncGrace(t *testing.T) {
 	cfg := validConfig()
 	cfg.Sync.FeedGrace = 0
@@ -127,8 +117,7 @@ func TestValidateRejectsZeroSyncGrace(t *testing.T) {
 	}
 }
 
-// §5.4: v1 ships LocalDisk only. Booting with s3 would silently write nothing, so it must
-// fail loudly at startup instead of at the first upload.
+// §5.4
 func TestValidateRejectsUnimplementedS3Driver(t *testing.T) {
 	cfg := validConfig()
 	cfg.Storage.Driver = "s3"
@@ -179,10 +168,6 @@ func validConfig() Config {
 	return cfg
 }
 
-// An operator who explicitly sets ALLOW_REGISTRATION=false must CLOSE registration, as
-// .env.example promises. This test documents the rule; it failed against the first
-// implementation because the "unset" flag was doing double duty as both the default and
-// the bypass.
 func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	t.Run("unset means bootstrap-open only", func(t *testing.T) {
 		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
@@ -235,8 +220,6 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 		}
 	})
 
-	// compose and most runtimes deliver an unset variable as an empty string, so
-	// `ALLOW_REGISTRATION=` has to mean the same thing as leaving the line out.
 	t.Run("empty means unset, not closed", func(t *testing.T) {
 		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
 		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])

@@ -51,19 +51,8 @@ func (s *productService) Get(ctx context.Context, actor domain.Actor, id uuid.UU
 	return s.repos.Product.Get(ctx, actor.StoreID, id)
 }
 
-// Create provisions a product.
-//
-// Two §6.3 rules shape the code column:
-//
-//   - When the client omits `code`, the server generates BRG-%03d and RETRIES on a unique
-//     violation up to 5 times. Two cashiers creating a product at the same moment both
-//     compute count+1; without the retry one of them gets a spurious 409 for something they
-//     never asked for.
-//   - When the client supplies `code`, a collision is a genuine 409 the user must see,
-//     because they chose that code.
-//
-// Opening stock is written as an `initial` ledger row rather than a bare column update, so
-// the stock invariant holds from the very first row.
+// Create auto-generates BRG-%03d with retries when code is omitted (§6.3);
+// client-supplied codes fail with 409 on collision.
 func (s *productService) Create(ctx context.Context, actor domain.Actor, in domain.NewProductInput) (domain.Product, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.Product{}, err
@@ -88,7 +77,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 		isActive = *in.IsActive
 	}
 
-	// The retry has to span its own transaction so a unique violation does not poison it.
+	// Retry runs outside a shared tx so a unique violation doesn't abort subsequent attempts.
 	const maxAttempts = 5
 	var lastErr error
 	for attempt := range maxAttempts {
@@ -100,8 +89,6 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 			if err != nil {
 				return domain.Product{}, err
 			}
-			// Each attempt advances the guess, which is what makes the retry converge when
-			// the other writer's row committed between our count and our insert.
 			code = FormatGeneratedCode(count + 1 + int64(attempt))
 		}
 
@@ -142,8 +129,6 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 			return created, nil
 		}
 
-		// A client-chosen code is never retried: the collision is real and the user must
-		// pick a different code.
 		if in.Code != nil && *in.Code != "" {
 			return domain.Product{}, err
 		}
@@ -155,7 +140,6 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 	return domain.Product{}, lastErr
 }
 
-// createWithStock inserts the product and its opening movement in one transaction.
 func (s *productService) createWithStock(
 	ctx context.Context, actor domain.Actor, p domain.Product, openingStock int,
 ) (domain.Product, error) {
@@ -241,11 +225,9 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 		})
 	}
 
-	// Price changes get their own audit action because they are the change an owner
-	// actually investigates (§5.4).
 	action := "product.update"
 	if in.SellPrice != nil && *in.SellPrice != before.SellPrice {
-		action = "product.price_change"
+		action = "product.price_change" // §5.4
 	}
 	after := map[string]any{}
 	if in.SellPrice != nil {
@@ -275,10 +257,7 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 	return updated, nil
 }
 
-// Delete is ALWAYS a soft delete, even when the product appears in transactions, because
-// line items carry their own snapshots and historical receipts must survive (§6.3, §12.3).
-//
-// It returns true so the handler can answer {"softDeleted": true}.
+// Delete always soft-deletes so transaction snapshots stay intact (§6.3, §12.3).
 func (s *productService) Delete(ctx context.Context, actor domain.Actor, id uuid.UUID) (bool, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return false, err
@@ -299,8 +278,6 @@ func (s *productService) Delete(ctx context.Context, actor domain.Actor, id uuid
 	}
 	note := "soft delete"
 	if txnCount > 0 {
-		// Recorded, not blocked. The PRD is explicit that this must not be a conflict: the
-		// snapshots keep history correct.
 		note = "soft delete; product appears in transactions; history preserved by snapshots"
 	}
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
@@ -341,8 +318,6 @@ func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, b
 	return s.repos.Product.GetGlobalByBarcode(ctx, barcode)
 }
 
-// checkCategoryAndUnit rejects ids that do not belong to this store. Without this a
-// product could be attached to another tenant's category.
 func (s *productService) checkCategoryAndUnit(ctx context.Context, storeID uuid.UUID, categoryID, unitID *uuid.UUID) error {
 	if categoryID != nil {
 		if _, err := s.repos.Category.Get(ctx, storeID, *categoryID); err != nil {
@@ -388,7 +363,6 @@ func validateProductInput(in domain.NewProductInput) error {
 	return nil
 }
 
-// maxMoneyGuard rejects absurd prices before they reach the money arithmetic.
 const maxMoneyGuard = 9_000_000_000_000
 
 func afterJSON(m map[string]any) []byte { return jsonRaw(m) }
