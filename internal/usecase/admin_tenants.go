@@ -287,6 +287,14 @@ func (s *adminService) auditAdmin(
 	action, entityType string, entityID *uuid.UUID,
 	before, after map[string]any, reason string,
 ) error {
+	return s.auditAdminWith(ctx, s.repos, auth, storeID, action, entityType, entityID, before, after, reason)
+}
+
+func (s *adminService) auditAdminWith(
+	ctx context.Context, repos repository.Repository, auth AuthInput, storeID uuid.UUID,
+	action, entityType string, entityID *uuid.UUID,
+	before, after map[string]any, reason string,
+) error {
 	e := repository.AuditEntry{
 		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &auth.Actor.UserID,
 		Action: action, EntityType: entityType, EntityID: entityID,
@@ -299,5 +307,5 @@ func (s *adminService) auditAdmin(
 		maps.Copy(payload, after)
 		e.After = jsonRaw(payload)
 	}
-	return s.repos.Audit.Create(ctx, e)
+	return repos.Audit.Create(ctx, e)
 }

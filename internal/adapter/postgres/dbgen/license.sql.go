@@ -155,6 +155,33 @@ func (q *Queries) GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (Lice
 	return i, err
 }
 
+const getLiveLicenseForUpdate = `-- name: GetLiveLicenseForUpdate :one
+SELECT id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note FROM licenses
+WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
+LIMIT 1
+FOR UPDATE
+`
+
+func (q *Queries) GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UUID) (License, error) {
+	row := q.db.QueryRow(ctx, getLiveLicenseForUpdate, storeID)
+	var i License
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.Plan,
+		&i.DeviceSeats,
+		&i.StartsAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Mode,
+		&i.AdminNote,
+	)
+	return i, err
+}
+
 const getSeat = `-- name: GetSeat :one
 SELECT id, license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at FROM license_seats
 WHERE license_id = $1 AND device_id = $2 AND revoked_at IS NULL

@@ -54,10 +54,9 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 	}
 
 	metrics := httpx.NewMetrics()
-	stats := pool.Stat()
-	metrics.RegisterGaugeFunc("db_pool_total_conns", func() float64 { return float64(stats.TotalConns()) })
-	metrics.RegisterGaugeFunc("db_pool_acquired_conns", func() float64 { return float64(stats.AcquiredConns()) })
-	metrics.RegisterGaugeFunc("db_pool_idle_conns", func() float64 { return float64(stats.IdleConns()) })
+	metrics.RegisterGaugeFunc("db_pool_total_conns", func() float64 { return float64(pool.Stat().TotalConns()) })
+	metrics.RegisterGaugeFunc("db_pool_acquired_conns", func() float64 { return float64(pool.Stat().AcquiredConns()) })
+	metrics.RegisterGaugeFunc("db_pool_idle_conns", func() float64 { return float64(pool.Stat().IdleConns()) })
 
 	return httpapi.Deps{
 		Config: cfg,

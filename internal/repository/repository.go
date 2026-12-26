@@ -134,6 +134,7 @@ type DevicePatch struct {
 // Methods take storeID explicitly so opaque licence IDs never stand in for tenant scoping.
 type LicenseRepo interface {
 	GetLive(ctx context.Context, storeID uuid.UUID) (domain.License, error)
+	GetLiveForUpdate(ctx context.Context, storeID uuid.UUID) (domain.License, error)
 	Create(ctx context.Context, l domain.License) (domain.License, error)
 	Renew(ctx context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt *time.Time) (domain.License, error)
 	Revoke(ctx context.Context, storeID uuid.UUID) error

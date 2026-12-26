@@ -55,6 +55,7 @@ type Server struct {
 	Port             int           `env:"PORT" envDefault:"8080"`
 	ShutdownTimeout  time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"30s"`
 	DualHealthRoutes bool          `env:"DUAL_HEALTH_ROUTES" envDefault:"true"` // also serve probes at root
+	TrustedProxies   []string      `env:"TRUSTED_PROXIES" envSeparator:","`     // empty trusts no proxies
 }
 
 type Database struct {
@@ -213,6 +214,7 @@ func (c *Config) Validate() error {
 			"LICENSE_SIGNING_KEY is required when licensing is required; generate one with `make license-key`")
 	}
 	c.CORS.AllowedOrigins = trimAll(c.CORS.AllowedOrigins)
+	c.Server.TrustedProxies = trimAll(c.Server.TrustedProxies)
 
 	if len(problems) > 0 {
 		return fmt.Errorf("invalid config: %s", strings.Join(problems, "; "))

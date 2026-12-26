@@ -428,6 +428,55 @@ func (q *Queries) GetTransactionByInvoice(ctx context.Context, arg GetTransactio
 	return i, err
 }
 
+const getTransactionForUpdate = `-- name: GetTransactionForUpdate :one
+SELECT id, store_id, invoice_no, customer_id, customer_name, cashier_id, cashier_name, device_id, subtotal, discount_type, discount_value, discount_amount, tax_rate, tax_amount, total, paid_amount, change_amount, items_sold, total_cogs, payment_method, status, note, business_date, client_created_at, created_at, updated_at, server_seq, is_synced_offline, sync_warning, rounding_discount FROM transactions
+WHERE store_id = $1::uuid AND id = $2::uuid
+FOR UPDATE
+`
+
+type GetTransactionForUpdateParams struct {
+	StoreID pgtype.UUID
+	TxnID   pgtype.UUID
+}
+
+func (q *Queries) GetTransactionForUpdate(ctx context.Context, arg GetTransactionForUpdateParams) (Transaction, error) {
+	row := q.db.QueryRow(ctx, getTransactionForUpdate, arg.StoreID, arg.TxnID)
+	var i Transaction
+	err := row.Scan(
+		&i.ID,
+		&i.StoreID,
+		&i.InvoiceNo,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.CashierID,
+		&i.CashierName,
+		&i.DeviceID,
+		&i.Subtotal,
+		&i.DiscountType,
+		&i.DiscountValue,
+		&i.DiscountAmount,
+		&i.TaxRate,
+		&i.TaxAmount,
+		&i.Total,
+		&i.PaidAmount,
+		&i.ChangeAmount,
+		&i.ItemsSold,
+		&i.TotalCogs,
+		&i.PaymentMethod,
+		&i.Status,
+		&i.Note,
+		&i.BusinessDate,
+		&i.ClientCreatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ServerSeq,
+		&i.IsSyncedOffline,
+		&i.SyncWarning,
+		&i.RoundingDiscount,
+	)
+	return i, err
+}
+
 const incrementRefundedQty = `-- name: IncrementRefundedQty :one
 UPDATE transaction_items SET refunded_qty = refunded_qty + $1::integer
 WHERE store_id = $2::uuid

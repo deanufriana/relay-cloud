@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"sync"
 	"time"
 	"uuid"
 
@@ -17,12 +18,18 @@ import (
 
 // IdempotencyGuard enforces HTTP Idempotency-Key (§8.5.1), separate from sync op_id (§8.5.2).
 type IdempotencyGuard struct {
-	repos repository.Repository
-	ttl   time.Duration
+	repos    repository.Repository
+	ttl      time.Duration
+	mu       sync.Mutex
+	inflight map[string]chan struct{}
 }
 
 func NewIdempotencyGuard(repos repository.Repository, ttl time.Duration) *IdempotencyGuard {
-	return &IdempotencyGuard{repos: repos, ttl: ttl}
+	return &IdempotencyGuard{
+		repos:    repos,
+		ttl:      ttl,
+		inflight: make(map[string]chan struct{}),
+	}
 }
 
 type Request struct {
@@ -48,6 +55,33 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 		}
 		return Outcome{Status: status, Body: mustJSON(body)}, nil
 	}
+
+	lockKey := req.StoreID.String() + "|" + req.Endpoint + "|" + req.Key
+	for {
+		g.mu.Lock()
+		ch, busy := g.inflight[lockKey]
+		if !busy {
+			ch = make(chan struct{})
+			g.inflight[lockKey] = ch
+			g.mu.Unlock()
+			break
+		}
+		g.mu.Unlock()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return Outcome{}, ctx.Err()
+		}
+	}
+	defer func() {
+		g.mu.Lock()
+		ch := g.inflight[lockKey]
+		delete(g.inflight, lockKey)
+		g.mu.Unlock()
+		if ch != nil {
+			close(ch)
+		}
+	}()
 
 	hash := req.HashBody
 	if hash == "" {
@@ -146,10 +180,4 @@ func mustJSON(v any) jsontext.Value {
 		return jsontext.Value(`null`)
 	}
 	return raw
-}
-
-// Replay writes a stored outcome straight to the response. The handler calls this when
-// Outcome.Replayed is true.
-type ReplayWriter interface {
-	Data(status int, contentType string, data []byte)
 }

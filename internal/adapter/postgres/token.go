@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
+	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
@@ -44,7 +45,14 @@ func (r *tokenRepo) GetRefreshTokenByHash(ctx context.Context, hash string) (rep
 }
 
 func (r *tokenRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
-	return toDBErr(r.q.RevokeRefreshToken(ctx, toUUID(id)))
+	n, err := r.q.RevokeRefreshToken(ctx, toUUID(id))
+	if err != nil {
+		return toDBErr(err)
+	}
+	if n == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
 }
 
 func (r *tokenRepo) RevokeOtherRefreshTokens(ctx context.Context, userID uuid.UUID, keep *uuid.UUID) error {

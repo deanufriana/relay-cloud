@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,6 +56,9 @@ func Open(ctx context.Context, cfg config.Database) (*Pool, error) {
 	// §6.5: report bucketing is store-timezone aware; every session gets a sane default
 	// and store-scoped handlers override it via UseStoreTimezone.
 	poolCfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	if cfg.StatementTimeout > 0 {
+		poolCfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(cfg.StatementTimeout.Milliseconds(), 10)
+	}
 	poolCfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		registerNumericAsText(conn.TypeMap())
 		return nil

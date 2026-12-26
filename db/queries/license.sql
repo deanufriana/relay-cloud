@@ -5,6 +5,12 @@ SELECT * FROM licenses
 WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
 LIMIT 1;
 
+-- name: GetLiveLicenseForUpdate :one
+SELECT * FROM licenses
+WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
+LIMIT 1
+FOR UPDATE;
+
 -- name: CreateLicense :one
 INSERT INTO licenses (id, store_id, plan, mode, device_seats, starts_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

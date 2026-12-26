@@ -38,7 +38,6 @@ type Pricing struct {
 	Total            int64
 	PaidAmount       int64
 	ChangeAmount     int64
-	TaxEnabled       bool
 	TaxRateBP        int64
 	PaymentMethod    PaymentMethod
 }

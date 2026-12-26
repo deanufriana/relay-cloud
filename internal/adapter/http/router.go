@@ -63,6 +63,11 @@ func New(d Deps) *gin.Engine {
 		gin.SetMode(gin.DebugMode)
 	}
 	r := gin.New()
+	if len(d.Config.Server.TrustedProxies) == 0 {
+		_ = r.SetTrustedProxies(nil)
+	} else {
+		_ = r.SetTrustedProxies(d.Config.Server.TrustedProxies)
+	}
 	r.RedirectTrailingSlash = false
 	r.HandleMethodNotAllowed = true
 
@@ -198,7 +203,7 @@ func New(d Deps) *gin.Engine {
 	}
 
 	// stores
-	stores := v1.Group("/stores", auth)
+	stores := authed.Group("/stores")
 	stores.GET("", hs.store.List)
 	stores.GET("/:id", requireStore, hs.store.Get)
 	stores.PATCH("/:id", requireStore, adminOnly, maxBodyMiddleware(maxBody), hs.store.Update)
@@ -206,10 +211,10 @@ func New(d Deps) *gin.Engine {
 		maxBodyMiddleware(maxBody), hs.store.PreviewInvoiceFormat)
 
 	// Super-admin only at the router layer (also checked in the usecase).
-	v1.POST("/stores", auth, middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.store.Create)
+	authed.POST("/stores", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.store.Create)
 
 	// users
-	users := v1.Group("/users", auth, requireStore)
+	users := authed.Group("/users", requireStore)
 	users.GET("", adminOnly, hs.user.List)
 	users.POST("", adminOnly, maxBodyMiddleware(maxBody), hs.user.Create)
 	users.GET("/:id", hs.user.Get)
@@ -221,7 +226,7 @@ func New(d Deps) *gin.Engine {
 	users.DELETE("/:id/memberships/:storeId", adminOnly, hs.user.RemoveMembership)
 
 	// categories & units (§9.4)
-	catalogue := v1.Group("", auth, requireStore)
+	catalogue := authed.Group("", requireStore)
 	catalogue.GET("/categories", hs.catalogue.ListCategories)
 	catalogue.POST("/categories", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.CreateCategory)
 	catalogue.PATCH("/categories/:id", adminOnly, maxBodyMiddleware(maxBody), hs.catalogue.UpdateCategory)
@@ -235,7 +240,7 @@ func New(d Deps) *gin.Engine {
 	catalogue.GET("/expense-categories", hs.catalogue.ListExpenseCategories)
 
 	// products: static routes must precede /:id
-	products := v1.Group("/products", auth, requireStore)
+	products := authed.Group("/products", requireStore)
 	products.GET("", hs.product.List)
 	products.POST("", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.Create)
 	products.GET("/lookup", hs.product.LookupGlobal)
@@ -254,7 +259,7 @@ func New(d Deps) *gin.Engine {
 	}
 
 	// transactions (§9.7): static routes must precede /:id
-	txns := v1.Group("/transactions", auth, requireStore)
+	txns := authed.Group("/transactions", requireStore)
 	txns.POST("/checkout", kasirOrAbove, maxBodyMiddleware(maxBody), hs.txn.Checkout)
 	txns.GET("", hs.txn.List)
 	txns.GET("/export", adminOnly, hs.txn.Export)
@@ -264,12 +269,12 @@ func New(d Deps) *gin.Engine {
 	txns.GET("/:id/receipt", hs.txn.Receipt)
 
 	// settings (§9.9)
-	settings := v1.Group("/settings", auth, requireStore)
+	settings := authed.Group("/settings", requireStore)
 	settings.GET("", hs.settings.Get)
 	settings.PATCH("", adminOnly, maxBodyMiddleware(maxBody), hs.settings.Update)
 
 	// license: never blocks sales when expired
-	license := v1.Group("/license", auth, requireStore)
+	license := authed.Group("/license", requireStore)
 	license.GET("/status", hs.license.Status)
 	// /activate has no payment check (super-admin only); owners use /redeem.
 	license.POST("/activate", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.Activate)
@@ -277,10 +282,10 @@ func New(d Deps) *gin.Engine {
 	license.POST("/revoke", ownerOnly, hs.license.Revoke)
 
 	// Super-admin only at the router layer (also checked in the usecase).
-	v1.POST("/license/keys", auth, middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
+	authed.POST("/license/keys", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
 	// reports (§9.10)
-	reports := v1.Group("/reports", auth, requireStore)
+	reports := authed.Group("/reports", requireStore)
 	reports.GET("/dashboard", hs.report.Dashboard)
 	reports.GET("/sales-trend", hs.report.SalesTrend)
 	reports.GET("/profit", adminOnly, hs.report.Profit)
@@ -295,13 +300,13 @@ func New(d Deps) *gin.Engine {
 	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
 
 	// sync (§9.11): terminal registration & listing
-	syncGroup := v1.Group("/sync", auth, requireStore)
+	syncGroup := authed.Group("/sync", requireStore)
 	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
 	syncGroup.GET("/devices", adminOnly, hs.device.List)
 
 	// super admin (BR-002+): cross-tenant, deliberately outside requireStore
 	superAdmin := middleware.RequireSuperAdmin()
-	adminGroup := v1.Group("/admin", auth, superAdmin)
+	adminGroup := authed.Group("/admin", superAdmin)
 	adminGroup.GET("/stores", hs.admin.ListTenants)
 	adminGroup.POST("/stores", maxBodyMiddleware(maxBody), hs.admin.ProvisionTenant)
 	adminGroup.GET("/stores/:storeId", hs.admin.GetTenant)

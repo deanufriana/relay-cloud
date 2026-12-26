@@ -129,6 +129,7 @@ type RefundInput struct {
 	StoreID      uuid.UUID
 	TxnID        uuid.UUID
 	Actor        Actor
+	ActorName    string
 	Items        []RefundLine // empty means a full refund
 	Reason       string
 	BusinessDate time.Time // refund posting date (today in store tz), never original sale date (§6.2)

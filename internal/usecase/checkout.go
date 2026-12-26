@@ -240,6 +240,7 @@ func (s *txnService) Refund(
 	in.BusinessDate = StoreToday(store.Location())
 	in.StoreID = actor.StoreID
 	in.Actor = actor
+	in.ActorName = s.cashierName(ctx, actor)
 
 	return s.repos.Txn.Refund(ctx, in)
 }

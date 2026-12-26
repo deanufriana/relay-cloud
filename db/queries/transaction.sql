@@ -48,6 +48,11 @@ RETURNING *;
 SELECT * FROM transactions
 WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid;
 
+-- name: GetTransactionForUpdate :one
+SELECT * FROM transactions
+WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid
+FOR UPDATE;
+
 -- name: GetTransactionByInvoice :one
 SELECT * FROM transactions
 WHERE store_id = $1 AND invoice_no = $2;

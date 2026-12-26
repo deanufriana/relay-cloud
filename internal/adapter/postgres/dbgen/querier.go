@@ -117,6 +117,7 @@ type Querier interface {
 	// The one live licence for a store: not revoked, not deleted. NULL means "never had one",
 	// which is what makes the 30-day trial an insert rather than a special case.
 	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
+	GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UUID) (License, error)
 	GetOfflineCredentialByHash(ctx context.Context, tokenHash string) (OfflineSyncCredential, error)
 	GetProduct(ctx context.Context, arg GetProductParams) (Product, error)
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
@@ -128,6 +129,7 @@ type Querier interface {
 	GetStoreMember(ctx context.Context, arg GetStoreMemberParams) (StoreMember, error)
 	GetTransaction(ctx context.Context, arg GetTransactionParams) (Transaction, error)
 	GetTransactionByInvoice(ctx context.Context, arg GetTransactionByInvoiceParams) (Transaction, error)
+	GetTransactionForUpdate(ctx context.Context, arg GetTransactionForUpdateParams) (Transaction, error)
 	GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error)
 	GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (Unit, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -293,7 +295,7 @@ type Querier interface {
 	RevokeOfflineCredentialsForDevice(ctx context.Context, deviceID pgtype.UUID) error
 	// §9.1 change-password: revoke every other session of the user.
 	RevokeOtherRefreshTokens(ctx context.Context, arg RevokeOtherRefreshTokensParams) error
-	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) error
+	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error)
 	// §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 	// checked for shape compatibility before it can produce a duplicate invoice_no.
 	SampleInvoiceNos(ctx context.Context, arg SampleInvoiceNosParams) ([]string, error)

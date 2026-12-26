@@ -319,11 +319,15 @@ func authInput(c *gin.Context) usecase.AuthInput {
 	in := usecase.AuthInput{
 		RequestID: httpx.RequestID(c),
 		UserAgent: c.Request.UserAgent(),
-		IP:        netip.Addr{},
+	}
+	if addr, err := netip.ParseAddr(c.ClientIP()); err == nil {
+		in.IP = addr.Unmap()
 	}
 	if actor, ok := middleware.Actor(c); ok {
 		in.Actor = actor
-		in.IP = actor.IP
+		if actor.IP.IsValid() {
+			in.IP = actor.IP
+		}
 	}
 	return in
 }

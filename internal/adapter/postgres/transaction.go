@@ -1,7 +1,9 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"uuid"
@@ -42,7 +44,9 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 			domain.ErrStateConflict)
 	}
 
+	var oversells []oversellEvent
 	err := db.RetryTx(ctx, r.pool, func(tx pgx.Tx) error {
+		oversells = nil
 		txRepos := NewRepos(tx)
 		queries := dbgen.New(tx)
 
@@ -99,9 +103,11 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 		}
 		created.Items = items
 
-		if _, err := (&stockRepo{q: queries}).applyLockedBatch(ctx, in.StoreID, locked, plan.Movements); err != nil {
+		_, ovs, err := (&stockRepo{q: queries}).applyLockedBatch(ctx, in.StoreID, locked, plan.Movements)
+		if err != nil {
 			return err
 		}
+		oversells = ovs
 
 		userID := txn.CashierID
 		storeID := in.StoreID
@@ -120,6 +126,10 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 	})
 	if err != nil {
 		return domain.Transaction{}, err
+	}
+	for _, ev := range oversells {
+		// Best-effort outside the committed transaction so a failure cannot abort the sale.
+		_ = r.stocks.recordOversellConflict(ctx, ev.m, ev.projected)
 	}
 	return created, nil
 }
@@ -259,6 +269,9 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 		}
 
 		for _, item := range items {
+			if !item.ProductID.Valid {
+				continue
+			}
 			if _, err := txRepos.Stock.ApplyStockChange(ctx, domain.Movement{
 				ID:        uuid.NewV7(),
 				StoreID:   in.StoreID,
@@ -276,11 +289,13 @@ func (r *txnRepo) Void(ctx context.Context, in domain.VoidInput) (domain.Transac
 
 		userID := in.Actor.UserID
 		storeID := in.StoreID
+		beforeJSON, _ := json.Marshal(map[string]any{"status": domain.TxnPaid, "invoiceNo": txn.InvoiceNo})
+		afterJSON, _ := json.Marshal(map[string]any{"status": txn.Status, "invoiceNo": txn.InvoiceNo, "reason": in.Reason})
 		if err := txRepos.Audit.Create(ctx, repository.AuditEntry{
 			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
 			Action: "transaction.void", EntityType: "transaction", EntityID: &in.TxnID,
-			Before: auditJSON(txn, ""),
-			After:  auditJSON(txn, ""),
+			Before: beforeJSON,
+			After:  afterJSON,
 		}); err != nil {
 			return err
 		}
@@ -305,7 +320,7 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 		txRepos := NewRepos(tx)
 		queries := dbgen.New(tx)
 
-		txnRow, err := queries.GetTransaction(ctx, dbgen.GetTransactionParams{
+		txnRow, err := queries.GetTransactionForUpdate(ctx, dbgen.GetTransactionForUpdateParams{
 			StoreID: toUUID(in.StoreID),
 			TxnID:   toUUID(in.TxnID),
 		})
@@ -328,9 +343,26 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			return toDBErr(err)
 		}
 
+		itemByID := make(map[uuid.UUID]struct{}, len(items))
+		for _, item := range items {
+			itemByID[mustUUID(item.ID)] = struct{}{}
+		}
+
 		wanted := map[uuid.UUID]int{}
 		full := len(in.Items) == 0
 		for _, l := range in.Items {
+			if _, ok := itemByID[l.ItemID]; !ok {
+				return domain.NewValidation("item tidak ditemukan pada transaksi ini",
+					domain.FieldError{Field: "items", Message: fmt.Sprintf("unknown itemId %s", l.ItemID)})
+			}
+			if _, dup := wanted[l.ItemID]; dup {
+				return domain.NewValidation("item duplikat pada permintaan refund",
+					domain.FieldError{Field: "items", Message: fmt.Sprintf("duplicate itemId %s", l.ItemID)})
+			}
+			if l.Qty <= 0 {
+				return domain.NewValidation("refund quantity must be positive",
+					domain.FieldError{Field: "qty", Message: "must be >= 1"})
+			}
 			wanted[l.ItemID] = l.Qty
 		}
 
@@ -355,20 +387,22 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 			remainingUnits += int64(it.Qty - it.RefundedQty)
 		}
 
+		refundedItems := 0
 		for _, item := range items {
 			itemTxn := transactionItemFrom(item)
-			qty := int(item.Qty)
-			if !full {
+			qty := int(item.Qty - item.RefundedQty)
+			if full {
+				if qty <= 0 {
+					continue
+				}
+			} else {
 				want, ok := wanted[itemTxn.ID]
 				if !ok {
 					continue
 				}
-				if want <= 0 {
-					return domain.NewValidation("refund quantity must be positive",
-						domain.FieldError{Field: "qty", Message: "must be >= 1"})
-				}
 				qty = want
 			}
+			refundedItems++
 
 			if _, err := queries.IncrementRefundedQty(ctx, dbgen.IncrementRefundedQtyParams{
 				StoreID: toUUID(in.StoreID),
@@ -433,10 +467,17 @@ func (r *txnRepo) Refund(ctx context.Context, in domain.RefundInput) (domain.Tra
 				IsFull:         full,
 				Reason:         in.Reason,
 				RefundedBy:     toUUID(in.Actor.UserID),
-				RefundedByName: in.Actor.FullName(),
+				RefundedByName: cmp.Or(in.ActorName, in.Actor.FullName()),
 				BusinessDate:   toDate(refundDate),
 			}); err != nil {
 				return toDBErr(err)
+			}
+		}
+
+		if refundedItems == 0 {
+			return &domain.StateConflictError{
+				Message: "tidak ada item tersisa untuk direfund",
+				Current: "already_refunded",
 			}
 		}
 

@@ -180,4 +180,28 @@ func TestAuthHandlerCookiesAndCSRF(t *testing.T) {
 		require.NotNil(t, csrf)
 		assert.Equal(t, -1, csrf.MaxAge)
 	})
+
+	t.Run("authInput captures client IP on unauthenticated login", func(t *testing.T) {
+		var got usecase.AuthInput
+		h := NewAuthHandler(&stubAuthUsecase{
+			loginFn: func(_ context.Context, _ usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error) {
+				got = auth
+				return &usecase.AuthResult{AccessToken: "at-1", RefreshToken: "rt-1"}, nil
+			},
+		}, nil, 24*time.Hour, false)
+
+		r := gin.New()
+		r.POST("/api/v1/auth/login", h.Login)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login",
+			bytes.NewBufferString(`{"username":"owner","password":"password"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "198.51.100.42:54321"
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.True(t, got.IP.IsValid())
+		assert.Equal(t, "198.51.100.42", got.IP.String())
+	})
 }

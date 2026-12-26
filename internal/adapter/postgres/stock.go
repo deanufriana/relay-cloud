@@ -62,23 +62,30 @@ func (r *stockRepo) ApplyStockChange(ctx context.Context, m domain.Movement) (in
 		Name:  row.Name,
 		Stock: int(row.Stock),
 	}}
-	projected, err := r.applyLockedBatch(ctx, m.StoreID, locked, []domain.Movement{m})
+	projected, _, err := r.applyLockedBatch(ctx, m.StoreID, locked, []domain.Movement{m})
 	if err != nil {
 		return 0, err
 	}
 	return projected[0], nil
 }
 
+type oversellEvent struct {
+	m         domain.Movement
+	projected int
+}
+
 // applyLockedBatch applies multiple stock movements against already-locked product rows
 // in a single batch insert + bulk update, preserving the sole-writer invariant on products.stock.
+// Returned oversell events are recorded by the caller AFTER the transaction commits so a
+// secondary write failure cannot abort the sale transaction (SQLSTATE 25P02).
 func (r *stockRepo) applyLockedBatch(
 	ctx context.Context,
 	storeID uuid.UUID,
 	locked []repository.LockedProduct,
 	movements []domain.Movement,
-) ([]int, error) {
+) ([]int, []oversellEvent, error) {
 	if len(movements) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	type lockedState struct {
@@ -106,10 +113,6 @@ func (r *stockRepo) applyLockedBatch(
 		ClientCreatedAts: make([]dbTimestamptz, 0, n),
 	}
 
-	type oversellEvent struct {
-		m         domain.Movement
-		projected int
-	}
 	var oversells []oversellEvent
 	finalStocks := make(map[uuid.UUID]int32, n)
 	projectedOut := make([]int, 0, n)
@@ -117,7 +120,7 @@ func (r *stockRepo) applyLockedBatch(
 	for _, m := range movements {
 		st, ok := state[m.ProductID]
 		if !ok {
-			return nil, domain.ErrNotFound
+			return nil, nil, domain.ErrNotFound
 		}
 		current := st.stock
 		projected := current + m.QtyDelta
@@ -130,7 +133,7 @@ func (r *stockRepo) applyLockedBatch(
 				oversold = true
 				note = appendOversellNote(note, projected, current)
 			default:
-				return nil, &domain.StockError{Items: []domain.StockShortfall{{
+				return nil, nil, &domain.StockError{Items: []domain.StockShortfall{{
 					ProductID: m.ProductID.String(),
 					Name:      st.name,
 					Requested: -m.QtyDelta,
@@ -162,7 +165,7 @@ func (r *stockRepo) applyLockedBatch(
 	}
 
 	if err := r.q.InsertStockMovementsBatch(ctx, batch); err != nil {
-		return nil, toDBErr(err)
+		return nil, nil, toDBErr(err)
 	}
 
 	stockIDs := make([]dbUUID, 0, len(finalStocks))
@@ -176,14 +179,10 @@ func (r *stockRepo) applyLockedBatch(
 		Ids:     stockIDs,
 		Stocks:  stockVals,
 	}); err != nil {
-		return nil, toDBErr(err)
+		return nil, nil, toDBErr(err)
 	}
 
-	for _, ev := range oversells {
-		// Best-effort; never fail an already-recorded sale.
-		_ = r.recordOversellConflict(ctx, ev.m, ev.projected)
-	}
-	return projectedOut, nil
+	return projectedOut, oversells, nil
 }
 
 func (r *stockRepo) Insert(ctx context.Context, m domain.StockMovement) (domain.StockMovement, error) {

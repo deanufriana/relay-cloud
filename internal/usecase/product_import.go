@@ -97,7 +97,9 @@ func (s *productService) ImportProducts(
 		return report, nil
 	}
 
+	var globals []domain.GlobalProduct
 	err = s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		globals = nil
 		for _, r := range valid {
 			categoryID, err := ensureCategory(ctx, repos, actor.StoreID, r.category, categories)
 			if err != nil {
@@ -142,7 +144,7 @@ func (s *productService) ImportProducts(
 			}
 			report.Success++
 			if created.Barcode != "" {
-				_ = repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
+				globals = append(globals, domain.GlobalProduct{
 					Barcode: created.Barcode,
 					Name:    created.Name,
 					Code:    created.Code,
@@ -153,6 +155,10 @@ func (s *productService) ImportProducts(
 	})
 	if err != nil {
 		return ImportReport{}, err
+	}
+	for _, g := range globals {
+		// Best-effort outside the committed transaction so a failure cannot abort the import.
+		_ = s.repos.Product.UpsertGlobal(ctx, g)
 	}
 
 	report.Failed = report.Total - report.Success

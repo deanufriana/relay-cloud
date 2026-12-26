@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"gitlab.com/pos-system3031735/server/internal/domain"
+	"gitlab.com/pos-system3031735/server/internal/repository"
 )
 
 func (s *adminService) TenantLicense(
@@ -151,18 +152,24 @@ func (s *adminService) ReleaseSeat(
 	if err != nil {
 		return err
 	}
-	if err := s.repos.License.ReleaseSeat(ctx, storeID, deviceID); err != nil {
-		return err
+	applyRelease := func(ctx context.Context, repos repository.Repository) error {
+		if err := repos.License.ReleaseSeat(ctx, storeID, deviceID); err != nil {
+			return err
+		}
+		// A released terminal must stop being able to talk to the server at all, not merely lose
+		// its seat: the seat is a billing concept, the credential is the security one.
+		if err := repos.Token.RevokeOfflineCredentialsForDevice(ctx, deviceID); err != nil {
+			return err
+		}
+		return s.auditAdminWith(ctx, repos, auth, storeID, "license.seat.release", "device", &deviceID,
+			map[string]any{"device": device.Name, "heldSeat": true},
+			map[string]any{"device": device.Name, "heldSeat": false, "credentialRevoked": true},
+			reason)
 	}
-	// A released terminal must stop being able to talk to the server at all, not merely lose
-	// its seat: the seat is a billing concept, the credential is the security one.
-	if err := s.repos.Token.RevokeOfflineCredentialsForDevice(ctx, deviceID); err != nil {
-		return err
+	if s.txm != nil {
+		return s.txm.InTx(ctx, applyRelease)
 	}
-	return s.auditAdmin(ctx, auth, storeID, "license.seat.release", "device", &deviceID,
-		map[string]any{"device": device.Name, "heldSeat": true},
-		map[string]any{"device": device.Name, "heldSeat": false, "credentialRevoked": true},
-		reason)
+	return applyRelease(ctx, s.repos)
 }
 
 func (s *adminService) ListLicenseKeys(

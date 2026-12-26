@@ -327,7 +327,13 @@ func (s *authService) Refresh(ctx context.Context, refreshToken string, auth Aut
 		if !user.Active() {
 			return domain.ErrUnauthenticated
 		}
-		return repos.Token.RevokeRefreshToken(ctx, stored.ID)
+		if err := repos.Token.RevokeRefreshToken(ctx, stored.ID); err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrUnauthenticated
+			}
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -349,7 +355,10 @@ func (s *authService) Logout(ctx context.Context, refreshToken string, _ AuthInp
 		}
 		return err
 	}
-	return s.repos.Token.RevokeRefreshToken(ctx, stored.ID)
+	if err := s.repos.Token.RevokeRefreshToken(ctx, stored.ID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	return nil
 }
 
 func (s *authService) Me(ctx context.Context, userID uuid.UUID) (*MeResult, error) {

@@ -33,7 +33,6 @@ type planInput struct {
 	PaidAmount    int64
 	Note          string
 
-	TaxEnabled   bool
 	TaxRateBP    int64
 	RoundingStep int64
 	MaxDiscount  int64

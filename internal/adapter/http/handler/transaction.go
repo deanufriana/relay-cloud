@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/http"
 	"strconv"
 	"strings"
@@ -354,20 +355,20 @@ func decodeTxnCursor(raw string) (time.Time, uuid.UUID, error) {
 func receiptHTML(txn domain.Transaction) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="id"><head><meta charset="utf-8">`)
-	b.WriteString(`<title>` + htmlEscape(txn.InvoiceNo) + `</title>`)
+	b.WriteString(`<title>` + html.EscapeString(txn.InvoiceNo) + `</title>`)
 	b.WriteString(`<style>body{font-family:monospace;width:76mm;margin:0 auto;padding:4mm;`)
 	b.WriteString(`font-size:12px}h1{font-size:14px;text-align:center}table{width:100%;border-collapse:collapse}`)
 	b.WriteString(`td,th{text-align:left;padding:1px 0}th{font-weight:600}hr{border:0;border-top:1px dashed #000}`)
 	b.WriteString(`.r{text-align:right}</style></head><body>`)
 
 	b.WriteString(`<h1>STRUK</h1>`)
-	b.WriteString(`<div>` + htmlEscape(txn.InvoiceNo) + `</div>`)
-	b.WriteString(`<div>` + htmlEscape(txn.BusinessDate.Format(time.DateOnly)) + `</div>`)
-	b.WriteString(`<div>Kasir: ` + htmlEscape(txn.CashierName) + `</div><hr>`)
+	b.WriteString(`<div>` + html.EscapeString(txn.InvoiceNo) + `</div>`)
+	b.WriteString(`<div>` + html.EscapeString(txn.BusinessDate.Format(time.DateOnly)) + `</div>`)
+	b.WriteString(`<div>Kasir: ` + html.EscapeString(txn.CashierName) + `</div><hr>`)
 
 	b.WriteString(`<table>`)
 	for _, item := range txn.Items {
-		b.WriteString(`<tr><td colspan="2">` + htmlEscape(item.ProductName) + `</td></tr>`)
+		b.WriteString(`<tr><td colspan="2">` + html.EscapeString(item.ProductName) + `</td></tr>`)
 		b.WriteString(`<tr><td class="r">` +
 			strconv.Itoa(item.Qty) + " x " + formatIDR(item.Price) + `</td>`)
 		b.WriteString(`<td class="r">` + formatIDR(item.LineTotal) + `</td></tr>`)
@@ -408,9 +409,4 @@ func formatIDR(v int64) string {
 		out = "-" + out
 	}
 	return "Rp " + out
-}
-
-func htmlEscape(s string) string {
-	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
-	return r.Replace(s)
 }

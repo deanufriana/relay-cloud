@@ -165,24 +165,46 @@ func (s *licenseService) resolve(
 			domain.FieldError{Field: "deviceId", Message: "the licence is held by a terminal, so its id is required"})
 	}
 
-	activeSeats, err := s.repos.License.CountSeats(ctx, lic.ID)
-	if err != nil {
-		return LicenseView{}, err
-	}
-
 	seat := domain.SeatExhausted
-	if _, err := s.repos.License.GetSeat(ctx, lic.ID, deviceID); err == nil {
-		seat = domain.SeatHeld
-	} else if errors.Is(err, domain.ErrNotFound) {
-		if !lic.DeviceSeatsExhausted(activeSeats, deviceID, false) {
-			if _, err := s.repos.License.UpsertSeat(ctx, lic.ID, lic.StoreID, deviceID); err != nil {
-				return LicenseView{}, err
+	var activeSeats int
+	assign := func(ctx context.Context, repos repository.Repository) error {
+		lockedLic := lic
+		if s.txm != nil {
+			var err error
+			lockedLic, err = repos.License.GetLiveForUpdate(ctx, lic.StoreID)
+			if err != nil {
+				return err
 			}
-			activeSeats++
-			seat = domain.SeatAssigned
+		}
+		var err error
+		activeSeats, err = repos.License.CountSeats(ctx, lockedLic.ID)
+		if err != nil {
+			return err
+		}
+		if _, err := repos.License.GetSeat(ctx, lockedLic.ID, deviceID); err == nil {
+			seat = domain.SeatHeld
+			return nil
+		} else if errors.Is(err, domain.ErrNotFound) {
+			if !lockedLic.DeviceSeatsExhausted(activeSeats, deviceID, false) {
+				if _, err := repos.License.UpsertSeat(ctx, lockedLic.ID, lockedLic.StoreID, deviceID); err != nil {
+					return err
+				}
+				activeSeats++
+				seat = domain.SeatAssigned
+			}
+			return nil
+		} else {
+			return err
+		}
+	}
+	if s.txm != nil {
+		if err := s.txm.InTx(ctx, assign); err != nil {
+			return LicenseView{}, err
 		}
 	} else {
-		return LicenseView{}, err
+		if err := assign(ctx, s.repos); err != nil {
+			return LicenseView{}, err
+		}
 	}
 
 	state := lic.State(now)

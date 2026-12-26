@@ -24,6 +24,14 @@ func (r *licenseRepo) GetLive(ctx context.Context, storeID uuid.UUID) (domain.Li
 	return licenseFrom(row), nil
 }
 
+func (r *licenseRepo) GetLiveForUpdate(ctx context.Context, storeID uuid.UUID) (domain.License, error) {
+	row, err := r.q.GetLiveLicenseForUpdate(ctx, toUUID(storeID))
+	if err != nil {
+		return domain.License{}, toDBErr(err)
+	}
+	return licenseFrom(row), nil
+}
+
 func (r *licenseRepo) Create(ctx context.Context, l domain.License) (domain.License, error) {
 	row, err := r.q.CreateLicense(ctx, dbgen.CreateLicenseParams{
 		ID:          toUUID(l.ID),

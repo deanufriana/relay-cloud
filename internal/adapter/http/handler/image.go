@@ -1,10 +1,10 @@
 package handler
 
 import (
+	"bytes"
 	"cmp"
 	"io"
 	"path"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -82,7 +82,7 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 
 	// Key derives from product id, never client filename.
 	key := path.Join(h.prefix, id.String()+ext)
-	if err := h.store.Put(ctx, key, strings.NewReader(string(data))); err != nil {
+	if err := h.store.Put(ctx, key, bytes.NewReader(data)); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

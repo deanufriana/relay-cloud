@@ -39,6 +39,7 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: ${APP_VERSION:-dev}
       PORT: ${PORT:-8080}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
