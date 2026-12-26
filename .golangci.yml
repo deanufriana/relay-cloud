@@ -106,6 +106,7 @@ linters:
           - gocritic
         text: suspicious whitespace
     paths:
+      - ^web/
       - internal/adapter/postgres/dbgen
       - third_party$
       - builtin$

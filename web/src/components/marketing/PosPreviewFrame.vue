@@ -1,0 +1,421 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "lucide-vue-next";
+import StatusBadge from "@/components/ui/StatusBadge.vue";
+import { formatIDR } from "@/lib/utils";
+
+interface SampleProduct {
+  id: string;
+  shortcut: string;
+  name: string;
+  price: number;
+}
+
+const catalog: SampleProduct[] = [
+  { id: "1", shortcut: "K", name: "Es Kopi Susu", price: 25000 },
+  { id: "2", shortcut: "C", name: "Butter Croissant", price: 35000 },
+  { id: "3", shortcut: "M", name: "Matcha Latte", price: 32000 },
+  { id: "4", shortcut: "A", name: "Americano Iced", price: 22000 },
+];
+
+const mode = ref<"online" | "offline">("online");
+const mobileTab = ref<"catalog" | "cart" | "tender">("catalog");
+const cart = ref<Record<string, number>>({ "1": 2, "2": 1 });
+const tendered = ref(100000);
+const showReceipt = ref(false);
+
+const cartItems = computed(() =>
+  catalog
+    .filter((item) => (cart.value[item.id] ?? 0) > 0)
+    .map((item) => ({
+      ...item,
+      qty: cart.value[item.id],
+      lineTotal: item.price * cart.value[item.id],
+    })),
+);
+
+const total = computed(() => cartItems.value.reduce((sum, item) => sum + item.lineTotal, 0));
+const change = computed(() => Math.max(0, tendered.value - total.value));
+const invoiceNo = computed(() =>
+  mode.value === "offline" ? "OFF-T01-20261226-0001" : "INV-T01-20261226-0042",
+);
+
+function addItem(id: string) {
+  cart.value[id] = (cart.value[id] ?? 0) + 1;
+  if (tendered.value < total.value) {
+    tendered.value = total.value;
+  }
+}
+
+function decItem(id: string) {
+  const next = (cart.value[id] ?? 0) - 1;
+  if (next <= 0) {
+    delete cart.value[id];
+  } else {
+    cart.value[id] = next;
+  }
+}
+
+function clearCart() {
+  cart.value = {};
+  showReceipt.value = false;
+}
+
+function simulatePay() {
+  if (total.value === 0) return;
+  if (tendered.value < total.value) {
+    tendered.value = total.value;
+  }
+  showReceipt.value = true;
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === "F8") {
+    event.preventDefault();
+    simulatePay();
+  } else if (event.key === "Escape") {
+    if (showReceipt.value) {
+      showReceipt.value = false;
+    } else {
+      clearCart();
+    }
+  }
+}
+</script>
+
+<template>
+  <div
+    tabindex="0"
+    aria-label="Pratinjau interaktif kasir RelayPOS (tekan F8 untuk bayar, Esc untuk kosongkan)"
+    class="relative rounded-2xl border border-border-subtle bg-surface-elevated shadow-lg overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    @keydown="onKeydown"
+  >
+    <!-- Window Chrome -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2.5"
+    >
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1.5" aria-hidden="true">
+          <span class="h-2.5 w-2.5 rounded-full bg-border-subtle" />
+          <span class="h-2.5 w-2.5 rounded-full bg-border-subtle" />
+          <span class="h-2.5 w-2.5 rounded-full bg-border-subtle" />
+        </div>
+        <span class="text-xs font-medium text-muted-foreground font-mono">
+          RelayPOS Desktop · Terminal 01
+        </span>
+      </div>
+
+      <!-- Live Online/Offline Switch -->
+      <div
+        class="inline-flex items-center rounded-sm border border-border bg-background p-0.5 text-xs"
+      >
+        <button
+          type="button"
+          :aria-pressed="mode === 'online'"
+          :class="[
+            'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
+            mode === 'online'
+              ? 'bg-emerald-700 text-white'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
+          @click="mode = 'online'"
+        >
+          <Cloud class="h-3.5 w-3.5" />
+          Online Sync
+        </button>
+        <button
+          type="button"
+          :aria-pressed="mode === 'offline'"
+          :class="[
+            'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
+            mode === 'offline'
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
+          @click="mode = 'offline'"
+        >
+          <HardDrive class="h-3.5 w-3.5" />
+          Mode Offline
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Tab Switcher -->
+    <div class="flex md:hidden border-b border-border bg-muted/20 text-xs font-medium">
+      <button
+        type="button"
+        :class="[
+          'flex-1 py-2.5',
+          mobileTab === 'catalog'
+            ? 'border-b-2 border-primary text-foreground'
+            : 'text-muted-foreground',
+        ]"
+        @click="mobileTab = 'catalog'"
+      >
+        Katalog
+      </button>
+      <button
+        type="button"
+        :class="[
+          'flex-1 py-2.5',
+          mobileTab === 'cart'
+            ? 'border-b-2 border-primary text-foreground'
+            : 'text-muted-foreground',
+        ]"
+        @click="mobileTab = 'cart'"
+      >
+        Keranjang ({{ cartItems.length }})
+      </button>
+      <button
+        type="button"
+        :class="[
+          'flex-1 py-2.5',
+          mobileTab === 'tender'
+            ? 'border-b-2 border-primary text-foreground'
+            : 'text-muted-foreground',
+        ]"
+        @click="mobileTab = 'tender'"
+      >
+        Bayar
+      </button>
+    </div>
+
+    <!-- 3-Column Workstation Preview -->
+    <div
+      class="relative grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border min-h-72 text-left"
+    >
+      <!-- Column 1: Catalog -->
+      <div :class="['md:col-span-5 p-4 space-y-2.5', mobileTab !== 'catalog' && 'hidden md:block']">
+        <div class="flex items-center justify-between text-xs text-muted-foreground">
+          <span class="font-medium uppercase tracking-wider">Katalog &amp; Barcode</span>
+          <span class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">F2 Cari</span>
+        </div>
+        <div class="space-y-1.5">
+          <button
+            v-for="item in catalog"
+            :key="item.id"
+            type="button"
+            class="flex w-full items-center justify-between rounded-sm border border-border bg-background px-3 py-2.5 text-left hover:border-primary/50 hover:bg-muted/40 transition-colors"
+            @click="addItem(item.id)"
+          >
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span
+                class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-muted font-mono text-[11px] font-semibold text-foreground"
+              >
+                {{ item.shortcut }}
+              </span>
+              <span class="truncate text-sm font-medium text-foreground">{{ item.name }}</span>
+            </span>
+            <span class="font-mono text-xs tabular-nums text-muted-foreground">
+              {{ formatIDR(item.price) }}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Column 2: Active Cart -->
+      <div
+        :class="[
+          'md:col-span-4 p-4 flex flex-col gap-2.5',
+          mobileTab !== 'cart' && 'hidden md:flex',
+        ]"
+      >
+        <div class="flex items-center justify-between text-xs text-muted-foreground">
+          <span class="font-medium uppercase tracking-wider">Keranjang Aktif</span>
+          <button
+            v-if="cartItems.length > 0"
+            type="button"
+            class="inline-flex items-center gap-1 text-[11px] hover:text-destructive transition-colors"
+            @click="clearCart"
+          >
+            <Trash2 class="h-3 w-3" />
+            Esc
+          </button>
+        </div>
+
+        <div
+          v-if="cartItems.length === 0"
+          class="flex-1 flex items-center justify-center rounded-sm border border-dashed border-border p-4 text-xs text-muted-foreground"
+        >
+          Klik item di katalog untuk menambahkan
+        </div>
+
+        <div v-else class="flex-1 space-y-2">
+          <div
+            v-for="item in cartItems"
+            :key="item.id"
+            class="flex items-center justify-between gap-2 rounded-sm bg-muted/40 px-2.5 py-2"
+          >
+            <div class="min-w-0">
+              <p class="truncate text-xs font-medium text-foreground">{{ item.name }}</p>
+              <p class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {{ formatIDR(item.lineTotal) }}
+              </p>
+            </div>
+            <div class="inline-flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                aria-label="Kurangi"
+                class="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-background border border-border hover:bg-muted"
+                @click="decItem(item.id)"
+              >
+                <Minus class="h-3 w-3" />
+              </button>
+              <span class="w-5 text-center font-mono text-xs tabular-nums">{{ item.qty }}</span>
+              <button
+                type="button"
+                aria-label="Tambah"
+                class="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-background border border-border hover:bg-muted"
+                @click="addItem(item.id)"
+              >
+                <Plus class="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 3: Tender -->
+      <div
+        :class="[
+          'md:col-span-3 p-4 flex flex-col justify-between gap-3 bg-muted/20',
+          mobileTab !== 'tender' && 'hidden md:flex',
+        ]"
+      >
+        <div class="space-y-3">
+          <div>
+            <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Total
+            </p>
+            <p class="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground">
+              {{ formatIDR(total) }}
+            </p>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              class="rounded-sm border border-border bg-background py-1.5 text-[11px] font-medium hover:bg-muted"
+              @click="tendered = total"
+            >
+              Pas
+            </button>
+            <button
+              type="button"
+              class="rounded-sm border border-border bg-background py-1.5 font-mono text-[11px] hover:bg-muted"
+              @click="tendered = 50000"
+            >
+              50rb
+            </button>
+            <button
+              type="button"
+              class="rounded-sm border border-border bg-background py-1.5 font-mono text-[11px] hover:bg-muted"
+              @click="tendered = 100000"
+            >
+              100rb
+            </button>
+          </div>
+          <div class="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Kembali</span>
+            <span class="font-mono tabular-nums font-medium text-foreground">
+              {{ formatIDR(change) }}
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          :disabled="total === 0"
+          class="w-full rounded-sm bg-primary px-3 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+          @click="simulatePay"
+        >
+          [F8] Bayar Sekarang
+        </button>
+      </div>
+
+      <!-- Mini Thermal Receipt Overlay -->
+      <div
+        v-if="showReceipt"
+        class="absolute inset-0 z-10 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4"
+      >
+        <div
+          class="w-full max-w-xs rounded-sm border border-border bg-card p-4 shadow-xl space-y-3"
+        >
+          <div class="flex items-center justify-between border-b border-dashed border-border pb-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Printer class="h-3.5 w-3.5 text-primary" />
+              Struk Thermal 58mm
+            </span>
+            <button
+              type="button"
+              aria-label="Tutup struk"
+              class="inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
+              @click="showReceipt = false"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div class="receipt-mono space-y-1 text-[11px] text-foreground">
+            <p class="font-bold text-center">RELAYPOS DEMO STORE</p>
+            <p class="text-center text-muted-foreground">{{ invoiceNo }}</p>
+            <p class="border-t border-dashed border-border pt-2" />
+            <div v-for="item in cartItems" :key="item.id" class="flex justify-between gap-2">
+              <span class="truncate">{{ item.name }} x{{ item.qty }}</span>
+              <span class="tabular-nums">{{ item.lineTotal.toLocaleString("id-ID") }}</span>
+            </div>
+            <p class="border-t border-dashed border-border pt-2" />
+            <div class="flex justify-between font-bold">
+              <span>TOTAL</span>
+              <span class="tabular-nums">{{ formatIDR(total) }}</span>
+            </div>
+            <div class="flex justify-between text-muted-foreground">
+              <span>BAYAR</span>
+              <span class="tabular-nums">{{ formatIDR(tendered) }}</span>
+            </div>
+            <div class="flex justify-between text-muted-foreground">
+              <span>KEMBALI</span>
+              <span class="tabular-nums">{{ formatIDR(change) }}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <StatusBadge
+              :status="mode === 'online' ? 'synced' : 'local'"
+              :label="mode === 'online' ? 'Tersinkron Cloud' : 'Tersimpan Lokal'"
+            />
+            <button
+              type="button"
+              class="text-xs font-medium text-primary hover:underline"
+              @click="showReceipt = false"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom StatusStrip -->
+    <div
+      :class="[
+        'flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-medium transition-colors',
+        mode === 'online' ? 'bg-emerald-700 text-white' : 'bg-foreground text-background',
+      ]"
+    >
+      <span class="inline-flex items-center gap-2">
+        <StatusBadge
+          :status="mode === 'online' ? 'synced' : 'local'"
+          :class="mode === 'online' ? 'bg-white/20 text-white' : 'bg-background/20 text-background'"
+        />
+        <span>
+          {{
+            mode === "online"
+              ? "Outbox kosong · Semua transaksi tercadangkan ke cloud"
+              : "Mode offline aktif · Faktur lokal OFF-T01-20261226-0001"
+          }}
+        </span>
+      </span>
+      <span class="font-mono text-[11px] opacity-90">SQLite Lokal</span>
+    </div>
+  </div>
+</template>

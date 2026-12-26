@@ -2,6 +2,20 @@
 
 stages: [lint, test, build, deploy]
 
+.backend_changes: &backend_changes
+  rules:
+    - changes:
+        - cmd/**
+        - internal/**
+        - db/**
+        - docs/openapi.yaml
+        - go.mod
+        - go.sum
+        - Dockerfile
+        - .golangci.yml
+        - sqlc.yaml
+        - .gitlab-ci.yml
+
 variables:
   # SSH deploy defaults (override in GitLab CI/CD Settings -> CI/CD Variables)
   SSH_USER: "ubuntu"
@@ -39,6 +53,7 @@ cache:
 
 lint:
   stage: lint
+  <<: *backend_changes
   script:
     - go vet ./...
     - gofmt -l cmd internal db | tee /tmp/fmt.out
@@ -68,17 +83,20 @@ lint:
 
 unit:
   stage: test
+  <<: *backend_changes
   script:
     - go test ./... -short -count=1
 
 vulncheck:
   stage: lint
+  <<: *backend_changes
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@latest
     - "$(go env GOPATH)/bin/govulncheck" ./...
 
 integration:
   stage: test
+  <<: *backend_changes
   # A throwaway Postgres as a service, not a testcontainers container. `tags: [docker]`
   # was here and it never matched a runner, so the job sat in pending forever: it was the
   # only tagged job in this file, so every other job proves the project's runner has no
@@ -102,6 +120,7 @@ integration:
 
 build:
   stage: build
+  <<: *backend_changes
   script:
     - mkdir -p bin
     - CGO_ENABLED=0 go build -trimpath -o bin/api ./cmd/api
@@ -113,6 +132,7 @@ build:
 
 container:
   stage: build
+  <<: *backend_changes
   image: docker:27
   services:
     - docker:27-dind
@@ -121,6 +141,21 @@ container:
   script:
     - docker build -t senjapos-api:${CI_COMMIT_SHORT_SHA} .
     - docker run --rm senjapos-api:${CI_COMMIT_SHORT_SHA} /app/api --help || true
+
+web_check:
+  stage: test
+  image: node:22-alpine
+  cache:
+    key:
+      files: [web/package-lock.json]
+    paths:
+      - web/node_modules
+  rules:
+    - changes:
+        - web/**
+        - .gitlab-ci.yml
+  script:
+    - cd web && npm ci && npx vp check && npx vp run type-check && npx vp test --run && npx vp run build
 
 deploy:
   stage: deploy

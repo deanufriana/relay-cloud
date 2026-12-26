@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+bin/
+web/
+web/node_modules/
+web/dist/
+coverage.out
+coverage.real.out
+*.log

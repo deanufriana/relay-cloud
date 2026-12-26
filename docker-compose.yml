@@ -63,6 +63,16 @@ services:
       timeout: 5s
       retries: 5
 
+  web:
+    build:
+      context: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    restart: unless-stopped
+
 volumes:
   pgdata:
   media:

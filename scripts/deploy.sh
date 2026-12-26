@@ -70,6 +70,9 @@ rsync -avz --delete \
   --exclude='bin/' \
   --exclude='data/' \
   --exclude='updates/' \
+  --exclude='web/node_modules/' \
+  --exclude='web/dist/' \
+  --exclude='web/.vite/' \
   --exclude='coverage.out' \
   --exclude='.env' \
   --exclude='*.test' \

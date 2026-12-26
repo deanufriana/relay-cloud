@@ -4,6 +4,7 @@ SHELL := /bin/bash
 BIN := $(CURDIR)/bin
 SQLC ?= $(shell command -v sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
+VP ?= $(shell command -v vp 2>/dev/null || (test -x "$(HOME)/.vite-plus/bin/vp" && echo "$(HOME)/.vite-plus/bin/vp") || echo "./node_modules/.bin/vp")
 # Read from .gitlab-ci.yml rather than defined twice: a local linter on a different
 # version can disagree with CI in both directions, and then "passes locally" means
 # nothing. This is the version the pre-commit gate and `make lint` expect.
@@ -145,10 +146,30 @@ docker-up:
 docker-down:
 	docker compose down
 
+## web-install: install web frontend dependencies via Vite+ (vp)
+web-install:
+	cd web && $(VP) install
+
+## web-dev: start RelayPOS web dev server (proxies /api to localhost:8080)
+web-dev:
+	cd web && $(VP) dev
+
+## web-mock: start RelayPOS web dev server in mock mode (no Go/Postgres needed)
+web-mock:
+	cd web && VITE_USE_MOCK=true $(VP) dev
+
+## web-check: run Vite+ lint/format check, Vue TypeScript check, and unit tests
+web-check:
+	cd web && $(VP) check && $(VP) run type-check && $(VP) test --run
+
+## web-build: build RelayPOS web for production (SSG prerendered)
+web-build:
+	cd web && $(VP) run build
+
 ## clean: remove build output
 clean:
 	rm -rf $(BIN) coverage.out
 
 .PHONY: help generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
         test test-integration test-all cover lint fmt hooks tidy docker-up docker-down clean \
-        license-key
+        license-key web-install web-dev web-mock web-check web-build

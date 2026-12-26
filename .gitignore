@@ -29,3 +29,8 @@ graphify-out/
 *.test
 *.out
 /vendor/
+
+# Web frontend
+node_modules/
+web/dist/
+web/.vite/
