@@ -292,7 +292,7 @@ func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) 
 	}
 
 	if in.DeviceID != nil {
-		if err := s.ensureDeviceForUser(ctx, user.ID, *in.DeviceID); err != nil {
+		if err := s.ensureDeviceForUser(ctx, user.ID, *in.DeviceID, auth); err != nil {
 			return nil, err
 		}
 		auth.Actor.DeviceID = in.DeviceID

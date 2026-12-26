@@ -92,14 +92,18 @@ func activeStores(memberships []domain.Membership) int {
 	return n
 }
 
-func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID uuid.UUID) error {
+func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID uuid.UUID, auth AuthInput) error {
 	memberships, err := s.repos.Member.ListByUser(ctx, userID)
 	if err != nil {
 		return err
 	}
+	var defaultStoreID uuid.UUID
 	for _, m := range memberships {
 		if m.Status != "active" {
 			continue
+		}
+		if defaultStoreID == uuid.Nil() {
+			defaultStoreID = m.StoreID
 		}
 		if _, err := s.repos.Device.Get(ctx, m.StoreID, deviceID); err == nil {
 			return nil
@@ -107,7 +111,39 @@ func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID 
 			return err
 		}
 	}
-	return domain.ErrStoreAccessDenied
+	if defaultStoreID == uuid.Nil() {
+		return domain.ErrStoreAccessDenied
+	}
+
+	dev := domain.Device{
+		ID:       deviceID,
+		StoreID:  defaultStoreID,
+		Name:     "Device " + deviceID.String()[:8],
+		Platform: "web",
+	}
+	if _, err := s.repos.Device.Create(ctx, dev); err != nil {
+		if errors.Is(err, domain.ErrDuplicate) {
+			// Concurrent login race on the same store: re-check before denying.
+			if _, getErr := s.repos.Device.Get(ctx, defaultStoreID, deviceID); getErr == nil {
+				return nil
+			}
+			// Device ID belongs to another store or was soft-deleted.
+			return domain.ErrStoreAccessDenied
+		}
+		return err
+	}
+	if s.repos.Audit != nil {
+		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
+			ID:         uuid.NewV7(),
+			StoreID:    &defaultStoreID,
+			ActorID:    &userID,
+			Action:     "device.register",
+			EntityType: "device",
+			EntityID:   &deviceID,
+			After:      jsonRaw(map[string]string{"name": dev.Name, "platform": dev.Platform, "source": "login"}),
+		})
+	}
+	return nil
 }
 
 func authUserFrom(u domain.User) AuthUser {
