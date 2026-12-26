@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from "vue";
+import {
+  AlertTriangle,
+  Banknote,
+  BarChart3,
+  Monitor,
+  Package,
+  ReceiptText,
+  TrendingUp,
+} from "@lucide/vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import { useAuthStore } from "@/stores/auth";
-import { formatIDR, formatNumber } from "@/lib/utils";
+import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/utils";
 
 const auth = useAuthStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
@@ -26,6 +36,15 @@ const isMultiStore = computed(
 );
 const isAdmin = computed(() => auth.hasMinRole("admin"));
 const maxTrend = computed(() => Math.max(1, ...trendPoints.value.map((p) => p.total)));
+const avgOrderValue = computed(() =>
+  kpi.value.transactions > 0 ? Math.round(kpi.value.revenue / kpi.value.transactions) : 0,
+);
+const grossMarginPct = computed(() =>
+  kpi.value.revenue > 0 ? Math.round((kpi.value.grossProfit / kpi.value.revenue) * 100) : 0,
+);
+const periodLabel = computed(() =>
+  periodDays.value === 1 ? "Hari ini" : `${periodDays.value} hari terakhir`,
+);
 const lowStockProducts = ref<Array<{ id: string; name: string; stock: number; minStock?: number }>>(
   [],
 );
@@ -167,45 +186,85 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
     <!-- 4-Card KPI Strip with Skeleton Loaders -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Omzet</p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Omzet</p>
+          <Banknote aria-hidden="true" class="size-4 text-muted-foreground/70" />
+        </div>
         <div v-if="loading" class="mt-3 h-7 w-32 animate-pulse rounded-sm bg-muted" />
-        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-          {{ formatIDR(kpi.revenue) }}
-        </p>
+        <template v-else>
+          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+            {{ formatIDR(kpi.revenue) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">{{ periodLabel }}</p>
+        </template>
       </div>
       <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Transaksi</p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Transaksi
+          </p>
+          <ReceiptText aria-hidden="true" class="size-4 text-muted-foreground/70" />
+        </div>
         <div v-if="loading" class="mt-3 h-7 w-16 animate-pulse rounded-sm bg-muted" />
-        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-          {{ formatNumber(kpi.transactions) }}
-        </p>
+        <template v-else>
+          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+            {{ formatNumber(kpi.transactions) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
+            Rata-rata {{ formatIDR(avgOrderValue) }}
+          </p>
+        </template>
       </div>
       <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Laba Kotor (HPP)
-        </p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Laba Kotor (HPP)
+          </p>
+          <TrendingUp aria-hidden="true" class="size-4 text-muted-foreground/70" />
+        </div>
         <div v-if="loading" class="mt-3 h-7 w-28 animate-pulse rounded-sm bg-muted" />
-        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-          {{ formatIDR(kpi.grossProfit) }}
-        </p>
+        <template v-else>
+          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+            {{ formatIDR(kpi.grossProfit) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
+            Margin {{ grossMarginPct }}%
+          </p>
+        </template>
       </div>
       <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {{ isMultiStore ? "Cabang / Terminal" : "Terminal Terdaftar" }}
-        </p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            {{ isMultiStore ? "Cabang / Terminal" : "Terminal Terdaftar" }}
+          </p>
+          <Monitor aria-hidden="true" class="size-4 text-muted-foreground/70" />
+        </div>
         <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
-        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-          {{ formatNumber(kpi.activeTerminals) }}
-        </p>
+        <template v-else>
+          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+            {{ formatNumber(kpi.activeTerminals) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ isMultiStore ? "Total perangkat aktif" : "Perangkat terdaftar" }}
+          </p>
+        </template>
       </div>
       <div v-if="!isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Produk Stok Menipis
-        </p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Produk Stok Menipis
+          </p>
+          <AlertTriangle aria-hidden="true" class="size-4 text-amber-500" />
+        </div>
         <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
-        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-600">
-          {{ formatNumber(lowStockProducts.length) }}
-        </p>
+        <template v-else>
+          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-600">
+            {{ formatNumber(lowStockProducts.length) }}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ lowStockProducts.length > 0 ? "Perlu restock segera" : "Semua stok aman" }}
+          </p>
+        </template>
       </div>
     </div>
 
@@ -223,12 +282,12 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
       </div>
 
       <div v-if="loading" class="h-48 animate-pulse rounded-sm bg-muted/50" />
-      <div
+      <EmptyState
         v-else-if="trendPoints.length === 0"
-        class="py-12 text-center text-sm text-muted-foreground"
-      >
-        Belum ada data penjualan pada periode ini.
-      </div>
+        :icon="BarChart3"
+        title="Belum ada data penjualan"
+        description="Transaksi pada periode yang dipilih akan tampil di grafik ini."
+      />
       <div v-else class="relative h-48 pt-6">
         <!-- Subtle horizontal gridlines -->
         <div
@@ -237,23 +296,23 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
         >
           <div class="flex items-center gap-2 border-t border-dashed border-border/80">
             <span class="font-mono text-[10px] text-muted-foreground bg-card pr-1 -mt-2">
-              {{ formatIDR(maxTrend) }}
+              {{ formatIDRCompact(maxTrend) }}
             </span>
           </div>
           <div class="flex items-center gap-2 border-t border-dashed border-border/60">
             <span class="font-mono text-[10px] text-muted-foreground bg-card pr-1 -mt-2">
-              {{ formatIDR(maxTrend / 2) }}
+              {{ formatIDRCompact(maxTrend / 2) }}
             </span>
           </div>
           <div class="border-t border-border" />
         </div>
 
-        <div class="relative z-10 flex items-end gap-2 h-full pl-16 overflow-x-auto">
+        <div class="relative z-10 flex items-end gap-2 h-full pl-14 overflow-x-auto">
           <button
             v-for="(point, idx) in trendPoints"
             :key="point.label"
             type="button"
-            class="group flex-1 min-w-8 flex flex-col items-center justify-end gap-1.5 h-full focus:outline-none"
+            class="group flex-1 min-w-8 flex flex-col items-center justify-end gap-1.5 h-full rounded-sm px-0.5 transition-colors hover:bg-muted/30 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             @mouseenter="hoveredIndex = idx"
             @mouseleave="hoveredIndex = null"
             @focus="hoveredIndex = idx"
@@ -303,11 +362,20 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             </thead>
             <tbody class="divide-y divide-border">
               <tr v-if="deviceRows.length === 0">
-                <td colspan="3" class="px-5 py-6 text-center text-xs text-muted-foreground">
-                  Belum ada data terminal pada periode ini.
+                <td colspan="3">
+                  <EmptyState
+                    compact
+                    :icon="Monitor"
+                    title="Belum ada data terminal"
+                    description="Pendapatan per terminal akan muncul setelah ada transaksi."
+                  />
                 </td>
               </tr>
-              <tr v-for="row in deviceRows" :key="row.name">
+              <tr
+                v-for="row in deviceRows"
+                :key="row.name"
+                class="transition-colors hover:bg-muted/40"
+              >
                 <td class="px-5 py-3 font-medium text-foreground">{{ row.name }}</td>
                 <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
                   {{ formatNumber(row.transactions) }}
@@ -335,11 +403,20 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             </thead>
             <tbody class="divide-y divide-border">
               <tr v-if="lowStockProducts.length === 0">
-                <td colspan="3" class="px-5 py-6 text-center text-xs text-muted-foreground">
-                  Semua stok aman.
+                <td colspan="3">
+                  <EmptyState
+                    compact
+                    :icon="Package"
+                    title="Semua stok aman"
+                    description="Tidak ada produk di bawah batas stok minimum."
+                  />
                 </td>
               </tr>
-              <tr v-for="item in lowStockProducts" :key="item.id">
+              <tr
+                v-for="item in lowStockProducts"
+                :key="item.id"
+                class="transition-colors hover:bg-muted/40"
+              >
                 <td class="px-5 py-3 font-medium text-foreground">{{ item.name }}</td>
                 <td
                   class="px-5 py-3 text-right font-mono tabular-nums text-amber-600 font-semibold"
@@ -371,11 +448,20 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             </thead>
             <tbody class="divide-y divide-border">
               <tr v-if="topProducts.length === 0">
-                <td colspan="3" class="px-5 py-6 text-center text-xs text-muted-foreground">
-                  Belum ada data produk terjual pada periode ini.
+                <td colspan="3">
+                  <EmptyState
+                    compact
+                    :icon="Package"
+                    title="Belum ada produk terjual"
+                    description="Produk terlaris pada periode ini akan muncul di sini."
+                  />
                 </td>
               </tr>
-              <tr v-for="row in topProducts" :key="row.name">
+              <tr
+                v-for="row in topProducts"
+                :key="row.name"
+                class="transition-colors hover:bg-muted/40"
+              >
                 <td class="px-5 py-3 font-medium text-foreground">{{ row.name }}</td>
                 <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
                   {{ formatNumber(row.qty) }}

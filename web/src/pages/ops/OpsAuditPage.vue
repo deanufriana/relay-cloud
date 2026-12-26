@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
 import { Code2, ShieldAlert } from "@lucide/vue";
+import Select from "@/components/ui/Select.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntry, Envelope, TenantSummary } from "@/lib/types";
@@ -88,13 +89,9 @@ onMounted(async () => {
           Riwayat perubahan lisensi, seat, dan provisioning tenant.
         </p>
       </div>
-      <select
-        v-model="selectedStoreId"
-        aria-label="Pilih tenant"
-        class="h-10 max-w-xs rounded-sm border border-border bg-background px-3 text-sm"
-      >
+      <Select v-model="selectedStoreId" aria-label="Pilih tenant" class="max-w-xs">
         <option v-for="t in tenants" :key="t.id" :value="t.id">{{ t.name }}</option>
-      </select>
+      </Select>
     </div>
 
     <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">

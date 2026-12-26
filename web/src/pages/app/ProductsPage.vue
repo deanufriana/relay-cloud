@@ -12,6 +12,7 @@ import {
 } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -626,25 +627,17 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1.5">
             <label for="prod-cat" class="text-xs font-medium">Kategori</label>
-            <select
-              id="prod-cat"
-              v-model="form.categoryId"
-              class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-            >
+            <Select id="prod-cat" v-model="form.categoryId" class="w-full">
               <option value="">Tanpa kategori</option>
               <option v-for="c in categoriesList" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </select>
+            </Select>
           </div>
           <div class="space-y-1.5">
             <label for="prod-unit" class="text-xs font-medium">Satuan</label>
-            <select
-              id="prod-unit"
-              v-model="form.unitId"
-              class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-            >
+            <Select id="prod-unit" v-model="form.unitId" class="w-full">
               <option value="">Tanpa satuan</option>
               <option v-for="u in unitsList" :key="u.id" :value="u.id">{{ u.name }}</option>
-            </select>
+            </Select>
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -719,14 +712,10 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         </div>
         <div class="space-y-1.5">
           <label for="adj-type" class="text-xs font-medium">Jenis Penyesuaian</label>
-          <select
-            id="adj-type"
-            v-model="adjustType"
-            class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-          >
+          <Select id="adj-type" v-model="adjustType" class="w-full">
             <option value="adjustment">Selisih (+/- Adjustment)</option>
             <option value="opname">Stok Opname (Target Jumlah Akhir)</option>
-          </select>
+          </Select>
         </div>
         <div class="space-y-1.5">
           <label for="adj-val" class="text-xs font-medium">

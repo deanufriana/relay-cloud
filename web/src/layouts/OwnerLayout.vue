@@ -18,6 +18,7 @@ import {
   X,
 } from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
+import StoreSwitcher from "@/components/ui/StoreSwitcher.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useAuthStore } from "@/stores/auth";
 import type { Role } from "@/lib/types";
@@ -37,20 +38,60 @@ interface NavItem {
   minRole: Role;
 }
 
-const allNavItems: NavItem[] = [
-  { label: "Kasir / POS", to: "/app/pos", icon: ShoppingCart, minRole: "kasir" },
-  { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "kasir" },
-  { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "kasir" },
-  { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "kasir" },
-  { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "kasir" },
-  { label: "Laporan", to: "/app/reports", icon: BarChart3, minRole: "admin" },
-  { label: "Staff & Roles", to: "/app/staff", icon: Users, minRole: "admin" },
-  { label: "Pengaturan Toko", to: "/app/settings", icon: Settings, minRole: "admin" },
-  { label: "Cabang & Lisensi", to: "/app/branches", icon: Store, minRole: "admin" },
-  { label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "kasir" },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: "Operasional",
+    items: [
+      { label: "Kasir / POS", to: "/app/pos", icon: ShoppingCart, minRole: "kasir" },
+      { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "kasir" },
+      { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "kasir" },
+    ],
+  },
+  {
+    label: "Katalog",
+    items: [
+      { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "kasir" },
+      { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "kasir" },
+    ],
+  },
+  {
+    label: "Bisnis",
+    items: [
+      { label: "Laporan", to: "/app/reports", icon: BarChart3, minRole: "admin" },
+      { label: "Staff & Roles", to: "/app/staff", icon: Users, minRole: "admin" },
+      { label: "Pengaturan Toko", to: "/app/settings", icon: Settings, minRole: "admin" },
+      { label: "Cabang & Lisensi", to: "/app/branches", icon: Store, minRole: "admin" },
+    ],
+  },
+  {
+    label: "Akun",
+    items: [{ label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "kasir" }],
+  },
 ];
 
-const navItems = computed(() => allNavItems.filter((item) => auth.hasMinRole(item.minRole)));
+const visibleNavGroups = computed(() =>
+  navGroups
+    .map((group) => ({
+      label: group.label,
+      items: group.items.filter((item) => auth.hasMinRole(item.minRole)),
+    }))
+    .filter((group) => group.items.length > 0),
+);
+
+const userInitials = computed(() => {
+  const name = auth.user?.fullName?.trim();
+  if (!name) return "RP";
+  const parts = name.split(/\s+/);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+});
 const showPeriodSelector = computed(
   () => route.name === "app-overview" || route.name === "app-reports",
 );
@@ -64,11 +105,6 @@ watch(
     }
   },
 );
-
-function onStoreChange(event: Event) {
-  const val = (event.target as HTMLSelectElement).value;
-  auth.selectStore(val);
-}
 
 async function onLogout() {
   await auth.logout();
@@ -86,27 +122,56 @@ async function onLogout() {
         </RouterLink>
       </div>
 
-      <nav class="flex-1 p-3 space-y-1">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          :class="[
-            'flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-medium transition-colors',
-            route.path === item.to
-              ? 'bg-primary-soft text-primary'
-              : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-          ]"
-        >
-          <component :is="item.icon" class="h-4 w-4 shrink-0" />
-          {{ item.label }}
-        </RouterLink>
+      <nav class="flex-1 overflow-y-auto p-3 space-y-4">
+        <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
+          <p
+            class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"
+          >
+            {{ group.label }}
+          </p>
+          <RouterLink
+            v-for="item in group.items"
+            :key="item.to"
+            :to="item.to"
+            :class="[
+              'flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-medium transition-colors',
+              route.path === item.to
+                ? 'bg-primary-soft text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            ]"
+          >
+            <component :is="item.icon" class="h-4 w-4 shrink-0" />
+            {{ item.label }}
+          </RouterLink>
+        </div>
       </nav>
 
-      <div class="border-t border-border p-3">
+      <div class="border-t border-border p-3 space-y-2">
+        <div class="flex items-center gap-2.5 rounded-sm bg-muted/40 px-2.5 py-2">
+          <div
+            class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-xs font-semibold text-primary"
+          >
+            {{ userInitials }}
+          </div>
+          <div class="min-w-0 flex-1 leading-tight">
+            <p class="truncate text-xs font-medium text-foreground">{{ auth.user?.fullName }}</p>
+            <p class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              {{ auth.activeRole ?? "owner" }}
+            </p>
+          </div>
+          <button
+            type="button"
+            title="Keluar"
+            aria-label="Keluar"
+            class="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            @click="onLogout"
+          >
+            <LogOut class="size-3.5" />
+          </button>
+        </div>
         <RouterLink
           to="/"
-          class="flex items-center gap-2 rounded-sm px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          class="flex items-center gap-2 rounded-sm px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <ArrowLeft class="h-3.5 w-3.5" />
           Kembali ke Web
@@ -129,22 +194,29 @@ async function onLogout() {
             <X class="h-4 w-4" />
           </button>
         </div>
-        <nav class="flex-1 p-3 space-y-1">
-          <RouterLink
-            v-for="item in navItems"
-            :key="item.to"
-            :to="item.to"
-            :class="[
-              'flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium',
-              route.path === item.to
-                ? 'bg-primary-soft text-primary'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            ]"
-            @click="mobileSidebarOpen = false"
-          >
-            <component :is="item.icon" class="h-4 w-4 shrink-0" />
-            {{ item.label }}
-          </RouterLink>
+        <nav class="flex-1 overflow-y-auto p-3 space-y-4">
+          <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
+            <p
+              class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"
+            >
+              {{ group.label }}
+            </p>
+            <RouterLink
+              v-for="item in group.items"
+              :key="item.to"
+              :to="item.to"
+              :class="[
+                'flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium',
+                route.path === item.to
+                  ? 'bg-primary-soft text-primary'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              ]"
+              @click="mobileSidebarOpen = false"
+            >
+              <component :is="item.icon" class="h-4 w-4 shrink-0" />
+              {{ item.label }}
+            </RouterLink>
+          </div>
         </nav>
       </aside>
     </div>
@@ -165,19 +237,13 @@ async function onLogout() {
           </button>
 
           <!-- Multi-Store Switcher -->
-          <select
-            aria-label="Pilih cabang"
-            :value="auth.activeStoreId ?? 'all'"
-            class="h-9 max-w-52 rounded-sm border border-border bg-background px-2.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @change="onStoreChange"
-          >
-            <option v-if="auth.manageableStores.length > 1" value="all">
-              Semua Cabang ({{ auth.manageableStores.length }})
-            </option>
-            <option v-for="store in auth.accessibleStores" :key="store.id" :value="store.id">
-              {{ store.name }}
-            </option>
-          </select>
+          <StoreSwitcher
+            :model-value="auth.activeStoreId ?? 'all'"
+            :stores="auth.accessibleStores"
+            :show-all-option="auth.manageableStores.length > 1"
+            :all-count="auth.manageableStores.length"
+            @update:model-value="auth.selectStore"
+          />
 
           <!-- Period Selector -->
           <div
@@ -208,17 +274,11 @@ async function onLogout() {
 
         <div class="flex items-center gap-2 shrink-0">
           <ThemeToggle />
-          <div class="hidden md:flex flex-col items-end leading-tight">
-            <span class="text-xs font-medium text-foreground">{{ auth.user?.fullName }}</span>
-            <span class="text-[11px] text-muted-foreground uppercase">{{
-              auth.activeRole ?? "owner"
-            }}</span>
-          </div>
           <button
             type="button"
             title="Keluar"
             aria-label="Keluar"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            class="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
             @click="onLogout"
           >
             <LogOut class="h-4 w-4" />

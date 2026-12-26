@@ -100,6 +100,18 @@ export function formatIDR(amount: number): string {
   }).format(safe);
 }
 
+/**
+ * Formats a rupiah figure compactly for chart axes (e.g. "Rp 14,2jt", "Rp 500rb").
+ */
+export function formatIDRCompact(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  const trim = (val: number) => val.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+  if (safe >= 1_000_000_000) return `Rp ${trim(safe / 1_000_000_000)}M`;
+  if (safe >= 1_000_000) return `Rp ${trim(safe / 1_000_000)}jt`;
+  if (safe >= 1_000) return `Rp ${trim(safe / 1_000)}rb`;
+  return `Rp ${Math.round(safe)}`;
+}
+
 export function formatNumber(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return new Intl.NumberFormat("id-ID").format(safe);

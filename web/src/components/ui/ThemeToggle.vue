@@ -10,6 +10,54 @@ const isDark = useDark({
   storageKey: "relay.theme",
 });
 const toggleDark = useToggle(isDark);
+
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+};
+
+function onToggle(event: MouseEvent) {
+  const prefersReduced =
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const startViewTransition =
+    typeof document !== "undefined"
+      ? (document as ViewTransitionDoc).startViewTransition?.bind(document)
+      : undefined;
+
+  if (!startViewTransition || prefersReduced) {
+    toggleDark();
+    return;
+  }
+
+  let x = event.clientX;
+  let y = event.clientY;
+  if (x === 0 && y === 0 && event.currentTarget instanceof HTMLElement) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    x = rect.left + rect.width / 2;
+    y = rect.top + rect.height / 2;
+  }
+
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y),
+  );
+
+  const transition = startViewTransition(() => {
+    toggleDark();
+  });
+
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      {
+        clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`],
+      },
+      {
+        duration: 420,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        pseudoElement: "::view-transition-new(root)",
+      },
+    );
+  });
+}
 </script>
 
 <template>
@@ -17,7 +65,7 @@ const toggleDark = useToggle(isDark);
     type="button"
     :aria-label="isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'"
     class="inline-flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    @click="toggleDark()"
+    @click="onToggle"
   >
     <Sun v-if="isDark" class="h-4 w-4" />
     <Moon v-else class="h-4 w-4" />

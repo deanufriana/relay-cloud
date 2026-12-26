@@ -3,6 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { Save } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
@@ -167,15 +168,11 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
         </div>
         <div class="space-y-1.5">
           <label for="st-tz" class="text-xs font-medium text-foreground">Zona Waktu</label>
-          <select
-            id="st-tz"
-            v-model="form.timezone"
-            class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-          >
+          <Select id="st-tz" v-model="form.timezone" class="w-full">
             <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
             <option value="Asia/Makassar">Asia/Makassar (WITA)</option>
             <option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
-          </select>
+          </Select>
         </div>
         <div class="space-y-1.5 sm:col-span-2">
           <label for="st-addr" class="text-xs font-medium text-foreground">Alamat</label>
@@ -234,30 +231,22 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
           <label for="st-round" class="text-xs font-medium text-foreground"
             >Pembulatan Harga (Ke Bawah)</label
           >
-          <select
-            id="st-round"
-            v-model.number="form.priceRounding"
-            class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-          >
+          <Select id="st-round" v-model.number="form.priceRounding" class="w-full">
             <option :value="0">Tanpa pembulatan (0)</option>
             <option :value="10">Kelipatan Rp 10</option>
             <option :value="50">Kelipatan Rp 50</option>
             <option :value="100">Kelipatan Rp 100</option>
             <option :value="1000">Kelipatan Rp 1.000</option>
-          </select>
+          </Select>
         </div>
         <div class="space-y-1.5">
           <label for="st-disc-type" class="text-xs font-medium text-foreground"
             >Tipe Diskon Default</label
           >
-          <select
-            id="st-disc-type"
-            v-model="form.discountType"
-            class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-          >
+          <Select id="st-disc-type" v-model="form.discountType" class="w-full">
             <option value="percent">Persen (%)</option>
             <option value="fixed">Nominal (Rp)</option>
-          </select>
+          </Select>
         </div>
         <div class="space-y-1.5">
           <label for="st-max-disc" class="text-xs font-medium text-foreground"
@@ -282,14 +271,10 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div class="space-y-1.5">
           <label for="st-paper" class="text-xs font-medium text-foreground">Ukuran Kertas</label>
-          <select
-            id="st-paper"
-            v-model="form.paperSize"
-            class="h-10 w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-          >
+          <Select id="st-paper" v-model="form.paperSize" class="w-full">
             <option value="58mm">58mm</option>
             <option value="80mm">80mm</option>
-          </select>
+          </Select>
         </div>
         <div class="space-y-1.5">
           <label for="st-margin" class="text-xs font-medium text-foreground">Margin (mm)</label>

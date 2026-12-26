@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from "vue";
 import { Check, Copy, Plus } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
@@ -170,10 +171,10 @@ onMounted(loadKeys);
       <form v-else class="space-y-4" @submit.prevent="createKey">
         <div class="space-y-1.5">
           <label class="text-xs font-medium">Mode</label>
-          <select v-model="form.mode" class="h-10 w-full rounded-sm bg-muted/60 px-3 text-sm">
+          <Select v-model="form.mode" variant="muted" class="w-full">
             <option value="offline">Offline (Perpetual)</option>
             <option value="online">Online (Subscription)</option>
-          </select>
+          </Select>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">

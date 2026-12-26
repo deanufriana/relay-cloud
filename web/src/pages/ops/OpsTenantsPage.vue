@@ -4,6 +4,7 @@ import { watchDebounced } from "@vueuse/core";
 import { Plus, SlidersHorizontal } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import LicenseSeatDrawer from "@/components/ops/LicenseSeatDrawer.vue";
@@ -324,13 +325,10 @@ onMounted(loadTenants);
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
             <label class="text-xs font-medium">Mode Lisensi</label>
-            <select
-              v-model="createForm.mode"
-              class="h-10 w-full rounded-sm bg-muted/60 px-3 text-sm"
-            >
+            <Select v-model="createForm.mode" variant="muted" class="w-full">
               <option value="offline">Offline (Perpetual)</option>
               <option value="online">Online (Subscription)</option>
-            </select>
+            </Select>
           </div>
           <div class="space-y-1.5">
             <label class="text-xs font-medium">Device Seats</label>

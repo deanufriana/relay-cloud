@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { Banknote, Minus, Plus, Printer, QrCode, Search, ShoppingCart, Trash2 } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -397,15 +398,11 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
 
       <!-- Discount & Note -->
       <div class="grid grid-cols-2 gap-2 border-t border-border pt-3">
-        <select
-          v-model="discountType"
-          aria-label="Tipe diskon"
-          class="h-9 rounded-sm border border-border bg-background px-2 text-xs text-foreground"
-        >
+        <Select v-model="discountType" aria-label="Tipe diskon" size="sm" select-class="text-xs">
           <option value="">Tanpa Diskon</option>
           <option value="percent">Diskon (%)</option>
           <option value="fixed">Diskon (Rp)</option>
-        </select>
+        </Select>
         <Input
           v-model="discountValue"
           type="number"

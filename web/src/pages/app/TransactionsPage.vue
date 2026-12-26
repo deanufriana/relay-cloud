@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { Download, Eye, Printer, Search } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -187,17 +188,13 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           @keydown.enter.prevent="loadTransactions"
         />
       </div>
-      <select
-        v-model="statusFilter"
-        aria-label="Filter status"
-        class="h-10 rounded-sm border border-border bg-background px-3 text-sm text-foreground"
-      >
+      <Select v-model="statusFilter" aria-label="Filter status">
         <option value="">Semua Status</option>
         <option value="completed">Selesai</option>
         <option value="partially_refunded">Refund Sebagian</option>
         <option value="refunded">Refund</option>
         <option value="voided">Void</option>
-      </select>
+      </Select>
       <Button variant="outline" @click="loadTransactions">Cari</Button>
     </div>
 

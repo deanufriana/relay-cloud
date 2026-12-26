@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createPinia, setActivePinia } from "pinia";
 import { ApiError, createApiClient } from "@/lib/api";
-import { computeMoneyPreview, roleAtLeast } from "@/lib/utils";
+import { computeMoneyPreview, formatIDRCompact, roleAtLeast } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 
@@ -265,5 +265,14 @@ describe("roleAtLeast & computeMoneyPreview", () => {
     expect(full.total).toBe(
       full.subtotal - full.discountAmount + full.taxAmount - full.roundingDiscount,
     );
+  });
+
+  it("formats compact IDR labels for chart axes", () => {
+    expect(formatIDRCompact(0)).toBe("Rp 0");
+    expect(formatIDRCompact(750)).toBe("Rp 750");
+    expect(formatIDRCompact(500_000)).toBe("Rp 500rb");
+    expect(formatIDRCompact(1_500_000)).toBe("Rp 1,5jt");
+    expect(formatIDRCompact(14_000_000)).toBe("Rp 14jt");
+    expect(formatIDRCompact(2_300_000_000)).toBe("Rp 2,3M");
   });
 });

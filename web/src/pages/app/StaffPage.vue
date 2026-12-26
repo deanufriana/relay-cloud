@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { Building2, KeyRound, Plus, UserX } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
+import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -366,14 +367,11 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
           </div>
           <div class="space-y-1.5">
             <label class="text-xs font-medium">Role *</label>
-            <select
-              v-model="form.role"
-              class="h-11 md:h-10 w-full rounded-sm bg-muted/60 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
+            <Select v-model="form.role" variant="muted" class="w-full" select-class="h-11 md:h-10">
               <option value="kasir">Kasir</option>
               <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
               <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
-            </select>
+            </Select>
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -436,15 +434,11 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
 
         <div class="space-y-1.5">
           <label for="branch-role" class="text-xs font-medium">Role untuk Penugasan Baru</label>
-          <select
-            id="branch-role"
-            v-model="branchRole"
-            class="h-10 w-full rounded-sm bg-muted/60 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          <Select id="branch-role" v-model="branchRole" variant="muted" class="w-full">
             <option value="kasir">Kasir</option>
             <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
             <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
-          </select>
+          </Select>
         </div>
 
         <ul class="space-y-2">

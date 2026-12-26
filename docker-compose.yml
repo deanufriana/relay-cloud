@@ -1,5 +1,6 @@
-# Local development stack (PRD §3). `docker compose up` brings up Postgres 18 and the API.
-#
+# Local & GHCR stack (PRD §3). Brings up Postgres 18, the API, and the web portal.
+# Pull published images: `docker compose pull && docker compose up -d`
+# Build locally instead: `docker compose up --build`
 
 services:
   postgres:
@@ -26,6 +27,7 @@ services:
       retries: 20
 
   api:
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/relay-cloud-api:${IMAGE_TAG:-latest}
     build:
       context: .
       args:
@@ -73,6 +75,7 @@ services:
       retries: 5
 
   web:
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/relay-cloud-web:${IMAGE_TAG:-latest}
     build:
       context: ./web
     depends_on:
