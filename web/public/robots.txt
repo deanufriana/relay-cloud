@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app/
 Disallow: /internal/
 
-Sitemap: https://relaypos.id/sitemap.xml
+Sitemap: https://relay.id/sitemap.xml

@@ -141,7 +141,7 @@ onMounted(loadTenants);
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground">Tenants &amp; Stores</h1>
         <p class="text-sm text-muted-foreground">
-          Direktori seluruh tenant RelayPOS, status lisensi, dan kuota terminal.
+          Direktori seluruh tenant Relay, status lisensi, dan kuota terminal.
         </p>
       </div>
       <Button @click="createOpen = true">

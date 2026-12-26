@@ -39,12 +39,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Bantuan & FAQ", robots: "index, follow" },
   },
 
-  // RelayPOS Web Console (kasir, admin, owner)
+  // Relay Web Console (kasir, admin, owner)
   {
     path: "/login",
     name: "login",
     component: () => import("@/pages/LoginPage.vue"),
-    meta: { title: "Masuk ke RelayPOS", robots: "noindex, nofollow" },
+    meta: { title: "Masuk ke Relay", robots: "noindex, nofollow" },
   },
   {
     path: "/app",

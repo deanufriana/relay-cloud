@@ -86,7 +86,7 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div
     tabindex="0"
-    aria-label="Pratinjau interaktif kasir RelayPOS (tekan F8 untuk bayar, Esc untuk kosongkan)"
+    aria-label="Pratinjau interaktif kasir Relay (tekan F8 untuk bayar, Esc untuk kosongkan)"
     class="relative rounded-2xl border border-border-subtle bg-surface-elevated shadow-lg overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     @keydown="onKeydown"
   >
@@ -101,7 +101,7 @@ function onKeydown(event: KeyboardEvent) {
           <span class="h-2.5 w-2.5 rounded-full bg-border-subtle" />
         </div>
         <span class="text-xs font-medium text-muted-foreground font-mono">
-          RelayPOS Desktop · Terminal 01
+          Relay Desktop · Terminal 01
         </span>
       </div>
 
@@ -356,7 +356,7 @@ function onKeydown(event: KeyboardEvent) {
           </div>
 
           <div class="receipt-mono space-y-1 text-[11px] text-foreground">
-            <p class="font-bold text-center">RELAYPOS DEMO STORE</p>
+            <p class="font-bold text-center">RELAY DEMO STORE</p>
             <p class="text-center text-muted-foreground">{{ invoiceNo }}</p>
             <p class="border-t border-dashed border-border pt-2" />
             <div v-for="item in cartItems" :key="item.id" class="flex justify-between gap-2">

@@ -202,7 +202,7 @@ const previewFaq: FaqItem[] = [
             <pre
               class="receipt-mono rounded-sm border border-border bg-muted/40 p-3 text-[11px] text-foreground overflow-x-auto"
             >
-RELAYPOS COFFEE
+RELAY COFFEE
 INV-T01-20261226-0042
 ----------------------
 Es Kopi x2      50.000

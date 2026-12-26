@@ -7,7 +7,7 @@ const isDark = useDark({
   attribute: "class",
   valueDark: "dark",
   valueLight: "",
-  storageKey: "relaypos.theme",
+  storageKey: "relay.theme",
 });
 const toggleDark = useToggle(isDark);
 </script>

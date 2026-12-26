@@ -4,7 +4,7 @@ import { RouterLink } from "vue-router";
 import Button from "@/components/ui/Button.vue";
 
 useHead({
-  title: "Halaman Tidak Ditemukan — RelayPOS",
+  title: "Halaman Tidak Ditemukan — Relay",
   meta: [{ name: "robots", content: "noindex, nofollow" }],
 });
 </script>

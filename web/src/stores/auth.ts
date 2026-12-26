@@ -4,7 +4,7 @@ import { createApiClient, rawRequest } from "@/lib/api";
 import { roleAtLeast, roleRank } from "@/lib/utils";
 import type { AuthResult, AuthStore, AuthUser, Role } from "@/lib/types";
 
-const STORAGE_KEY = "relaypos.owner.session";
+const STORAGE_KEY = "relay.session";
 
 interface StoredSession {
   accessToken: string;

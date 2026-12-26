@@ -15,20 +15,20 @@ describe("mockApi end-to-end flows", () => {
   it("logs in kasir, admin, and owner with matching roles", async () => {
     const kasir = await handleMockRequest<AuthResult>("/auth/login", {
       method: "POST",
-      body: { username: "kasir@relaypos.id", password: "any" },
+      body: { username: "kasir@relay.id", password: "any" },
     });
     expect(kasir.stores[0].role).toBe("kasir");
     expect(kasir.accessToken).toBe("mock-kasir-token");
 
     const admin = await handleMockRequest<AuthResult>("/auth/login", {
       method: "POST",
-      body: { username: "siti@relaypos.id", password: "any" },
+      body: { username: "siti@relay.id", password: "any" },
     });
     expect(admin.stores[0].role).toBe("admin");
 
     const owner = await handleMockRequest<AuthResult>("/auth/login", {
       method: "POST",
-      body: { username: "owner@relaypos.id", password: "any" },
+      body: { username: "owner@relay.id", password: "any" },
     });
     expect(owner.stores.length).toBeGreaterThan(1);
     expect(owner.stores[0].role).toBe("owner");

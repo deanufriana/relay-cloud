@@ -150,11 +150,11 @@ docker-down:
 web-install:
 	cd web && $(VP) install
 
-## web-dev: start RelayPOS web dev server (proxies /api to localhost:8080)
+## web-dev: start Relay web dev server (proxies /api to localhost:8080)
 web-dev:
 	cd web && $(VP) dev
 
-## web-mock: start RelayPOS web dev server in mock mode (no Go/Postgres needed)
+## web-mock: start Relay web dev server in mock mode (no Go/Postgres needed)
 web-mock:
 	cd web && VITE_USE_MOCK=true $(VP) dev
 
@@ -162,7 +162,7 @@ web-mock:
 web-check:
 	cd web && $(VP) check && $(VP) run type-check && $(VP) test --run
 
-## web-build: build RelayPOS web for production (SSG prerendered)
+## web-build: build Relay web for production (SSG prerendered)
 web-build:
 	cd web && $(VP) run build
 
