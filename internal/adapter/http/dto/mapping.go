@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/money"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/money"
 )
 
 // StoreFrom maps a domain store to the API projection.

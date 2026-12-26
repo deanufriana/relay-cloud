@@ -14,7 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/platform/storage"
+	"relay-cloud/internal/platform/storage"
 )
 
 func healthRouter() *gin.Engine {

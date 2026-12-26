@@ -14,13 +14,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/platform/logger"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/handler"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/platform/logger"
+	"relay-cloud/internal/usecase"
 )
 
 // APIv1BasePath is the URL prefix for the v1 HTTP API.
@@ -29,19 +29,20 @@ const APIv1BasePath = "/api/v1"
 type Deps struct {
 	Config config.Config
 
-	Auth      usecase.AuthUsecase
-	Store     usecase.StoreUsecase
-	User      usecase.UserUsecase
-	Catalogue usecase.CatalogueUsecase
-	Product   usecase.ProductUsecase
-	Stock     usecase.StockUsecase
-	Txn       usecase.TxnUsecase
-	Settings  usecase.SettingsUsecase
-	License   usecase.LicenseUsecase
-	Report    usecase.ReportUsecase
-	Device    usecase.DeviceUsecase
-	Admin     usecase.AdminUsecase // cross-tenant; never scope from caller's store
-	Idem      *usecase.IdempotencyGuard
+	Auth         usecase.AuthUsecase
+	Store        usecase.StoreUsecase
+	User         usecase.UserUsecase
+	Catalogue    usecase.CatalogueUsecase
+	Product      usecase.ProductUsecase
+	Stock        usecase.StockUsecase
+	Txn          usecase.TxnUsecase
+	Settings     usecase.SettingsUsecase
+	License      usecase.LicenseUsecase
+	Report       usecase.ReportUsecase
+	Device       usecase.DeviceUsecase
+	InvoiceBlock usecase.InvoiceBlockUsecase
+	Admin        usecase.AdminUsecase // cross-tenant; never scope from caller's store
+	Idem         *usecase.IdempotencyGuard
 
 	Member MemberLookup
 
@@ -49,6 +50,7 @@ type Deps struct {
 	Metrics     *handler.MetricsHandler
 	Media       *handler.MediaHandler
 	Images      *handler.ImageHandler
+	MediaURLFor func(key string) string
 	MetricsR    *httpx.Metrics
 	OpenAPISpec []byte
 }
@@ -96,14 +98,15 @@ func New(d Deps) *gin.Engine {
 		user:      handler.NewUserHandler(d.User, d.Config.Limits.MaxPerPage),
 		catalogue: handler.NewCatalogueHandler(d.Catalogue, d.Config.Limits.MaxPerPage),
 		product: handler.NewProductHandler(
-			d.Product, d.Stock, d.Idem, d.Config.Limits.MaxExcelBytes, d.Config.Limits.MaxPerPage,
+			d.Product, d.Stock, d.Idem, d.Config.Limits.MaxExcelBytes, d.Config.Limits.MaxPerPage, d.MediaURLFor,
 		),
-		txn:      handler.NewTxnHandler(d.Txn, d.Idem),
-		settings: handler.NewSettingsHandler(d.Settings),
-		license:  handler.NewLicenseHandler(d.License),
-		admin:    handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
-		report:   handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage),
-		device:   handler.NewDeviceHandler(d.Device),
+		txn:          handler.NewTxnHandler(d.Txn, d.Idem),
+		settings:     handler.NewSettingsHandler(d.Settings),
+		license:      handler.NewLicenseHandler(d.License),
+		admin:        handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
+		report:       handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage, d.MediaURLFor),
+		device:       handler.NewDeviceHandler(d.Device),
+		invoiceBlock: handler.NewInvoiceBlockHandler(d.InvoiceBlock),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
@@ -300,10 +303,12 @@ func New(d Deps) *gin.Engine {
 	reports.GET("/multi-store/dashboard", hs.report.MultiStoreDashboard)
 	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
 
-	// sync (§9.11): terminal registration & listing
+	// sync (§9.11): terminal registration, listing & offline invoice blocks
 	syncGroup := authed.Group("/sync", requireStore)
 	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
 	syncGroup.GET("/devices", adminOnly, hs.device.List)
+	syncGroup.POST("/invoice-blocks", kasirOrAbove, maxBodyMiddleware(maxBody), hs.invoiceBlock.Allocate)
+	syncGroup.POST("/invoice-blocks/:id/commit", kasirOrAbove, maxBodyMiddleware(maxBody), hs.invoiceBlock.Commit)
 
 	// super admin (BR-002+): cross-tenant, deliberately outside requireStore
 	superAdmin := middleware.RequireSuperAdmin()
@@ -331,17 +336,18 @@ func New(d Deps) *gin.Engine {
 }
 
 type handlerSet struct {
-	auth      *handler.AuthHandler
-	store     *handler.StoreHandler
-	user      *handler.UserHandler
-	catalogue *handler.CatalogueHandler
-	product   *handler.ProductHandler
-	txn       *handler.TxnHandler
-	settings  *handler.SettingsHandler
-	license   *handler.LicenseHandler
-	admin     *handler.AdminHandler
-	report    *handler.ReportHandler
-	device    *handler.DeviceHandler
+	auth         *handler.AuthHandler
+	store        *handler.StoreHandler
+	user         *handler.UserHandler
+	catalogue    *handler.CatalogueHandler
+	product      *handler.ProductHandler
+	txn          *handler.TxnHandler
+	settings     *handler.SettingsHandler
+	license      *handler.LicenseHandler
+	admin        *handler.AdminHandler
+	report       *handler.ReportHandler
+	device       *handler.DeviceHandler
+	invoiceBlock *handler.InvoiceBlockHandler
 }
 
 // validUpdateName restricts /updates/files/:name to a flat filename (no path traversal).

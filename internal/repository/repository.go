@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 type Repository struct {
@@ -29,6 +29,7 @@ type Repository struct {
 	Txn             TxnRepo
 	Report          ReportRepo // §9.10, BR-007
 	Admin           AdminRepo  // cross-tenant super-admin projection (BR-002)
+	NumberBlock     NumberBlockRepo
 }
 
 // TxManager runs fn in a single DB transaction (§9.2).
@@ -319,4 +320,13 @@ type CatalogueRepo interface {
 	GetCategoryBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.Category, error)
 	CreateUnit(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name string) error
 	CreateExpenseCategory(ctx context.Context, storeID uuid.UUID, id uuid.UUID, name, slug string) error
+}
+
+// NumberBlockRepo manages offline invoice number blocks (§7.3).
+type NumberBlockRepo interface {
+	Create(ctx context.Context, b domain.NumberBlock) (domain.NumberBlock, error)
+	Get(ctx context.Context, storeID, id uuid.UUID) (domain.NumberBlock, error)
+	GetForUpdate(ctx context.Context, storeID, id uuid.UUID) (domain.NumberBlock, error)
+	Commit(ctx context.Context, storeID, id uuid.UUID, usedCount int64) (domain.NumberBlock, error)
+	ReclaimTail(ctx context.Context, storeID uuid.UUID, periodKey, prefix string, newLast, expectedLast int64) error
 }

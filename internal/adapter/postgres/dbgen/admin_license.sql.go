@@ -41,8 +41,7 @@ type ListLicenseKeysRow struct {
 	UsedStoreName pgtype.Text
 }
 
-// Key history for the back office (BR-005). key_hash is NOT selected and cannot be: the table
-// stores only the hash, so a leaked response cannot be replayed as a key. The id is the handle.
+// Excludes key_hash (BR-005).
 func (q *Queries) ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error) {
 	rows, err := q.db.Query(ctx, listLicenseKeys, arg.Used, arg.Offset, arg.PerPage)
 	if err != nil {
@@ -86,9 +85,7 @@ type RevokeLicenseSeatParams struct {
 	DeviceID pgtype.UUID
 }
 
-// Freeing a seat is not the same as blocking a terminal (BR-006.3): the device row survives, the
-// seat it held does not, so the history of what it sold is still attributable to it. The
-// RETURNING row is how the caller learns the seat was actually held.
+// Releases the seat without deleting the device row (BR-006.3).
 func (q *Queries) RevokeLicenseSeat(ctx context.Context, arg RevokeLicenseSeatParams) (LicenseSeat, error) {
 	row := q.db.QueryRow(ctx, revokeLicenseSeat, arg.StoreID, arg.DeviceID)
 	var i LicenseSeat
@@ -135,16 +132,7 @@ type SetLicenseParams struct {
 	AdminNote   string
 }
 
-// Administrative licence writes (BR-005).
-//
-// One statement for "assign or change": the partial unique index on the live licence is the
-// arbiter, so a concurrent PUT and a redemption of an activation key cannot both end up owning
-// the tenant's licence. Upsert rather than update-then-insert-then-retry, which would leave a
-// window where the tenant has no licence at all.
-//
-// starts_at is settable because a licence can be scheduled for a future start; the API refuses
-// anything that would make a licence unreadable (a null expiry is the perpetual tier, and only
-// offline mode may be perpetual).
+// Administrative licence writes (BR-005). Upsert avoids a gap between concurrent writes.
 func (q *Queries) SetLicense(ctx context.Context, arg SetLicenseParams) (License, error) {
 	row := q.db.QueryRow(ctx, setLicense,
 		arg.ID,

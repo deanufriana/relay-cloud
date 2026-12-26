@@ -1,34 +1,9 @@
--- Super Admin tenant directory (PRD-BACKEND-PORTAL-ENABLEMENT BR-002).
---
--- One query, because a directory row is only useful if it carries the whole operational
--- picture: who the owner is, what the licence says, and whether the terminals are talking to us.
--- Six correlated subqueries would read cleanly and cost a full scan per row, so the aggregates
--- are lateral joins: Postgres runs each one once per output row, against an index, instead of
--- per candidate row before the filters are applied.
---
--- count(*) OVER () rides along so the page metadata needs no second round trip and cannot
--- disagree with the rows.
---
--- Filters are all optional and combine with AND. `search` covers the store name and the owner's
--- username/email/phone/full name, because an operator remembers whichever one the customer read
--- off the invoice.
---
--- The licence join is the LIVE licence only (not revoked, not deleted), so a revoked tenant shows
--- no licence rather than the licence it used to have. `state` is computed here with the same
--- ladder the domain uses, and `graceUntil` is a real post-expiry window: the existing
--- `state=grace` wire value means not-yet-started (BR-005), which is why both are returned.
---
--- Staleness is 7 days: a terminal that synced this week is healthy, one that has not is not,
--- and a terminal that never synced has no last_sync_at at all.
+-- Super Admin tenant directory (BR-002). Lateral joins avoid per-row scans; staleness is 7 days.
 -- name: ListAdminStores :many
 SELECT
   s.id, s.name, s.city, s.province, s.phone, s.whatsapp, s.is_active, s.created_at,
   s.registration_source,
   count(*) OVER () AS total_count,
-  -- COALESCE on the lateral columns that are plain text or int: a tenant with no owner
-  -- membership and a tenant with no licence are both normal states the directory has to show,
-  -- and "empty" is how the adapter recognises them. Timestamps stay nullable on purpose, because
-  -- graceUntil and lastSyncAt are genuinely absent rather than zero.
   o.user_id AS owner_id,
   coalesce(o.username, '') AS owner_username,
   coalesce(o.email, '') AS owner_email,
@@ -77,9 +52,6 @@ LEFT JOIN LATERAL (
   WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
-  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
-  -- `search` is a LIKE over names, so it cannot be reused to find one store: two shops called
-  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
   AND (sqlc.narg('store_id')::uuid IS NULL OR s.id = sqlc.narg('store_id')::uuid)
   AND (sqlc.narg('search')::text IS NULL
        OR s.name ILIKE '%' || sqlc.narg('search')::text || '%'
@@ -94,8 +66,6 @@ WHERE s.deleted_at IS NULL
   AND (sqlc.narg('province')::text IS NULL OR s.province = sqlc.narg('province')::text)
   AND (sqlc.narg('created_from')::timestamptz IS NULL OR s.created_at >= sqlc.narg('created_from')::timestamptz)
   AND (sqlc.narg('created_to')::timestamptz IS NULL OR s.created_at <= sqlc.narg('created_to')::timestamptz)
-  -- Licence state, spelled out rather than delegated to the API: the directory has to filter on
-  -- it in SQL, and a filter that disagrees with the badge next to it is worse than no filter.
   AND (sqlc.narg('license_state')::text IS NULL
        OR (sqlc.narg('license_state')::text = 'none' AND lic.id IS NULL)
        OR (sqlc.narg('license_state')::text = 'scheduled' AND lic.id IS NOT NULL AND now() < lic.starts_at)
@@ -120,15 +90,7 @@ WHERE s.deleted_at IS NULL
            AND coalesce(dev.blocked_count, 0) = 0))
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg('per_page') OFFSET sqlc.arg('offset');
--- The count for the page metadata when the page itself is empty.
---
--- count(*) OVER () in ListAdminStores rides along with the rows, which costs nothing on the
--- normal path. It cannot answer an empty page though: no rows means no window value, and an empty
--- page is the common case for a search that matches nothing. So the fallback is this query.
---
--- The filter here MUST stay identical to the one above. Postgres has no way to share a WHERE
--- between two statements, so "keep them in step" is the whole contract; the test asserts the two
--- agree on an empty result.
+-- Fallback count for empty pages; WHERE clause must match ListAdminStores.
 -- name: CountAdminStores :one
 SELECT count(*) FROM stores s
 LEFT JOIN LATERAL (
@@ -154,9 +116,6 @@ LEFT JOIN LATERAL (
   FROM devices d WHERE d.store_id = s.id AND d.deleted_at IS NULL
 ) dev ON true
 WHERE s.deleted_at IS NULL
-  -- Exact tenant lookup, for the detail endpoint and for provisioning. The directory's
-  -- `search` is a LIKE over names, so it cannot be reused to find one store: two shops called
-  -- "Toko Budi" and "Toko Budi Cabang" would match each other's query.
   AND (sqlc.narg('store_id')::uuid IS NULL OR s.id = sqlc.narg('store_id')::uuid)
   AND (sqlc.narg('search')::text IS NULL
        OR s.name ILIKE '%' || sqlc.narg('search')::text || '%'

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // ValidatePassword is the only validator in this package that returns a

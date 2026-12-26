@@ -11,7 +11,7 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 type parsedRow struct {

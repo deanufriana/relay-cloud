@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // MinPasswordLength is §11.2.

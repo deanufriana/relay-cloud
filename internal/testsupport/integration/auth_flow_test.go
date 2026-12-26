@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/pos-system3031735/server/internal/config"
+	"relay-cloud/internal/config"
 )
 
 // Authentication flows beyond the two tests the suite already had. The rules that matter are

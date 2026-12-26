@@ -45,8 +45,7 @@ type CreateIdempotencyKeyParams struct {
 	ResponseBody []byte
 }
 
-// The insert is the concurrency guard: the loser of a race gets a unique violation and
-// then re-reads the winner's stored response.
+// Insert is the concurrency guard; losers re-read the winner's row.
 func (q *Queries) CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error) {
 	row := q.db.QueryRow(ctx, createIdempotencyKey,
 		arg.Key,
@@ -85,8 +84,7 @@ type CreateSyncConflictParams struct {
 	RemotePayload []byte
 }
 
-// §7.7: an offline oversell is recorded for the owner console. Failures here are ignored
-// by the caller: the sale is real and the ledger is already correct.
+// §7.7: record offline oversells; caller ignores errors.
 func (q *Queries) CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error) {
 	row := q.db.QueryRow(ctx, createSyncConflict,
 		arg.ID,
@@ -138,19 +136,8 @@ type GetIdempotencyKeyParams struct {
 	StoreID  pgtype.UUID
 }
 
-// §8.5.1 request-level idempotency.
-//
-// This table is deliberately SEPARATE from the sync op_id mechanism (§8.5.2). Sharing a
-// key space between them is a silent data-loss bug: /sync/push is one endpoint, so
-// reusing a per-op id as the Idempotency-Key header would match a stored row and return
-// the first batch's entire response.
-// Scoped by store_id on purpose. (key, endpoint) is globally unique, but the CALLER is
-// identified by the bearer token, so the lookup must not let one tenant present another
-// tenant's key and receive that tenant's stored response body.
-//
-// IS NOT DISTINCT FROM rather than `=`: public signup has no tenant, so its rows carry a
-// NULL store_id and a zero-uuid lookup has to match them. `= NULL` never matches, which is
-// why this cannot be written as an equality.
+// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
+// IS NOT DISTINCT FROM matches NULL store_id rows for pre-tenant signup.
 func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error) {
 	row := q.db.QueryRow(ctx, getIdempotencyKey, arg.Key, arg.Endpoint, arg.StoreID)
 	var i IdempotencyKey

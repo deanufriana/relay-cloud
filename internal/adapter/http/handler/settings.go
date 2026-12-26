@@ -5,9 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/usecase"
 )
 
 // SettingsHandler serves GET /settings and PATCH /settings (§9.9).

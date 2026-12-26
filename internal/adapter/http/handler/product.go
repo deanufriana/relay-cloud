@@ -13,11 +13,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/dto"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/usecase"
 )
 
 // ProductHandler serves §9.5.
@@ -27,15 +27,16 @@ type ProductHandler struct {
 	idem       *usecase.IdempotencyGuard
 	maxExcel   int64
 	maxPerPage int
+	urlFor     func(string) string
 }
 
 // NewProductHandler builds the handler.
 func NewProductHandler(
 	products usecase.ProductUsecase, stock usecase.StockUsecase, idem *usecase.IdempotencyGuard,
-	maxExcel int64, maxPerPage int,
+	maxExcel int64, maxPerPage int, urlFor func(string) string,
 ) *ProductHandler {
 	return &ProductHandler{
-		products: products, stock: stock, idem: idem, maxExcel: maxExcel, maxPerPage: maxPerPage,
+		products: products, stock: stock, idem: idem, maxExcel: maxExcel, maxPerPage: maxPerPage, urlFor: urlFor,
 	}
 }
 
@@ -79,7 +80,7 @@ func (h *ProductHandler) List(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{
-		Data: dto.ProductsFromForRole(page.Items, actor.Role),
+		Data: signProductImages(dto.ProductsFromForRole(page.Items, actor.Role), h.urlFor),
 		Meta: httpx.Meta{
 			Page: page.Page, PerPage: page.PerPage,
 			Total: page.Total, TotalPages: page.TotalPages,
@@ -98,7 +99,7 @@ func (h *ProductHandler) LowStock(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: dto.ProductsFromForRole(items, actor.Role)})
+	c.JSON(http.StatusOK, httpx.Envelope[dto.ProductResponse]{Data: signProductImages(dto.ProductsFromForRole(items, actor.Role), h.urlFor)})
 }
 
 // LookupGlobal handles GET /products/lookup.
@@ -133,7 +134,7 @@ func (h *ProductHandler) Get(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, dto.ProductFromForRole(p, actor.Role))
+	httpx.OK(c, signProductImage(dto.ProductFromForRole(p, actor.Role), h.urlFor))
 }
 
 // Create handles POST /products.
@@ -175,7 +176,7 @@ func (h *ProductHandler) Create(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusCreated, dto.ProductFromForRole(created, actor.Role), nil
+		return http.StatusCreated, signProductImage(dto.ProductFromForRole(created, actor.Role), h.urlFor), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -252,7 +253,7 @@ func (h *ProductHandler) Update(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusOK, dto.ProductFromForRole(updated, actor.Role), nil
+		return http.StatusOK, signProductImage(dto.ProductFromForRole(updated, actor.Role), h.urlFor), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -313,7 +314,7 @@ func (h *ProductHandler) StockAdjust(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return http.StatusOK, dto.ProductFromForRole(p, actor.Role), nil
+		return http.StatusOK, signProductImage(dto.ProductFromForRole(p, actor.Role), h.urlFor), nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)

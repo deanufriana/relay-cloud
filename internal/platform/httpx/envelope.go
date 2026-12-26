@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // Meta is the pagination block (§8.1, §8.4). Total and TotalPages omit omitempty so 0 is explicit.

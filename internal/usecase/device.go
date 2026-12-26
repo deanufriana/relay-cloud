@@ -9,8 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 // RegisterDeviceInput describes a POS terminal registering for offline sync (§9.11).

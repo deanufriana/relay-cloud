@@ -1,5 +1,4 @@
--- Catalogue CRUD (§9.4). Lists use offset pagination; the lists are small and slow
--- changing, so page numbers are genuinely useful to a human (§8.4).
+-- Catalogue CRUD (§9.4, offset pagination §8.4).
 
 -- name: CreateCategory :one
 INSERT INTO categories (id, store_id, name, slug)
@@ -35,8 +34,7 @@ UPDATE categories SET name = $3, updated_at = now()
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING *;
 
--- A soft delete must publish a tombstone to offline devices: the row survives with a FRESH
--- server_seq so the change feed can propagate the deletion (§7.4).
+-- Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 -- name: SoftDeleteCategory :one
 UPDATE categories SET deleted_at = now(), is_active = false,
   server_seq = nextval('global_seq'), updated_at = now()

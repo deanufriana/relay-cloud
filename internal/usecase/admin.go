@@ -6,9 +6,9 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/repository"
 )
 
 // Super Admin surface (BR-002, BR-003, BR-005, BR-006); every write is audited.

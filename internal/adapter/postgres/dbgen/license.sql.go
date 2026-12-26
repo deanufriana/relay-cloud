@@ -133,8 +133,6 @@ WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
 LIMIT 1
 `
 
-// The one live licence for a store: not revoked, not deleted. NULL means "never had one",
-// which is what makes the 30-day trial an insert rather than a special case.
 func (q *Queries) GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error) {
 	row := q.db.QueryRow(ctx, getLiveLicense, storeID)
 	var i License
@@ -220,8 +218,7 @@ type RedeemLicenseKeyParams struct {
 	UsedStoreID pgtype.UUID
 }
 
-// The WHERE is the single-use guarantee: two concurrent redemptions make one of them return no
-// rows rather than both succeeding.
+// WHERE used_at IS NULL enforces single-use redemption.
 func (q *Queries) RedeemLicenseKey(ctx context.Context, arg RedeemLicenseKeyParams) (LicenseKey, error) {
 	row := q.db.QueryRow(ctx, redeemLicenseKey, arg.KeyHash, arg.UsedStoreID)
 	var i LicenseKey
@@ -258,8 +255,6 @@ type RenewLicenseParams struct {
 	StoreID     pgtype.UUID
 }
 
-// An upgrade or a renewal is an update of the same row, so the seats a store already holds
-// are never orphaned and `expires_at` only ever moves forward.
 func (q *Queries) RenewLicense(ctx context.Context, arg RenewLicenseParams) (License, error) {
 	row := q.db.QueryRow(ctx, renewLicense,
 		arg.Plan,
@@ -310,8 +305,6 @@ type UpsertSeatParams struct {
 	DeviceID  pgtype.UUID
 }
 
-// A terminal holding a seat already is not a new seat: this is what makes checking the
-// licence idempotent, so a till that boots fifty times a day still counts once.
 func (q *Queries) UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error) {
 	row := q.db.QueryRow(ctx, upsertSeat,
 		arg.ID,

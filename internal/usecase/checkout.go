@@ -9,10 +9,10 @@ import (
 	"strings"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
-	"gitlab.com/pos-system3031735/server/internal/pkg/money"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/pkg/money"
+	"relay-cloud/internal/repository"
 )
 
 // TxnUsecase covers §6.1, §6.2 and §9.7.

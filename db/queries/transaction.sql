@@ -1,9 +1,7 @@
--- Transactions (§6.1, §7.7) and the invoice counter that makes numbers unique even when
--- two terminals are offline.
+-- Transactions (§6.1, §7.7) and invoice counters (§7.3).
 
 -- name: NextInvoiceNumber :one
--- The counter row is the lock point for §7.3. ON CONFLICT DO UPDATE ... RETURNING takes a
--- row lock, so two concurrent checkouts cannot be handed the same number.
+-- ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
 INSERT INTO invoice_counters (store_id, period_key, prefix, last_number)
 VALUES ($1, $2, $3, 1)
 ON CONFLICT (store_id, period_key, prefix)
@@ -96,8 +94,7 @@ WHERE store_id = sqlc.arg('store_id')::uuid AND id = sqlc.arg('txn_id')::uuid
 RETURNING *;
 
 -- name: IncrementRefundedQty :one
--- The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
--- no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
+-- WHERE guard prevents refunding more than qty sold.
 UPDATE transaction_items SET refunded_qty = refunded_qty + sqlc.arg('qty')::integer
 WHERE store_id = sqlc.arg('store_id')::uuid
   AND id = sqlc.arg('item_id')::uuid
@@ -117,8 +114,7 @@ SELECT * FROM transaction_refunds
 WHERE store_id = $1 AND transaction_id = $2
 ORDER BY created_at, id;
 
--- §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
--- supporting index (store_id, business_date DESC, id DESC).
+-- §8.4 keyset pagination matching (store_id, business_date DESC, id DESC).
 -- name: ListTransactions :many
 SELECT t.*
 FROM transactions t
@@ -153,12 +149,11 @@ WHERE t.store_id = sqlc.arg('store_id')
   AND t.business_date = sqlc.arg('day')::date;
 
 -- name: SumPaidCashInSeqBracket :one
--- §6.7: the Z-report brackets cash by server_seq, not by wall clock, so a sale that arrives
--- late cannot silently skew the variance.
+-- §6.7: bracket by server_seq, not wall clock.
 SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
 FROM transactions t
 WHERE t.store_id = sqlc.arg('store_id')
-  AND t.status = 'paid'
+  AND t.status IN ('paid', 'partial_refund', 'refunded')
   AND t.payment_method = 'cash'
   AND t.device_id = sqlc.arg('device_id')::uuid
   AND t.server_seq > sqlc.arg('open_seq')::bigint
@@ -168,7 +163,7 @@ WHERE t.store_id = sqlc.arg('store_id')
 SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
 FROM transactions t
 WHERE t.store_id = sqlc.arg('store_id')
-  AND t.status = 'paid'
+  AND t.status IN ('paid', 'partial_refund', 'refunded')
   AND t.payment_method = 'qris'
   AND t.device_id = sqlc.arg('device_id')::uuid
   AND t.server_seq > sqlc.arg('open_seq')::bigint
@@ -181,9 +176,6 @@ WHERE r.store_id = sqlc.arg('store_id')
   AND r.refunded_by = sqlc.arg('actor_id')::uuid
   AND r.business_date = sqlc.arg('day')::date;
 
--- Refund completion is decided by refunded_qty on every line, not by the shape of the
--- request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
---
 -- name: RefundCompletionStatus :one
 SELECT CASE
          WHEN count(*) = 0 THEN 'refunded'

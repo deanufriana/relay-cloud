@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/db"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/db"
 )
 
 func main() {

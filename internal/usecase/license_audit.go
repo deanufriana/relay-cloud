@@ -10,8 +10,8 @@ import (
 	"strings"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 func newActivationKey() (raw, hash string, err error) {

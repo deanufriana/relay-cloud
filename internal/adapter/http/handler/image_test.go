@@ -84,3 +84,22 @@ func TestSVGIsNeverAcceptedAsAProductImage(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveImageURL(t *testing.T) {
+	signer := func(key string) string { return "/media/" + key + "?sig=abc" }
+	tests := []struct {
+		raw  string
+		want string
+	}{
+		{"", ""},
+		{"products/abc.jpg", "/media/products/abc.jpg?sig=abc"},
+		{"/media/already-signed.jpg?sig=1", "/media/already-signed.jpg?sig=1"},
+		{"https://cdn.example.com/a.jpg", "https://cdn.example.com/a.jpg"},
+		{"http://cdn.example.com/a.jpg", "http://cdn.example.com/a.jpg"},
+		{"data:image/png;base64,abc", "data:image/png;base64,abc"},
+	}
+	for _, tc := range tests {
+		require.Equal(t, tc.want, resolveImageURL(tc.raw, signer))
+	}
+	require.Equal(t, "products/abc.jpg", resolveImageURL("products/abc.jpg", nil))
+}

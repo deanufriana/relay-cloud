@@ -6,8 +6,8 @@ import (
 	"strings"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 // ProductUsecase covers §9.5 apart from stock movement, which lives on StockUsecase.

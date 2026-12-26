@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/db"
-	"gitlab.com/pos-system3031735/server/internal/platform/logger"
+	"relay-cloud/internal/adapter/postgres"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/db"
+	"relay-cloud/internal/platform/logger"
 )
 
 func main() {

@@ -5,14 +5,16 @@ import (
 	"cmp"
 	"io"
 	"path"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/platform/storage"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/dto"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/platform/storage"
+	"relay-cloud/internal/usecase"
 )
 
 // ImageHandler serves product image uploads (deviation from §9; see README).
@@ -102,6 +104,29 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 
 func productSummary(p domain.Product) gin.H {
 	return gin.H{"id": p.ID, "imageUrl": p.ImageURL}
+}
+
+func resolveImageURL(raw string, urlFor func(string) string) string {
+	if raw == "" || urlFor == nil {
+		return raw
+	}
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") ||
+		strings.HasPrefix(raw, "data:") || strings.HasPrefix(raw, "/") {
+		return raw
+	}
+	return urlFor(raw)
+}
+
+func signProductImage(p dto.ProductResponse, urlFor func(string) string) dto.ProductResponse {
+	p.ImageURL = resolveImageURL(p.ImageURL, urlFor)
+	return p
+}
+
+func signProductImages(items []dto.ProductResponse, urlFor func(string) string) []dto.ProductResponse {
+	for i := range items {
+		items[i].ImageURL = resolveImageURL(items[i].ImageURL, urlFor)
+	}
+	return items
 }
 
 // DetectImageExtension sniffs magic bytes; SVG is excluded to prevent script hosting.

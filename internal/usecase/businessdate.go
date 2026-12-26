@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // MaxBusinessDateAgeDays caps offline backdating at 365 days (deviates from §6.5's 90 days;

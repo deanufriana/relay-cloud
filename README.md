@@ -8,11 +8,11 @@ See [`docs/README.md`](docs/README.md) for the index of all docs and their statu
 ## Status
 
 Phases 0–2 of §13 plus portal-enablement Phases A–D (live signup/trial, Super Admin console API,
-reporting, and terminal registration/listing) are implemented. Phase E (production hardening),
-customers CRUD (§9.6), expenses (§9.8), and cash sessions/Z-report (§6.7) are not built yet.
+reporting, and terminal registration/listing) and Offline Invoice Blocks (§7.3) are implemented.
+Phase E (production hardening), customers CRUD (§9.6), and expenses (§9.8) are not built yet.
 
-Open engineering items — coverage strategy, known caveats, security follow-ups, and the console
-pages whose endpoints already exist — are collected in
+Open engineering items — coverage strategy, known caveats, security follow-ups, and remaining
+export/test gaps — are collected in
 [`docs/plan/ENGINEERING-BACKLOG.md`](docs/plan/ENGINEERING-BACKLOG.md).
 
 | Area | State |
@@ -23,7 +23,7 @@ pages whose endpoints already exist — are collected in
 | Stores, store profile, invoice-template guards | done |
 | Users and store memberships, RBAC | done |
 | Health, readiness, metrics, signed media | done |
-| Desktop updater: public `latest.json` + immutable versioned artifacts | server side done, off unless `UPDATE_DIR` is set; no release published yet ([task](docs/plan/TASK-UPDATER-SERVER.md)) |
+| Desktop updater: public `latest.json` + immutable versioned artifacts | desktop releases use GitHub Releases (`relay-pos-releases`); optional Go `UPDATE_DIR` static route remains off by default |
 | Categories and units CRUD (§9.4) | done |
 | Products CRUD, low stock, delete, stock ledger (§9.5) | done |
 | Stock adjust through the ledger, with idempotency (§9.5) | done |
@@ -33,6 +33,7 @@ pages whose endpoints already exist — are collected in
 | `GET`/`PATCH /settings`, the tax and printer setup screen (§9.9) | done |
 | Tax reduced to one knob; rounding expressed as a discount | done (deviation) |
 | Business-date resolution with store-timezone bucketing and clamping (§6.5) | done |
+| Offline invoice number blocks: allocate & commit with tail reclaim (§7.3) | done |
 | Void and partial/full refund, both posting to today (§6.2) | done |
 | Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
 | Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
@@ -41,7 +42,7 @@ pages whose endpoints already exist — are collected in
 | **Reports (Phase D)** | done: dashboard, sales trend, profit, payment/expense breakdown, top products, cashier/device performance, inventory value/alerts, multi-store dashboard/trend |
 | **Sync device registration & listing (§9.11)** | done: `POST /sync/devices/register`, `GET /sync/devices` (full delta sync feed scoped down) |
 | **Customers (§9.6)** | **not built**, 4 endpoints, no phase-2/3 exit criterion |
-| Expenses (§9.8), cash sessions & Z-report (§6.7) | not started (phase 4) |
+| Expenses (§9.8) | not started (phase 4) |
 | Tenant scope: `X-Store-Id` documented on every store-scoped operation, cross-tenant tests | done (portal Phase A) |
 
 ## Running it
@@ -412,4 +413,4 @@ Added in Phase D:
   and cannot be verified server-side, so it is gated on `clientCreatedAt` being present and left
   auditable rather than treated as proof; `MovementOfflineSync` already existed in the stock
   writer and was unreachable, so this needed no new persistence.
-- **Phase 4**: expenses (§9.8), cash sessions and the Z-report (§6.7).
+- **Phase 4**: expenses (§9.8).

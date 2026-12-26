@@ -8,14 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	httpapi "gitlab.com/pos-system3031735/server/internal/adapter/http"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/platform/license"
-	"gitlab.com/pos-system3031735/server/internal/platform/storage"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	httpapi "relay-cloud/internal/adapter/http"
+	"relay-cloud/internal/adapter/http/handler"
+	"relay-cloud/internal/adapter/postgres"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/platform/license"
+	"relay-cloud/internal/platform/storage"
+	"relay-cloud/internal/usecase"
 )
 
 const specFile = "docs/openapi.yaml"
@@ -66,24 +66,26 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 			RefreshTTL:        cfg.Auth.RefreshTTL,
 			CredentialTTL:     cfg.Sync.CredentialTTL,
 		}),
-		Store:       usecase.NewStoreService(repos, dbx),
-		User:        usecase.NewUserService(repos, tokens),
-		Catalogue:   usecase.NewCatalogueService(repos),
-		Product:     productSvc,
-		Stock:       usecase.NewStockService(repos, dbx),
-		Txn:         usecase.NewTxnService(repos),
-		Settings:    usecase.NewSettingsService(repos, dbx),
-		License:     usecase.NewLicenseService(repos, dbx, signer, nil),
-		Admin:       usecase.NewAdminService(repos, dbx, tokens),
-		Report:      usecase.NewReportService(repos),
-		Device:      usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),
-		Idem:        usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
-		Member:      dbx.MemberRoleLookup(),
-		Health:      handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),
-		Metrics:     handler.NewMetricsHandler(metrics.Render),
-		Media:       handler.NewMediaHandler(disk),
-		Images:      handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
-		MetricsR:    metrics,
-		OpenAPISpec: httpapi.LocalSpecFile(specFile),
+		Store:        usecase.NewStoreService(repos, dbx),
+		User:         usecase.NewUserService(repos, tokens),
+		Catalogue:    usecase.NewCatalogueService(repos),
+		Product:      productSvc,
+		Stock:        usecase.NewStockService(repos, dbx),
+		Txn:          usecase.NewTxnService(repos),
+		Settings:     usecase.NewSettingsService(repos, dbx),
+		License:      usecase.NewLicenseService(repos, dbx, signer, nil),
+		Admin:        usecase.NewAdminService(repos, dbx, tokens),
+		Report:       usecase.NewReportService(repos),
+		Device:       usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),
+		InvoiceBlock: usecase.NewInvoiceBlockService(repos, dbx),
+		Idem:         usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
+		Member:       dbx.MemberRoleLookup(),
+		Health:       handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),
+		Metrics:      handler.NewMetricsHandler(metrics.Render),
+		Media:        handler.NewMediaHandler(disk),
+		Images:       handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
+		MediaURLFor:  disk.URLFor,
+		MetricsR:     metrics,
+		OpenAPISpec:  httpapi.LocalSpecFile(specFile),
 	}, dbx, nil
 }

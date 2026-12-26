@@ -11,10 +11,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	httpapi "gitlab.com/pos-system3031735/server/internal/adapter/http"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
+	httpapi "relay-cloud/internal/adapter/http"
+	"relay-cloud/internal/adapter/http/handler"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/httpx"
 )
 
 // specPath is the SOURCE of the contract: `docs/openapi.yaml`. The Dockerfile copies it to

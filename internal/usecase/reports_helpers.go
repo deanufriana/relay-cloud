@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // store loads the store the report is about, so a report can never be built for a store the

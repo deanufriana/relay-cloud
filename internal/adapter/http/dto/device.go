@@ -3,8 +3,8 @@ package dto
 import (
 	"time"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/usecase"
 )
 
 // RegisterDeviceRequest registers a POS terminal idempotently (§9.11).

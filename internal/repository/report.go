@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // ReportRepo is the read-only reporting surface (§9.10, BR-007).

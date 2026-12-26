@@ -4,6 +4,25 @@ import type { ApiProblem, FieldError } from "@/lib/types";
 
 export const isMockMode = import.meta.env.VITE_USE_MOCK === "true";
 
+/** Resolves a server-relative `/media/...` URL against `brand.apiBase`'s origin when cross-origin. */
+export function resolveMediaUrl(url: string | undefined): string {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
+    return url;
+  }
+  if (
+    url.startsWith("/") &&
+    (brand.apiBase.startsWith("http://") || brand.apiBase.startsWith("https://"))
+  ) {
+    try {
+      return `${new URL(brand.apiBase).origin}${url}`;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;

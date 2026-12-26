@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/validation"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/validation"
+	"relay-cloud/internal/repository"
 )
 
 // ForgotPassword returns 501 because v1 has no SMTP transport (§3).

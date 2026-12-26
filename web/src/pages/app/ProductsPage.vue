@@ -20,7 +20,7 @@ import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
-import { ApiError, isMockMode } from "@/lib/api";
+import { ApiError, isMockMode, resolveMediaUrl } from "@/lib/api";
 import { brand } from "@/config/brand";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/utils";
 import type {
@@ -529,7 +529,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               <div class="flex items-center gap-3">
                 <img
                   v-if="p.imageUrl"
-                  :src="p.imageUrl"
+                  :src="resolveMediaUrl(p.imageUrl)"
                   :alt="p.name"
                   class="h-9 w-9 rounded-sm border border-border object-cover shrink-0"
                 />

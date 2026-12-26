@@ -71,6 +71,7 @@ export interface Envelope<T> {
     total: number;
     totalPages: number;
     hasMore: boolean;
+    nextCursor?: string;
   };
 }
 

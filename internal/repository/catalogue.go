@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // CategoryRepo is the full CRUD for categories (§9.4).

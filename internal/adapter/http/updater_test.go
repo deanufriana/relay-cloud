@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
+	"relay-cloud/internal/adapter/http/handler"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/httpx"
 )
 
 // updaterRouter builds the real router with UPDATE_DIR set. The updater routes are public,

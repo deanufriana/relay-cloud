@@ -1,4 +1,4 @@
-module gitlab.com/pos-system3031735/server
+module relay-cloud
 
 go 1.27.0
 

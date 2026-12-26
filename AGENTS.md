@@ -4,7 +4,7 @@ Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the RelayPOS 
 
 ## Canonical naming glossary
 
-- **RelayPOS** is the product brand (legacy code, Go module `gitlab.com/pos-system3031735/server`, and DB name `senjapos` stay as-is — do not rename unless explicitly asked; default `JWT_ISSUER` is `relaypos`).
+- **RelayPOS** is the product brand (Go module is `relay-cloud`; legacy DB name `senjapos` stays as-is unless explicitly asked; default `JWT_ISSUER` is `relaypos`).
 - **`relay-cloud`** is this monorepo (formerly `server`).
 - **`web/`** is the Vue 3 web portal & landing page (formerly `apps/web-portal`).
 - **`relay-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
@@ -226,5 +226,6 @@ not config — §6.5's 90 days silently capped offline duration.
 QRIS is _not_ dead code and must not be deleted again: it is modelled as
 `money.PaymentMethod`, and the static-QR behaviour lives in the checkout pipeline.
 
-Schema tables `cash_sessions`, `invoice_counters`, `number_blocks` and `expenses` have no
-queries yet. **This is phase-4/6 work the PRD mandates, not bloat** — leave them alone.
+Schema table `expenses` has no queries yet (**phase-4 work, not bloat** — leave it alone).
+`cash_sessions` is intentionally unused (dropped from scope; kept in `0001_init.up.sql` for
+migration history). `invoice_counters` and `number_blocks` now have queries.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 // StockUsecase handles non-sale stock mutations via StockRepo.ApplyStockChange (§9.5).

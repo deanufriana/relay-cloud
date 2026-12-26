@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"slices"
+	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/money"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/pkg/money"
+	"relay-cloud/internal/repository"
 )
 
 // SettingsUsecase is GET /settings and PATCH /settings (§9.9).
@@ -221,6 +223,27 @@ func (s *settingsService) Update(
 		return SettingsView{}, domain.NewValidation("unsupported paper size",
 			domain.FieldError{Field: "paperSize", Message: domain.PaperSizes[0] + ", " +
 				domain.PaperSizes[1] + " or " + domain.PaperSizes[2]})
+	}
+	if patch.Timezone != nil {
+		if _, err := time.LoadLocation(*patch.Timezone); err != nil {
+			return SettingsView{}, domain.NewValidation("unknown timezone",
+				domain.FieldError{Field: "timezone", Message: *patch.Timezone})
+		}
+	}
+	if patch.InvoiceFormat != nil {
+		current, err := s.repos.Store.Get(ctx, actor.StoreID)
+		if err != nil {
+			return SettingsView{}, err
+		}
+		if *patch.InvoiceFormat != current.InvoiceFormat {
+			if err := invoice.Validate(*patch.InvoiceFormat); err != nil {
+				return SettingsView{}, domain.NewValidation("invalid invoice format",
+					domain.FieldError{Field: "invoiceFormat", Message: err.Error()})
+			}
+			if err := assertInvoiceShapeCompatible(ctx, s.repos.Store, actor.StoreID, *patch.InvoiceFormat); err != nil {
+				return SettingsView{}, err
+			}
+		}
 	}
 	if patch.OnExceed != nil && *patch.OnExceed != "warn" && *patch.OnExceed != "block" {
 		return SettingsView{}, domain.NewValidation("unsupported offline policy",

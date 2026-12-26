@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // Reporting (PRD-BACKEND-PORTAL-ENABLEMENT BR-007). The numbers here are checked against what

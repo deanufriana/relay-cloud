@@ -12,10 +12,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/handler"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/dto"
+	"relay-cloud/internal/adapter/http/handler"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/usecase"
 )
 
 type mockProductUsecase struct {
@@ -34,7 +34,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	t.Run("returns 400 when barcode is missing or empty", func(t *testing.T) {
-		h := handler.NewProductHandler(&mockProductUsecase{}, nil, nil, 10<<20, 100)
+		h := handler.NewProductHandler(&mockProductUsecase{}, nil, nil, 10<<20, 100, nil)
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -52,7 +52,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 				return domain.GlobalProduct{}, domain.ErrNotFound
 			},
 		}
-		h := handler.NewProductHandler(mockUC, nil, nil, 10<<20, 100)
+		h := handler.NewProductHandler(mockUC, nil, nil, 10<<20, 100, nil)
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -76,7 +76,7 @@ func TestProductHandler_LookupGlobal(t *testing.T) {
 				}, nil
 			},
 		}
-		h := handler.NewProductHandler(mockUC, nil, nil, 10<<20, 100)
+		h := handler.NewProductHandler(mockUC, nil, nil, 10<<20, 100, nil)
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)

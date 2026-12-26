@@ -122,19 +122,11 @@ All fixed and covered. Listed because each was invisible to the suite before the
 
 ## 4. Product gaps — the backend exists, the console does not
 
-Phases C and D built the endpoints; nothing in `web/` uses them yet.
-(Historically referenced as `apps/web-portal`; some console pages still wait to be wired.) In value order:
+Most portal screens (Reports, Licence, Super Admin console, and Devices) are now wired in `web/`.
+The remaining gap is:
 
-1. **Reports** — `/reports/dashboard` plus sales trend, profit, payment/expense breakdown, top
-   products, inventory value/alerts. The dashboard already exists in a basic form; the rest is one
-   screen with tabs. This is the largest amount of already-built backend with no UI.
-2. **Licence** — `GET /stores/{id}/license` for an owner (no device id), with the state ladder and
-   the trial countdown. The owner currently cannot see their own licence anywhere.
-3. **Super Admin console** — the tenant directory, licence assign/revoke, seat release, audit tail,
-   key history. All ten endpoints exist and are tested; the UI is the only missing part.
-4. **Devices** — `/sync/devices` plus the admin equivalents.
-5. **`/reports/export`** — still serves the pre-existing sales/inventory implementation; profit and
-   expenses do not route through the new reporting code. Either wire it or remove the types it
+1. **`/reports/export`** — profit and expenses do not route through the new reporting code (only
+   `/products/export` and `/transactions/export` exist). Either wire it or remove the types it
    claims to support.
 
 ---
@@ -143,25 +135,19 @@ Phases C and D built the endpoints; nothing in `web/` uses them yet.
 
 Ordered by what I would fix first.
 
-1. **Refresh token cookie (done).** Browser sessions now use an `HttpOnly`, `SameSite=Lax`
-   `relay_refresh` cookie (`Secure` in production) with double-submit `relay_csrf` / `X-CSRF-Token`
-   CSRF protection; `refreshToken` is no longer stored in `localStorage`. Desktop `relay-pos` keeps
-   the JSON body contract for compatibility.
-2. **CORS for the Pages origin.** `CORS_ALLOWED_ORIGINS` must include
-   `https://pos-system3031735.gitlab.io`, or the deployed site loads and every request fails. The
-   dev box has 5173/5174; production needs the Pages host.
-3. **The updater routes are public and unauthenticated by design** (`/updates/*`). They serve tens
-   of megabytes per request with no rate limit. Bandwidth is the abuse surface, not data. Consider
-   a per-IP limit on `/updates/files/*` that is generous enough for a real download.
-4. **`/media/*` is public**, authorised by a signed URL rather than a bearer token (an `<img src>`
+1. **CORS for the production web portal origin.** `CORS_ALLOWED_ORIGINS` must include the
+   deployed web portal origin, or the deployed site loads and every request fails. The
+   dev box has 5173/5174; production needs the real portal host.
+2. **The updater routes are public and unauthenticated by design** (`/updates/*`). If `UPDATE_DIR`
+   is enabled, they serve tens of megabytes per request with no rate limit. Bandwidth is the abuse
+   surface, not data. Consider a per-IP limit on `/updates/files/*` that is generous enough for a
+   real download.
+3. **`/media/*` is public**, authorised by a signed URL rather than a bearer token (an `<img src>`
    cannot send a header). Worth an explicit decision recorded in the contract; today it is only in
    a code comment.
-5. **No release has been published for the updater.** Per `docs/plan/TASK-UPDATER-SERVER.md` there is no
-   signed artifact and no `latest.json`; the routes work and the app's "Periksa Pembaruan" still
-   installs nothing.
-6. **Password recovery is still `501`.** Honest, and it stays honest until there is a mail
+4. **Password recovery is still `501`.** Honest, and it stays honest until there is a mail
    transport. Do not add a "sent" message before then.
-7. **Rollout feature flags (deferred from Phase E).** Disable public registration and admin surfaces
+5. **Rollout feature flags (deferred from Phase E).** Disable public registration and admin surfaces
    without taking down POS sales/sync when needed.
 
 ---
@@ -175,38 +161,11 @@ Ordered by what I would fix first.
 2. **Golden files for exports.** CSV/XLSX column order is a contract with spreadsheets already on
    operators' desktops. The current test asserts a few headers; a golden file would catch a
    reordered column, which breaks an operator's formula silently.
-3. **The integration suite mutates its own database.** It creates stores, users and sales in the
-   database named by `TEST_DATABASE_URL`. That is correct for a throwaway CI service, and it is how
-   the dev database was polluted earlier in this project. `make test-integration` should refuse a
-   URL whose database name is not the expected test one, or print it loudly.
-
-   A concrete instance: `TestAdminDirectoryFiltersByLocation` asserted "exactly one Medan tenant",
-   which is true only on a fresh database — it passed in CI and failed the second time `make cover`
-   ran locally. It now scopes the query by the unique store name and asserts the location filter's
-   *behaviour* (every row matches, the elsewhere tenant is absent) rather than a row count. Any new
-   test that counts rows across the whole deployment has the same trap.
-4. **No test for `middleware.RateLimit`.** Login limiting is a security control and has no test.
-5. **`vp lint`'s oxlint plugin is disabled on this machine** (`vite.config.ts`). CI does run it;
-   worth confirming it passes there, because a locally-disabled rule is a rule nobody sees until a
-   red pipeline.
-6. **Web CI job (done).** `.github/workflows/ci.yml` now includes a `web` job running
-   `vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build`
-   on changes to `web/**`.
-
-7. **Local gates and CI disagreed, and the local one won.** `make lint` and the pre-commit hook
-   both printed a note and skipped golangci-lint when the binary was absent. The CI lint job had
-   therefore been red since the updater commit while every local commit reported "ok", and three
-   more findings from the coverage work landed on top. Both are strict now, the version is read
-   from `Makefile` so local and CI cannot drift, and `make tools` installs it. The lesson is
-   general: a gate that can quietly do nothing is a gate that will.
 
 ---
 
 ## 7. Code-shape notes (from the readability pass)
 
-- `usecase/admin.go` (1,208 lines) is the main large file where a reader loses their place. Split
-  along the existing section headers (types / queries / helpers) when next editing it; not worth
-  churn on its own. (`usecase/reports.go` has already been split with `usecase/reports_multi.go`.)
 - `db/queries/admin_store.sql` duplicates a ~40-line `WHERE` between the list and count queries
   because sqlc cannot share one. Both are exercised by tests; the comment says they must stay in
   step. A DB view would collapse it but adds a schema object for one file.
@@ -218,7 +177,6 @@ Ordered by what I would fix first.
 
 ## 8. Small things worth doing when nearby
 
-- `platform/db` now has unit tests passing under `make test` (expand edge cases if needed).
 - `platform/logger`: `parseLevel`, `With`, `From` (40–67%).
 - `handler/transaction.go` (85%) and `usecase/importexport.go` (86%) are close; a handful of branch
   cases each.

@@ -10,11 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
-	"gitlab.com/pos-system3031735/server/internal/platform/db"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/adapter/postgres/dbgen"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/platform/db"
+	"relay-cloud/internal/repository"
 )
 
 type txnRepo struct {

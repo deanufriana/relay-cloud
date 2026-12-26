@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // MultiStoreDashboard aggregates across the shops the caller is an ACTIVE OWNER of. Owner, not

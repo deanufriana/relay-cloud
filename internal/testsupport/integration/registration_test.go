@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"gitlab.com/pos-system3031735/server/internal/config"
+	"relay-cloud/internal/config"
 )
 
 // registerBody builds a valid public-signup body with unique handles.

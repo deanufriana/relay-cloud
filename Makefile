@@ -104,8 +104,25 @@ build:
 test:
 	go test ./cmd/... ./internal/... ./db/... -short
 
+## check-test-db: refuse to run destructive integration tests against a non-test DB
+check-test-db:
+	@if [ -n "$(TEST_DATABASE_URL)" ]; then \
+		db_name=$$(printf '%s' "$(TEST_DATABASE_URL)" | sed -E 's/\?.*$$//; s#.*/##'); \
+		case "$$db_name" in \
+			*test*|*TEST*) \
+				echo "Using TEST_DATABASE_URL database: $$db_name" ;; \
+			*) \
+				if [ "$(ALLOW_NON_TEST_DB)" != "1" ]; then \
+					echo "ERROR: TEST_DATABASE_URL targets '$$db_name', which does not look like a test database."; \
+					echo "Set ALLOW_NON_TEST_DB=1 to override if you are sure."; \
+					exit 1; \
+				fi; \
+				echo "WARNING: ALLOW_NON_TEST_DB=1 set; running against database '$$db_name'" ;; \
+		esac; \
+	fi
+
 ## test-integration: repository and HTTP tests against a real Postgres (testcontainers)
-test-integration:
+test-integration: check-test-db
 	go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m
 
 ## test-all: unit plus integration
@@ -113,7 +130,7 @@ test-all: test test-integration
 
 ## cover: combined coverage summary (unit + integration, generated code excluded)
 ## Needs TEST_DATABASE_URL, or Docker for testcontainers; see make test-integration.
-cover:
+cover: check-test-db
 	go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m \
 		-coverpkg=./internal/... -coverprofile=coverage.out
 	@# sqlc output is not ours to cover, and it drags the number down by ~1.3 points.

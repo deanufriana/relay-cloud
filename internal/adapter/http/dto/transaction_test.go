@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/adapter/http/dto"
+	"relay-cloud/internal/domain"
 )
 
 func TestTransactionFrom_ItemsSold(t *testing.T) {

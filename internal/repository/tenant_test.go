@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // storeScopeDecl declares where each repo method gets its storeID (§4.1.2).
@@ -118,6 +118,12 @@ var storeScopeDecl = map[string]struct {
 	"LicenseRepo.Renew":            {scopeParam, 1, "parameter is the store id"},
 	"LicenseRepo.Revoke":           {scopeParam, 1, "parameter is the store id"},
 	"LicenseRepo.CountSeats":       {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+
+	"NumberBlockRepo.Create":       {scopeEntity, 1, "domain.NumberBlock carries its own StoreID"},
+	"NumberBlockRepo.Get":          {scopeParam, 1, "params are (storeID, id)"},
+	"NumberBlockRepo.GetForUpdate": {scopeParam, 1, "params are (storeID, id)"},
+	"NumberBlockRepo.Commit":       {scopeParam, 1, "params are (storeID, id)"},
+	"NumberBlockRepo.ReclaimTail":  {scopeParam, 1, "parameter is the store id"},
 	"LicenseRepo.GetSeat":          {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
 	"LicenseRepo.UpsertSeat":       {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
 	"LicenseRepo.CreateKey":        {scopeNone, 0, "a key is global; it is not owned by a store until it is redeemed"},
@@ -145,6 +151,7 @@ func allRepoTypes() map[string]reflect.Type {
 		"StockRepo":           reflect.TypeFor[StockRepo](),
 		"IdempotencyRepo":     reflect.TypeFor[IdempotencyRepo](),
 		"LicenseRepo":         reflect.TypeFor[LicenseRepo](),
+		"NumberBlockRepo":     reflect.TypeFor[NumberBlockRepo](),
 	}
 }
 
@@ -218,6 +225,7 @@ func TestStoreScopedReposTakeContextFirst(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[StoreRepo](), reflect.TypeFor[UserRepo](), reflect.TypeFor[MemberRepo](),
 		reflect.TypeFor[DeviceRepo](), reflect.TypeFor[TokenRepo](), reflect.TypeFor[AuditRepo](),
+		reflect.TypeFor[NumberBlockRepo](),
 		reflect.TypeFor[SettingRepo](), reflect.TypeFor[CatalogueRepo](),
 		reflect.TypeFor[CategoryRepo](), reflect.TypeFor[UnitRepo](), reflect.TypeFor[ExpenseCategoryRepo](),
 		reflect.TypeFor[ProductRepo](), reflect.TypeFor[StockRepo](), reflect.TypeFor[IdempotencyRepo](),

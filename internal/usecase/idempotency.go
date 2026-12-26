@@ -11,9 +11,9 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/repository"
 )
 
 // IdempotencyGuard enforces HTTP Idempotency-Key (§8.5.1), separate from sync op_id (§8.5.2).

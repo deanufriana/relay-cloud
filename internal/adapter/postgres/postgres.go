@@ -6,9 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
-	"gitlab.com/pos-system3031735/server/internal/platform/db"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/adapter/postgres/dbgen"
+	"relay-cloud/internal/platform/db"
+	"relay-cloud/internal/repository"
 )
 
 // Aliases keep the mappers in convert.go readable.
@@ -62,6 +62,7 @@ func NewRepos(q db.Querier) repository.Repository {
 		License:         &licenseRepo{q: queries},
 		Admin:           &adminRepo{q: queries},
 		Report:          &reportRepo{q: queries},
+		NumberBlock:     &numberBlockRepo{q: queries},
 		Txn:             newTxnRepo(nil, queries), // nil pool forbids Checkout inside an outer tx
 	}
 }

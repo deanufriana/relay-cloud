@@ -3,7 +3,7 @@ package dto
 import (
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 type CategoryRequest struct {

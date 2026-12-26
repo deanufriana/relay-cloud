@@ -44,8 +44,6 @@ type ReportCashierPerformanceRow struct {
 	ItemsSold        int64
 }
 
-// The transaction snapshot carries cashier_name, so a renamed or deleted user does not rewrite
-// who sold what.
 func (q *Queries) ReportCashierPerformance(ctx context.Context, arg ReportCashierPerformanceParams) ([]ReportCashierPerformanceRow, error) {
 	rows, err := q.db.Query(ctx, reportCashierPerformance, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -96,7 +94,6 @@ type ReportDailySalesTotalRow struct {
 	ItemsSold        int64
 }
 
-// One day, for the dashboard's "today" card. Same void rule as everything else.
 func (q *Queries) ReportDailySalesTotal(ctx context.Context, arg ReportDailySalesTotalParams) (ReportDailySalesTotalRow, error) {
 	row := q.db.QueryRow(ctx, reportDailySalesTotal, arg.StoreID, arg.BusinessDate)
 	var i ReportDailySalesTotalRow
@@ -136,9 +133,6 @@ type ReportDevicePerformanceRow struct {
 	LastBusinessDate pgtype.Date
 }
 
-// Per terminal. device_id is nullable on transactions posted by a terminal that was deleted
-// afterwards, and those are reported under their own key rather than dropped: a sale with no
-// attributable terminal is exactly what an owner investigating a till wants to see.
 func (q *Queries) ReportDevicePerformance(ctx context.Context, arg ReportDevicePerformanceParams) ([]ReportDevicePerformanceRow, error) {
 	rows, err := q.db.Query(ctx, reportDevicePerformance, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -191,8 +185,6 @@ type ReportExpenseBreakdownRow struct {
 	ExpenseCount int64
 }
 
-// Percentage is of the period total, computed in the usecase from the rows rather than in SQL:
-// one division in one place is easier to keep correct than a window function nobody re-reads.
 func (q *Queries) ReportExpenseBreakdown(ctx context.Context, arg ReportExpenseBreakdownParams) ([]ReportExpenseBreakdownRow, error) {
 	rows, err := q.db.Query(ctx, reportExpenseBreakdown, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -325,8 +317,6 @@ type ReportInventoryAlertsRow struct {
 	AlertKind    string
 }
 
-// The three alert families in one pass and three disjoint buckets, ordered by severity here so
-// the caller cannot present them in the wrong order by accident.
 func (q *Queries) ReportInventoryAlerts(ctx context.Context, storeID pgtype.UUID) ([]ReportInventoryAlertsRow, error) {
 	rows, err := q.db.Query(ctx, reportInventoryAlerts, storeID)
 	if err != nil {
@@ -394,8 +384,7 @@ type ReportInventoryValueByCategoryRow struct {
 	OversoldCount int64
 }
 
-// stock * buy_price is the value of what is on the shelf at cost. Negative stock is reported as
-// it is: an offline oversell is a real gap (§7.7) and clamping it here would hide a debt.
+// Negative stock is kept as-is to surface offline oversells (§7.7).
 func (q *Queries) ReportInventoryValueByCategory(ctx context.Context, storeID pgtype.UUID) ([]ReportInventoryValueByCategoryRow, error) {
 	rows, err := q.db.Query(ctx, reportInventoryValueByCategory, storeID)
 	if err != nil {
@@ -459,9 +448,7 @@ type ReportMultiStoreTotalsRow struct {
 }
 
 // ------------------------------------------------------ multi-store (BR-007) --
-// Aggregated only across store ids the CALLER is an active owner of; the usecase resolves that
-// list first. A supplied store id is a filter, never an authorization, so a request that names a
-// shop the owner does not own gets a report over the shops they do.
+// Usecase must supply only store_ids the caller owns (BR-007).
 func (q *Queries) ReportMultiStoreTotals(ctx context.Context, arg ReportMultiStoreTotalsParams) ([]ReportMultiStoreTotalsRow, error) {
 	rows, err := q.db.Query(ctx, reportMultiStoreTotals, arg.StoreIds, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -575,8 +562,6 @@ type ReportPaymentBreakdownRow struct {
 	TaxTotal         int64
 }
 
-// Amount and count are separate columns and never combined into one number: "Rp 2.400.000" is
-// what the shop took, "1.200.000 in 4 sales" is what it means, and a reader needs both.
 func (q *Queries) ReportPaymentBreakdown(ctx context.Context, arg ReportPaymentBreakdownParams) ([]ReportPaymentBreakdownRow, error) {
 	rows, err := q.db.Query(ctx, reportPaymentBreakdown, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -629,8 +614,7 @@ type ReportRefundTotalsRow struct {
 	RefundCount  int64
 }
 
-// Refunds post to their own business_date, so they net in the period where the money came back,
-// not in the period of the original sale. Netting them into the sale would restate a closed day.
+// Refunds post to their own business_date so closed days are never restated.
 func (q *Queries) ReportRefundTotals(ctx context.Context, arg ReportRefundTotalsParams) (ReportRefundTotalsRow, error) {
 	row := q.db.QueryRow(ctx, reportRefundTotals, arg.StoreID, arg.FromDate, arg.ToDate)
 	var i ReportRefundTotalsRow
@@ -676,26 +660,7 @@ type ReportSalesTotalsRow struct {
 	Cogs             int64
 }
 
-// Reporting aggregates (§9.10, PRD-BACKEND-PORTAL-ENABLEMENT BR-007).
-//
-// Three rules every query in this file obeys, because breaking any of them silently produces a
-// number an owner will act on:
-//
-//  1. `business_date` is a DATE column already computed in the store's timezone at checkout, so
-//     an inclusive date range here is a range of BUSINESS days. No `created_at`, no timezone
-//     arithmetic in the query: a report that re-derives the store's day boundary will disagree
-//     with the till that produced the sale.
-//  2. Voided sales are excluded everywhere. A voided transaction is money that was handed back,
-//     and counting it as revenue overstates the day.
-//  3. COGS is `sum(buy_price * qty)` from the line items, not from the current product row. The
-//     line item snapshots the buy price at the moment of sale; a product repriced today must not
-//     rewrite last month's profit.
-//
-// Every query is a single bounded aggregation. There is no N+1 here and there must not be one:
-// a report that runs a query per row is a report that times out on a real shop.
-// One pass for every money column the period reports need. The item aggregate is a lateral join
-// so a transaction with no items (there should not be one, but a void does leave the row) cannot
-// drop the whole period out of the result.
+// Reporting aggregates (§9.10, BR-007). Always bucket on business_date, exclude voided sales, and use line-item buy_price snapshots.
 func (q *Queries) ReportSalesTotals(ctx context.Context, arg ReportSalesTotalsParams) (ReportSalesTotalsRow, error) {
 	row := q.db.QueryRow(ctx, reportSalesTotals, arg.StoreID, arg.FromDate, arg.ToDate)
 	var i ReportSalesTotalsRow
@@ -740,8 +705,7 @@ type ReportSalesTrendRow struct {
 	ItemsSold        int64
 }
 
-// Per-day rows for days that HAVE data. The usecase gap-fills, because a timeline that omits a
-// quiet Tuesday makes a chart draw a straight line through it.
+// Sparse per-day rows; gap-filled in the usecase.
 func (q *Queries) ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error) {
 	rows, err := q.db.Query(ctx, reportSalesTrend, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -807,11 +771,8 @@ type ReportTopProductsRow struct {
 	QtyRefunded int64
 }
 
-// Grouped by the snapshot, not by product_id: a product row can be soft-deleted and the sale
-// still happened, and grouping on the id would drop it out of history.
-// The refund is restricted to the SAME window as the sale. Summing every refund the item ever
-// had would let a refund from last month appear against this month's units sold, and could
-// report more refunded than sold for the period.
+// Grouped by line-item snapshot so soft-deleted products remain in history.
+// Keep refunds within the same business_date window as the sales.
 func (q *Queries) ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error) {
 	rows, err := q.db.Query(ctx, reportTopProducts,
 		arg.FromDate,

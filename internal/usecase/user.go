@@ -7,9 +7,9 @@ import (
 	"strings"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/validation"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/validation"
+	"relay-cloud/internal/repository"
 )
 
 // UserUsecase covers §9.3: users, their profiles and their store memberships.

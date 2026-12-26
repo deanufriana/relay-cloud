@@ -9,8 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInput) (*AuthResult, error) {

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/logger"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/logger"
 )
 
 type Pool = pgxpool.Pool

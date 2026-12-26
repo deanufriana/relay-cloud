@@ -9,10 +9,10 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
-	"gitlab.com/pos-system3031735/server/internal/pkg/money"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/pkg/money"
+	"relay-cloud/internal/repository"
 )
 
 // StoreUsecase covers §9.2 plus the invoice-template guards of §6.6.
@@ -183,7 +183,7 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 			return domain.Store{}, domain.NewValidation("invalid invoice format",
 				domain.FieldError{Field: "invoiceFormat", Message: err.Error()})
 		}
-		if err := s.assertInvoiceShapeCompatible(ctx, storeID, *in.InvoiceFormat); err != nil {
+		if err := assertInvoiceShapeCompatible(ctx, s.repos.Store, storeID, *in.InvoiceFormat); err != nil {
 			return domain.Store{}, err
 		}
 	}
@@ -194,8 +194,8 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 // assertInvoiceShapeCompatible compares the literal skeleton of the candidate template
 // against numbers already issued to this store. A change that would re-render existing
 // numbers differently is rejected as INVOICE_FORMAT_CONFLICT (§6.6 guard 2).
-func (s *storeService) assertInvoiceShapeCompatible(ctx context.Context, storeID uuid.UUID, format string) error {
-	samples, err := s.repos.Store.SampleInvoiceNos(ctx, storeID, 20)
+func assertInvoiceShapeCompatible(ctx context.Context, stores repository.StoreRepo, storeID uuid.UUID, format string) error {
+	samples, err := stores.SampleInvoiceNos(ctx, storeID, 20)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil // nothing issued yet: any valid template is safe

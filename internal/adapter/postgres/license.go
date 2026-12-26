@@ -5,9 +5,9 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/adapter/postgres/dbgen"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/repository"
 )
 
 type licenseRepo struct {

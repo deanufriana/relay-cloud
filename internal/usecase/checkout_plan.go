@@ -7,9 +7,9 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/money"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/money"
+	"relay-cloud/internal/repository"
 )
 
 // planInput holds pre-lock values for buildCheckoutPlan (§6.1) so pricing stays pure.

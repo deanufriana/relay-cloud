@@ -15,8 +15,7 @@ const countProductCodes = `-- name: CountProductCodes :one
 SELECT count(*) FROM products WHERE store_id = $1 AND deleted_at IS NULL
 `
 
-// §6.3: when the client omits the code the server generates BRG-%03d from this count and
-// retries on a unique violation.
+// §6.3: used to generate BRG-%03d when client omits code.
 func (q *Queries) CountProductCodes(ctx context.Context, storeID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countProductCodes, storeID)
 	var count int64
@@ -203,9 +202,7 @@ type FindStockInvariantBreachesRow struct {
 	Ledger  int64
 }
 
-// §11.5 invariant: products.stock must equal SUM(stock_movements.qty_delta) for EVERY
-// product. Doing it in one statement matters: streaming rows into Go to compare would be
-// both slower and exactly what §11.1 forbids.
+// §11.5 invariant: products.stock == SUM(stock_movements.qty_delta).
 func (q *Queries) FindStockInvariantBreaches(ctx context.Context, storeID pgtype.UUID) ([]FindStockInvariantBreachesRow, error) {
 	rows, err := q.db.Query(ctx, findStockInvariantBreaches, storeID)
 	if err != nil {
@@ -633,8 +630,7 @@ type ListOversoldProductsRow struct {
 	UnitName     pgtype.Text
 }
 
-// §7.7: stock can legitimately be negative after an offline oversell, and this is how the
-// owner reviews it.
+// Negative stock surfaces offline oversells (§7.7).
 func (q *Queries) ListOversoldProducts(ctx context.Context, arg ListOversoldProductsParams) ([]ListOversoldProductsRow, error) {
 	rows, err := q.db.Query(ctx, listOversoldProducts, arg.StoreID, arg.Limit)
 	if err != nil {
@@ -744,8 +740,6 @@ type ListProductsRow struct {
 	UnitName     pgtype.Text
 }
 
-// is_low_stock is computed here rather than in Go, so the list response needs no second
-// pass and the index on (store_id) WHERE deleted_at IS NULL AND is_active can serve it.
 func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error) {
 	rows, err := q.db.Query(ctx, listProducts,
 		arg.StoreID,
@@ -872,8 +866,7 @@ type LockProductsForUpdateRow struct {
 }
 
 // ------------------------------------------------------------ stock ledger --
-// §5.5.3: ascending id order is mandatory, not cosmetic. Without ORDER BY, Postgres
-// returns rows in plan order and two concurrent baskets can deadlock.
+// §5.5.3: ORDER BY id prevents deadlocks across concurrent baskets.
 func (q *Queries) LockProductsForUpdate(ctx context.Context, arg LockProductsForUpdateParams) ([]LockProductsForUpdateRow, error) {
 	rows, err := q.db.Query(ctx, lockProductsForUpdate, arg.StoreID, arg.Column2)
 	if err != nil {
@@ -915,8 +908,7 @@ type SetProductStockParams struct {
 	Stock   int32
 }
 
-// §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
-// with the same projected value that was written to stock_movements.stock_after.
+// §5.5: only place products.stock is mutated (matching stock_movements.stock_after).
 func (q *Queries) SetProductStock(ctx context.Context, arg SetProductStockParams) (Product, error) {
 	row := q.db.QueryRow(ctx, setProductStock, arg.StoreID, arg.ID, arg.Stock)
 	var i Product
@@ -976,8 +968,7 @@ type SoftDeleteProductParams struct {
 	ID      pgtype.UUID
 }
 
-// Soft delete only: line items carry their own snapshots, so historical receipts and
-// profit stay correct even if the product disappears (§6.3, §12.3).
+// Soft delete keeps line-item snapshots intact for history (§6.3).
 func (q *Queries) SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (Product, error) {
 	row := q.db.QueryRow(ctx, softDeleteProduct, arg.StoreID, arg.ID)
 	var i Product
@@ -1059,8 +1050,7 @@ type UpdateProductParams struct {
 	ProductID   pgtype.UUID
 }
 
-// NOTE: there is deliberately no `stock` parameter. Stock moves only through the
-// ledger (§5.5), so this query physically cannot write it (§9.5).
+// No stock param: stock moves only through the ledger (§5.5, §9.5).
 func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error) {
 	row := q.db.QueryRow(ctx, updateProduct,
 		arg.Code,

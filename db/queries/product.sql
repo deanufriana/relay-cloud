@@ -21,13 +21,10 @@ WHERE store_id = $1 AND lower(code) = lower($2) AND deleted_at IS NULL;
 SELECT * FROM products
 WHERE store_id = $1 AND barcode = $2 AND barcode <> '' AND deleted_at IS NULL;
 
--- §6.3: when the client omits the code the server generates BRG-%03d from this count and
--- retries on a unique violation.
+-- §6.3: used to generate BRG-%03d when client omits code.
 -- name: CountProductCodes :one
 SELECT count(*) FROM products WHERE store_id = $1 AND deleted_at IS NULL;
 
--- is_low_stock is computed here rather than in Go, so the list response needs no second
--- pass and the index on (store_id) WHERE deleted_at IS NULL AND is_active can serve it.
 -- name: ListProducts :many
 SELECT p.*, (p.stock < p.min_stock) AS is_low_stock,
   c.name AS category_name, c.slug AS category_slug,
@@ -85,8 +82,7 @@ ORDER BY (p.min_stock - p.stock) DESC, p.name
 LIMIT sqlc.arg('limit');
 
 -- name: UpdateProduct :one
--- NOTE: there is deliberately no `stock` parameter. Stock moves only through the
--- ledger (§5.5), so this query physically cannot write it (§9.5).
+-- No stock param: stock moves only through the ledger (§5.5, §9.5).
 UPDATE products SET
   code        = COALESCE(sqlc.narg('code'), code),
   barcode     = COALESCE(sqlc.narg('barcode'), barcode),
@@ -103,8 +99,7 @@ UPDATE products SET
 WHERE store_id = sqlc.arg('store_id') AND id = sqlc.arg('product_id') AND deleted_at IS NULL
 RETURNING *;
 
--- Soft delete only: line items carry their own snapshots, so historical receipts and
--- profit stay correct even if the product disappears (§6.3, §12.3).
+-- Soft delete keeps line-item snapshots intact for history (§6.3).
 -- name: SoftDeleteProduct :one
 UPDATE products SET deleted_at = now(), is_active = false,
   server_seq = nextval('global_seq'), updated_at = now()
@@ -121,8 +116,7 @@ WHERE t.store_id = sqlc.arg('store_id')
 
 -- ------------------------------------------------------------ stock ledger --
 
--- §5.5.3: ascending id order is mandatory, not cosmetic. Without ORDER BY, Postgres
--- returns rows in plan order and two concurrent baskets can deadlock.
+-- §5.5.3: ORDER BY id prevents deadlocks across concurrent baskets.
 -- name: LockProductsForUpdate :many
 SELECT id, name, code, stock, buy_price, sell_price, is_active, deleted_at
 FROM products
@@ -164,8 +158,7 @@ JOIN unnest(sqlc.arg('created_bys')::uuid[])      WITH ORDINALITY AS a_by(val, o
 JOIN unnest(sqlc.arg('device_ids')::uuid[])       WITH ORDINALITY AS a_dev(val, ord)   USING (ord)
 JOIN unnest(sqlc.arg('client_created_ats')::timestamptz[]) WITH ORDINALITY AS a_cat(val, ord) USING (ord);
 
--- §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
--- with the same projected value that was written to stock_movements.stock_after.
+-- §5.5: only place products.stock is mutated (matching stock_movements.stock_after).
 -- name: SetProductStock :one
 UPDATE products SET stock = $3, updated_at = now()
 WHERE store_id = $1 AND id = $2
@@ -193,8 +186,7 @@ FROM stock_movements
 WHERE store_id = sqlc.arg('store_id') AND product_id = sqlc.arg('product_id')::uuid;
 
 -- name: ListOversoldProducts :many
--- §7.7: stock can legitimately be negative after an offline oversell, and this is how the
--- owner reviews it.
+-- Negative stock surfaces offline oversells (§7.7).
 SELECT p.*, (p.stock < p.min_stock) AS is_low_stock, c.name AS category_name, u.name AS unit_name
 FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
@@ -209,9 +201,7 @@ SELECT count(*) AS items, COALESCE(sum(p.stock), 0)::bigint AS units,
   COALESCE(sum(p.stock * p.sell_price), 0)::bigint AS at_retail
 FROM products p
 WHERE p.store_id = sqlc.arg('store_id') AND p.deleted_at IS NULL;
--- §11.5 invariant: products.stock must equal SUM(stock_movements.qty_delta) for EVERY
--- product. Doing it in one statement matters: streaming rows into Go to compare would be
--- both slower and exactly what §11.1 forbids.
+-- §11.5 invariant: products.stock == SUM(stock_movements.qty_delta).
 -- name: FindStockInvariantBreaches :many
 SELECT p.id, p.code, p.name,
   p.stock AS counter,

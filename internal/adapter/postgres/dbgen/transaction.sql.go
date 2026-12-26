@@ -491,8 +491,7 @@ type IncrementRefundedQtyParams struct {
 	ItemID  pgtype.UUID
 }
 
-// The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
-// no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
+// WHERE guard prevents refunding more than qty sold.
 func (q *Queries) IncrementRefundedQty(ctx context.Context, arg IncrementRefundedQtyParams) (TransactionItem, error) {
 	row := q.db.QueryRow(ctx, incrementRefundedQty, arg.Qty, arg.StoreID, arg.ItemID)
 	var i TransactionItem
@@ -702,8 +701,7 @@ type ListTransactionsParams struct {
 	Limit         int32
 }
 
-// §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
-// supporting index (store_id, business_date DESC, id DESC).
+// §8.4 keyset pagination matching (store_id, business_date DESC, id DESC).
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
 	rows, err := q.db.Query(ctx, listTransactions,
 		arg.StoreID,
@@ -832,10 +830,8 @@ type NextInvoiceNumberParams struct {
 	Prefix    string
 }
 
-// Transactions (§6.1, §7.7) and the invoice counter that makes numbers unique even when
-// two terminals are offline.
-// The counter row is the lock point for §7.3. ON CONFLICT DO UPDATE ... RETURNING takes a
-// row lock, so two concurrent checkouts cannot be handed the same number.
+// Transactions (§6.1, §7.7) and invoice counters (§7.3).
+// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
 func (q *Queries) NextInvoiceNumber(ctx context.Context, arg NextInvoiceNumberParams) (int64, error) {
 	row := q.db.QueryRow(ctx, nextInvoiceNumber, arg.StoreID, arg.PeriodKey, arg.Prefix)
 	var last_number int64
@@ -858,8 +854,6 @@ type RefundCompletionStatusParams struct {
 	TxnID   pgtype.UUID
 }
 
-// Refund completion is decided by refunded_qty on every line, not by the shape of the
-// request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
 func (q *Queries) RefundCompletionStatus(ctx context.Context, arg RefundCompletionStatusParams) (string, error) {
 	row := q.db.QueryRow(ctx, refundCompletionStatus, arg.StoreID, arg.TxnID)
 	var status string
@@ -871,7 +865,7 @@ const sumPaidCashInSeqBracket = `-- name: SumPaidCashInSeqBracket :one
 SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
 FROM transactions t
 WHERE t.store_id = $1
-  AND t.status = 'paid'
+  AND t.status IN ('paid', 'partial_refund', 'refunded')
   AND t.payment_method = 'cash'
   AND t.device_id = $2::uuid
   AND t.server_seq > $3::bigint
@@ -885,8 +879,7 @@ type SumPaidCashInSeqBracketParams struct {
 	CloseSeq int64
 }
 
-// §6.7: the Z-report brackets cash by server_seq, not by wall clock, so a sale that arrives
-// late cannot silently skew the variance.
+// §6.7: bracket by server_seq, not wall clock.
 func (q *Queries) SumPaidCashInSeqBracket(ctx context.Context, arg SumPaidCashInSeqBracketParams) (int64, error) {
 	row := q.db.QueryRow(ctx, sumPaidCashInSeqBracket,
 		arg.StoreID,
@@ -903,7 +896,7 @@ const sumPaidQRISInSeqBracket = `-- name: SumPaidQRISInSeqBracket :one
 SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
 FROM transactions t
 WHERE t.store_id = $1
-  AND t.status = 'paid'
+  AND t.status IN ('paid', 'partial_refund', 'refunded')
   AND t.payment_method = 'qris'
   AND t.device_id = $2::uuid
   AND t.server_seq > $3::bigint

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const modulePath = "gitlab.com/pos-system3031735/server"
+const modulePath = "relay-cloud"
 
 var forbidden = map[string][]string{
 	"internal/domain":     {modulePath + "/internal/adapter"},

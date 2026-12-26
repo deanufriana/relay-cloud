@@ -97,8 +97,7 @@ type CreateCategoryParams struct {
 	Slug    string
 }
 
-// Catalogue CRUD (§9.4). Lists use offset pagination; the lists are small and slow
-// changing, so page numbers are genuinely useful to a human (§8.4).
+// Catalogue CRUD (§9.4, offset pagination §8.4).
 func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error) {
 	row := q.db.QueryRow(ctx, createCategory,
 		arg.ID,
@@ -487,8 +486,7 @@ type SoftDeleteCategoryParams struct {
 	ID      pgtype.UUID
 }
 
-// A soft delete must publish a tombstone to offline devices: the row survives with a FRESH
-// server_seq so the change feed can propagate the deletion (§7.4).
+// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 func (q *Queries) SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error) {
 	row := q.db.QueryRow(ctx, softDeleteCategory, arg.StoreID, arg.ID)
 	var i Category

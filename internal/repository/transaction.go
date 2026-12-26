@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // TxnRepo is the sales ledger (§6.1, §6.2).

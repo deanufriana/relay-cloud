@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres/dbgen"
+	"relay-cloud/internal/adapter/postgres/dbgen"
 )
 
 type Maintenance struct {

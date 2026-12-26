@@ -4,7 +4,7 @@ import (
 	"context"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 // ActiveMembership is the narrow lookup the RequireStore middleware needs. It lives on

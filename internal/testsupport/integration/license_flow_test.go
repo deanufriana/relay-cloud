@@ -13,8 +13,8 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/usecase"
 )
 
 // Licence invariants: expired never blocks checkout; store always comes from the actor.

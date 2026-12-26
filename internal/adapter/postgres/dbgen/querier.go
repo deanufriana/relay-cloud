@@ -13,25 +13,17 @@ import (
 type Querier interface {
 	// §7.3 step 2: allocate [last+1 … last+count] in ONE transaction.
 	AllocateInvoiceBlock(ctx context.Context, arg AllocateInvoiceBlockParams) (int64, error)
+	CommitNumberBlock(ctx context.Context, arg CommitNumberBlockParams) (NumberBlock, error)
 	// §9.3: refuse to remove the last active owner of a store.
 	CountActiveOwners(ctx context.Context, storeID pgtype.UUID) (int64, error)
 	CountActiveSeats(ctx context.Context, licenseID pgtype.UUID) (int64, error)
-	// The count for the page metadata when the page itself is empty.
-	//
-	// count(*) OVER () in ListAdminStores rides along with the rows, which costs nothing on the
-	// normal path. It cannot answer an empty page though: no rows means no window value, and an empty
-	// page is the common case for a search that matches nothing. So the fallback is this query.
-	//
-	// The filter here MUST stay identical to the one above. Postgres has no way to share a WHERE
-	// between two statements, so "keep them in step" is the whole contract; the test asserts the two
-	// agree on an empty result.
+	// Fallback count for empty pages; WHERE clause must match ListAdminStores.
 	CountAdminStores(ctx context.Context, arg CountAdminStoresParams) (int64, error)
 	CountAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	CountCategories(ctx context.Context, arg CountCategoriesParams) (int64, error)
 	CountIdempotencyKeys(ctx context.Context, arg CountIdempotencyKeysParams) (int64, error)
 	CountMembersByStore(ctx context.Context, arg CountMembersByStoreParams) (int64, error)
-	// §6.3: when the client omits the code the server generates BRG-%03d from this count and
-	// retries on a unique violation.
+	// §6.3: used to generate BRG-%03d when client omits code.
 	CountProductCodes(ctx context.Context, storeID pgtype.UUID) (int64, error)
 	CountProductFavourites(ctx context.Context, storeID pgtype.UUID) (CountProductFavouritesRow, error)
 	CountProductTransactions(ctx context.Context, arg CountProductTransactionsParams) (int64, error)
@@ -46,19 +38,19 @@ type Querier interface {
 	CountTransactionsInDay(ctx context.Context, arg CountTransactionsInDayParams) (CountTransactionsInDayRow, error)
 	CountUnits(ctx context.Context, arg CountUnitsParams) (int64, error)
 	CountUsersByStore(ctx context.Context, arg CountUsersByStoreParams) (int64, error)
-	// Catalogue CRUD (§9.4). Lists use offset pagination; the lists are small and slow
-	// changing, so page numbers are genuinely useful to a human (§8.4).
+	// Catalogue CRUD (§9.4, offset pagination §8.4).
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
 	// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
 	CreateCategorySeed(ctx context.Context, arg CreateCategorySeedParams) (Category, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
 	CreateExpenseCategory(ctx context.Context, arg CreateExpenseCategoryParams) (ExpenseCategory, error)
 	CreateExpenseCategorySeed(ctx context.Context, arg CreateExpenseCategorySeedParams) (ExpenseCategory, error)
-	// The insert is the concurrency guard: the loser of a race gets a unique violation and
-	// then re-reads the winner's stored response.
+	// Insert is the concurrency guard; losers re-read the winner's row.
 	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error)
 	CreateLicense(ctx context.Context, arg CreateLicenseParams) (License, error)
 	CreateLicenseKey(ctx context.Context, arg CreateLicenseKeyParams) (LicenseKey, error)
+	// Offline invoice number block allocation (§7.3).
+	CreateNumberBlock(ctx context.Context, arg CreateNumberBlockParams) (NumberBlock, error)
 	// §5.4 offline_sync_credentials: 365d, device-bound, /sync/* only.
 	CreateOfflineCredential(ctx context.Context, arg CreateOfflineCredentialParams) (OfflineSyncCredential, error)
 	// Products (§9.5) and the stock ledger (§5.5).
@@ -68,8 +60,7 @@ type Querier interface {
 	// (dbgen.Store), so the adapter needs one mapper instead of one per query.
 	CreateStore(ctx context.Context, arg CreateStoreParams) (Store, error)
 	CreateStoreMember(ctx context.Context, arg CreateStoreMemberParams) (StoreMember, error)
-	// §7.7: an offline oversell is recorded for the owner console. Failures here are ignored
-	// by the caller: the sale is real and the ledger is already correct.
+	// §7.7: record offline oversells; caller ignores errors.
 	CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
 	CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error)
@@ -85,9 +76,7 @@ type Querier interface {
 	DeleteExpiredRefreshTokens(ctx context.Context) (int64, error)
 	// §8.5.1: rows older than 7 days are swept by the background job.
 	DeleteIdempotencyKeysBefore(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
-	// §11.5 invariant: products.stock must equal SUM(stock_movements.qty_delta) for EVERY
-	// product. Doing it in one statement matters: streaming rows into Go to compare would be
-	// both slower and exactly what §11.1 forbids.
+	// §11.5 invariant: products.stock == SUM(stock_movements.qty_delta).
 	FindStockInvariantBreaches(ctx context.Context, storeID pgtype.UUID) ([]FindStockInvariantBreachesRow, error)
 	// The tenant-isolation boundary check used by RequireStore middleware (§11.2).
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (StoreMember, error)
@@ -99,25 +88,14 @@ type Querier interface {
 	GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams) (Device, error)
 	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
 	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error)
-	// §8.5.1 request-level idempotency.
-	//
-	// This table is deliberately SEPARATE from the sync op_id mechanism (§8.5.2). Sharing a
-	// key space between them is a silent data-loss bug: /sync/push is one endpoint, so
-	// reusing a per-op id as the Idempotency-Key header would match a stored row and return
-	// the first batch's entire response.
-	// Scoped by store_id on purpose. (key, endpoint) is globally unique, but the CALLER is
-	// identified by the bearer token, so the lookup must not let one tenant present another
-	// tenant's key and receive that tenant's stored response body.
-	//
-	// IS NOT DISTINCT FROM rather than `=`: public signup has no tenant, so its rows carry a
-	// NULL store_id and a zero-uuid lookup has to match them. `= NULL` never matches, which is
-	// why this cannot be written as an equality.
+	// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
+	// IS NOT DISTINCT FROM matches NULL store_id rows for pre-tenant signup.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
 	GetLicenseKeyByHash(ctx context.Context, keyHash string) (LicenseKey, error)
-	// The one live licence for a store: not revoked, not deleted. NULL means "never had one",
-	// which is what makes the 30-day trial an insert rather than a special case.
 	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
 	GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UUID) (License, error)
+	GetNumberBlock(ctx context.Context, arg GetNumberBlockParams) (NumberBlock, error)
+	GetNumberBlockForUpdate(ctx context.Context, arg GetNumberBlockForUpdateParams) (NumberBlock, error)
 	GetOfflineCredentialByHash(ctx context.Context, tokenHash string) (OfflineSyncCredential, error)
 	GetProduct(ctx context.Context, arg GetProductParams) (Product, error)
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
@@ -136,53 +114,27 @@ type Querier interface {
 	// Login accepts either handle (§5.4). Always returns the hash so the caller can run a
 	// dummy compare when the row is absent and avoid a timing leak (§9.1).
 	GetUserByLogin(ctx context.Context, lower string) (User, error)
-	// The WHERE clause is the real guard: a refund beyond the quantity actually sold matches
-	// no row, so the usecase gets ErrNotFound instead of a negative refunded_qty.
+	// WHERE guard prevents refunding more than qty sold.
 	IncrementRefundedQty(ctx context.Context, arg IncrementRefundedQtyParams) (TransactionItem, error)
 	// §5.4: before_data/after_data hold a DIFF of changed fields, never a full row copy.
 	// Named args are required here so sqlc keeps the column names instead of Column7..9.
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
 	InsertStockMovement(ctx context.Context, arg InsertStockMovementParams) (StockMovement, error)
 	InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error
-	// Super Admin tenant directory (PRD-BACKEND-PORTAL-ENABLEMENT BR-002).
-	//
-	// One query, because a directory row is only useful if it carries the whole operational
-	// picture: who the owner is, what the licence says, and whether the terminals are talking to us.
-	// Six correlated subqueries would read cleanly and cost a full scan per row, so the aggregates
-	// are lateral joins: Postgres runs each one once per output row, against an index, instead of
-	// per candidate row before the filters are applied.
-	//
-	// count(*) OVER () rides along so the page metadata needs no second round trip and cannot
-	// disagree with the rows.
-	//
-	// Filters are all optional and combine with AND. `search` covers the store name and the owner's
-	// username/email/phone/full name, because an operator remembers whichever one the customer read
-	// off the invoice.
-	//
-	// The licence join is the LIVE licence only (not revoked, not deleted), so a revoked tenant shows
-	// no licence rather than the licence it used to have. `state` is computed here with the same
-	// ladder the domain uses, and `graceUntil` is a real post-expiry window: the existing
-	// `state=grace` wire value means not-yet-started (BR-005), which is why both are returned.
-	//
-	// Staleness is 7 days: a terminal that synced this week is healthy, one that has not is not,
-	// and a terminal that never synced has no last_sync_at at all.
+	// Super Admin tenant directory (BR-002). Lateral joins avoid per-row scans; staleness is 7 days.
 	ListAdminStores(ctx context.Context, arg ListAdminStoresParams) ([]ListAdminStoresRow, error)
 	ListAllStores(ctx context.Context) ([]Store, error)
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error)
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
 	ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ExpenseCategory, error)
-	// Key history for the back office (BR-005). key_hash is NOT selected and cannot be: the table
-	// stores only the hash, so a leaked response cannot be replayed as a key. The id is the handle.
+	// Excludes key_hash (BR-005).
 	ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error)
 	ListLowStockProducts(ctx context.Context, arg ListLowStockProductsParams) ([]ListLowStockProductsRow, error)
 	ListMembersByStore(ctx context.Context, arg ListMembersByStoreParams) ([]ListMembersByStoreRow, error)
 	ListMembershipsByUser(ctx context.Context, userID pgtype.UUID) ([]ListMembershipsByUserRow, error)
-	// §7.7: stock can legitimately be negative after an offline oversell, and this is how the
-	// owner reviews it.
+	// Negative stock surfaces offline oversells (§7.7).
 	ListOversoldProducts(ctx context.Context, arg ListOversoldProductsParams) ([]ListOversoldProductsRow, error)
-	// is_low_stock is computed here rather than in Go, so the list response needs no second
-	// pass and the index on (store_id) WHERE deleted_at IS NULL AND is_active can serve it.
 	ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error)
 	ListRecentTransactions(ctx context.Context, arg ListRecentTransactionsParams) ([]Transaction, error)
 	// An EMPTY group_name means every group. GET /settings composes all of them into one document,
@@ -192,92 +144,45 @@ type Querier interface {
 	ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error)
 	ListTransactionItems(ctx context.Context, arg ListTransactionItemsParams) ([]TransactionItem, error)
 	ListTransactionRefunds(ctx context.Context, arg ListTransactionRefundsParams) ([]TransactionRefund, error)
-	// §8.4 keyset pagination. The predicate matches the cursor predicate in the Go layer and the
-	// supporting index (store_id, business_date DESC, id DESC).
+	// §8.4 keyset pagination matching (store_id, business_date DESC, id DESC).
 	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error)
 	ListUnits(ctx context.Context, arg ListUnitsParams) ([]Unit, error)
 	ListUsersByStore(ctx context.Context, arg ListUsersByStoreParams) ([]ListUsersByStoreRow, error)
 	// ------------------------------------------------------------ stock ledger --
-	// §5.5.3: ascending id order is mandatory, not cosmetic. Without ORDER BY, Postgres
-	// returns rows in plan order and two concurrent baskets can deadlock.
+	// §5.5.3: ORDER BY id prevents deadlocks across concurrent baskets.
 	LockProductsForUpdate(ctx context.Context, arg LockProductsForUpdateParams) ([]LockProductsForUpdateRow, error)
 	MarkTransactionRefunded(ctx context.Context, arg MarkTransactionRefundedParams) (Transaction, error)
-	// Transactions (§6.1, §7.7) and the invoice counter that makes numbers unique even when
-	// two terminals are offline.
-	// The counter row is the lock point for §7.3. ON CONFLICT DO UPDATE ... RETURNING takes a
-	// row lock, so two concurrent checkouts cannot be handed the same number.
+	// Transactions (§6.1, §7.7) and invoice counters (§7.3).
+	// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
 	NextInvoiceNumber(ctx context.Context, arg NextInvoiceNumberParams) (int64, error)
-	// The WHERE is the single-use guarantee: two concurrent redemptions make one of them return no
-	// rows rather than both succeeding.
+	// Reclaim unused numbers only when no later block has been allocated on top of this one.
+	ReclaimInvoiceCounterTail(ctx context.Context, arg ReclaimInvoiceCounterTailParams) error
+	// WHERE used_at IS NULL enforces single-use redemption.
 	RedeemLicenseKey(ctx context.Context, arg RedeemLicenseKeyParams) (LicenseKey, error)
-	// Refund completion is decided by refunded_qty on every line, not by the shape of the
-	// request. Two calls of "1 of 2" fully return the sale, and only the ledger knows that.
-	//
 	RefundCompletionStatus(ctx context.Context, arg RefundCompletionStatusParams) (string, error)
-	// An upgrade or a renewal is an update of the same row, so the seats a store already holds
-	// are never orphaned and `expires_at` only ever moves forward.
 	RenewLicense(ctx context.Context, arg RenewLicenseParams) (License, error)
-	// The transaction snapshot carries cashier_name, so a renamed or deleted user does not rewrite
-	// who sold what.
 	ReportCashierPerformance(ctx context.Context, arg ReportCashierPerformanceParams) ([]ReportCashierPerformanceRow, error)
-	// One day, for the dashboard's "today" card. Same void rule as everything else.
 	ReportDailySalesTotal(ctx context.Context, arg ReportDailySalesTotalParams) (ReportDailySalesTotalRow, error)
-	// Per terminal. device_id is nullable on transactions posted by a terminal that was deleted
-	// afterwards, and those are reported under their own key rather than dropped: a sale with no
-	// attributable terminal is exactly what an owner investigating a till wants to see.
 	ReportDevicePerformance(ctx context.Context, arg ReportDevicePerformanceParams) ([]ReportDevicePerformanceRow, error)
-	// Percentage is of the period total, computed in the usecase from the rows rather than in SQL:
-	// one division in one place is easier to keep correct than a window function nobody re-reads.
 	ReportExpenseBreakdown(ctx context.Context, arg ReportExpenseBreakdownParams) ([]ReportExpenseBreakdownRow, error)
 	ReportExpenseTotals(ctx context.Context, arg ReportExpenseTotalsParams) (ReportExpenseTotalsRow, error)
 	ReportExpenseTrend(ctx context.Context, arg ReportExpenseTrendParams) ([]ReportExpenseTrendRow, error)
-	// The three alert families in one pass and three disjoint buckets, ordered by severity here so
-	// the caller cannot present them in the wrong order by accident.
 	ReportInventoryAlerts(ctx context.Context, storeID pgtype.UUID) ([]ReportInventoryAlertsRow, error)
-	// stock * buy_price is the value of what is on the shelf at cost. Negative stock is reported as
-	// it is: an offline oversell is a real gap (§7.7) and clamping it here would hide a debt.
+	// Negative stock is kept as-is to surface offline oversells (§7.7).
 	ReportInventoryValueByCategory(ctx context.Context, storeID pgtype.UUID) ([]ReportInventoryValueByCategoryRow, error)
 	// ------------------------------------------------------ multi-store (BR-007) --
-	// Aggregated only across store ids the CALLER is an active owner of; the usecase resolves that
-	// list first. A supplied store id is a filter, never an authorization, so a request that names a
-	// shop the owner does not own gets a report over the shops they do.
+	// Usecase must supply only store_ids the caller owns (BR-007).
 	ReportMultiStoreTotals(ctx context.Context, arg ReportMultiStoreTotalsParams) ([]ReportMultiStoreTotalsRow, error)
 	ReportMultiStoreTrend(ctx context.Context, arg ReportMultiStoreTrendParams) ([]ReportMultiStoreTrendRow, error)
-	// Amount and count are separate columns and never combined into one number: "Rp 2.400.000" is
-	// what the shop took, "1.200.000 in 4 sales" is what it means, and a reader needs both.
 	ReportPaymentBreakdown(ctx context.Context, arg ReportPaymentBreakdownParams) ([]ReportPaymentBreakdownRow, error)
-	// Refunds post to their own business_date, so they net in the period where the money came back,
-	// not in the period of the original sale. Netting them into the sale would restate a closed day.
+	// Refunds post to their own business_date so closed days are never restated.
 	ReportRefundTotals(ctx context.Context, arg ReportRefundTotalsParams) (ReportRefundTotalsRow, error)
-	// Reporting aggregates (§9.10, PRD-BACKEND-PORTAL-ENABLEMENT BR-007).
-	//
-	// Three rules every query in this file obeys, because breaking any of them silently produces a
-	// number an owner will act on:
-	//
-	//  1. `business_date` is a DATE column already computed in the store's timezone at checkout, so
-	//     an inclusive date range here is a range of BUSINESS days. No `created_at`, no timezone
-	//     arithmetic in the query: a report that re-derives the store's day boundary will disagree
-	//     with the till that produced the sale.
-	//  2. Voided sales are excluded everywhere. A voided transaction is money that was handed back,
-	//     and counting it as revenue overstates the day.
-	//  3. COGS is `sum(buy_price * qty)` from the line items, not from the current product row. The
-	//     line item snapshots the buy price at the moment of sale; a product repriced today must not
-	//     rewrite last month's profit.
-	//
-	// Every query is a single bounded aggregation. There is no N+1 here and there must not be one:
-	// a report that runs a query per row is a report that times out on a real shop.
-	// One pass for every money column the period reports need. The item aggregate is a lateral join
-	// so a transaction with no items (there should not be one, but a void does leave the row) cannot
-	// drop the whole period out of the result.
+	// Reporting aggregates (§9.10, BR-007). Always bucket on business_date, exclude voided sales, and use line-item buy_price snapshots.
 	ReportSalesTotals(ctx context.Context, arg ReportSalesTotalsParams) (ReportSalesTotalsRow, error)
-	// Per-day rows for days that HAVE data. The usecase gap-fills, because a timeline that omits a
-	// quiet Tuesday makes a chart draw a straight line through it.
+	// Sparse per-day rows; gap-filled in the usecase.
 	ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error)
-	// Grouped by the snapshot, not by product_id: a product row can be soft-deleted and the sale
-	// still happened, and grouping on the id would drop it out of history.
-	// The refund is restricted to the SAME window as the sale. Summing every refund the item ever
-	// had would let a refund from last month appear against this month's units sold, and could
-	// report more refunded than sold for the period.
+	// Grouped by line-item snapshot so soft-deleted products remain in history.
+	// Keep refunds within the same business_date window as the sales.
 	ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error)
 	// Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
 	// row including soft-deleted ones, so a plain insert would collide forever and a shop could
@@ -285,9 +190,7 @@ type Querier interface {
 	// trail instead of accumulating duplicates.
 	ReviveStoreMember(ctx context.Context, arg ReviveStoreMemberParams) (StoreMember, error)
 	RevokeLicense(ctx context.Context, storeID pgtype.UUID) error
-	// Freeing a seat is not the same as blocking a terminal (BR-006.3): the device row survives, the
-	// seat it held does not, so the history of what it sold is still attributable to it. The
-	// RETURNING row is how the caller learns the seat was actually held.
+	// Releases the seat without deleting the device row (BR-006.3).
 	RevokeLicenseSeat(ctx context.Context, arg RevokeLicenseSeatParams) (LicenseSeat, error)
 	// Revocation is per device only, deliberately. There is no "revoke by user" query
 	// because §7.8 requires that a password change or deactivation must NOT be able to
@@ -299,29 +202,17 @@ type Querier interface {
 	// §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 	// checked for shape compatibility before it can produce a duplicate invoice_no.
 	SampleInvoiceNos(ctx context.Context, arg SampleInvoiceNosParams) ([]string, error)
-	// Administrative licence writes (BR-005).
-	//
-	// One statement for "assign or change": the partial unique index on the live licence is the
-	// arbiter, so a concurrent PUT and a redemption of an activation key cannot both end up owning
-	// the tenant's licence. Upsert rather than update-then-insert-then-retry, which would leave a
-	// window where the tenant has no licence at all.
-	//
-	// starts_at is settable because a licence can be scheduled for a future start; the API refuses
-	// anything that would make a licence unreadable (a null expiry is the perpetual tier, and only
-	// offline mode may be perpetual).
+	// Administrative licence writes (BR-005). Upsert avoids a gap between concurrent writes.
 	SetLicense(ctx context.Context, arg SetLicenseParams) (License, error)
-	// §5.5: this UPDATE is the ONLY place products.stock changes, and it is always called
-	// with the same projected value that was written to stock_movements.stock_after.
+	// §5.5: only place products.stock is mutated (matching stock_movements.stock_after).
 	SetProductStock(ctx context.Context, arg SetProductStockParams) (Product, error)
 	SetProductStocksBatch(ctx context.Context, arg SetProductStocksBatchParams) error
 	// Super Admin is a vendor-wide flag on the identity, not a store role, so it gets its own
 	// statement rather than a UserPatch field: nothing in the tenant-facing user surface may set it.
 	SetUserSuperAdmin(ctx context.Context, arg SetUserSuperAdminParams) error
-	// A soft delete must publish a tombstone to offline devices: the row survives with a FRESH
-	// server_seq so the change feed can propagate the deletion (§7.4).
+	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 	SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error)
-	// Soft delete only: line items carry their own snapshots, so historical receipts and
-	// profit stay correct even if the product disappears (§6.3, §12.3).
+	// Soft delete keeps line-item snapshots intact for history (§6.3).
 	SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (Product, error)
 	SoftDeleteStore(ctx context.Context, id pgtype.UUID) error
 	SoftDeleteStoreMember(ctx context.Context, arg SoftDeleteStoreMemberParams) error
@@ -329,8 +220,7 @@ type Querier interface {
 	SoftDeleteUser(ctx context.Context, id pgtype.UUID) error
 	// The invariant test in §11.5 compares this against products.stock for every product.
 	SumMovementDelta(ctx context.Context, arg SumMovementDeltaParams) (int64, error)
-	// §6.7: the Z-report brackets cash by server_seq, not by wall clock, so a sale that arrives
-	// late cannot silently skew the variance.
+	// §6.7: bracket by server_seq, not wall clock.
 	SumPaidCashInSeqBracket(ctx context.Context, arg SumPaidCashInSeqBracketParams) (int64, error)
 	SumPaidQRISInSeqBracket(ctx context.Context, arg SumPaidQRISInSeqBracketParams) (int64, error)
 	SumRefundedCashInSeqBracket(ctx context.Context, arg SumRefundedCashInSeqBracketParams) (int64, error)
@@ -339,8 +229,7 @@ type Querier interface {
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Device, error)
-	// NOTE: there is deliberately no `stock` parameter. Stock moves only through the
-	// ledger (§5.5), so this query physically cannot write it (§9.5).
+	// No stock param: stock moves only through the ledger (§5.5, §9.5).
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 	UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store, error)
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
@@ -349,8 +238,6 @@ type Querier interface {
 	UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Device, error)
 	// Global catalog (§shared product lookup by barcode)
 	UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error
-	// A terminal holding a seat already is not a new seat: this is what makes checking the
-	// licence idempotent, so a till that boots fifty times a day still counts once.
 	UpsertSeat(ctx context.Context, arg UpsertSeatParams) (LicenseSeat, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) (UpsertSettingRow, error)
 	// §6.2: a void lands on TODAY's business date and never rewrites the original row.

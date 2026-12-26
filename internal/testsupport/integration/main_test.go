@@ -20,8 +20,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/platform/db"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/platform/db"
 )
 
 // testDBURL is shared by every test in the package: one container, one pool.

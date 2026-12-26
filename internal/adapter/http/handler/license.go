@@ -8,10 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/usecase"
 )
 
 // LicenseHandler serves licence endpoints. GET /license/status is open to every store member.

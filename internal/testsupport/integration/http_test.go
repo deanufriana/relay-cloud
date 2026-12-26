@@ -15,13 +15,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	httpapi "gitlab.com/pos-system3031735/server/internal/adapter/http"
-	"gitlab.com/pos-system3031735/server/internal/adapter/postgres"
-	"gitlab.com/pos-system3031735/server/internal/app"
-	"gitlab.com/pos-system3031735/server/internal/config"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/platform/logger"
+	httpapi "relay-cloud/internal/adapter/http"
+	"relay-cloud/internal/adapter/postgres"
+	"relay-cloud/internal/app"
+	"relay-cloud/internal/config"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/platform/logger"
 )
 
 const testPassword = "senja1234"

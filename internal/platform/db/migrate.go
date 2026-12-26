@@ -10,7 +10,7 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 
-	"gitlab.com/pos-system3031735/server/db/migrations"
+	"relay-cloud/db/migrations"
 )
 
 // Migrator applies the embedded SQL migrations on boot so the binary is a

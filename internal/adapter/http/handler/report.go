@@ -5,21 +5,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
-	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
-	"gitlab.com/pos-system3031735/server/internal/usecase"
+	"relay-cloud/internal/adapter/http/dto"
+	"relay-cloud/internal/adapter/http/middleware"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/platform/httpx"
+	"relay-cloud/internal/usecase"
 )
 
 // ReportHandler serves §9.10 (BR-007).
 type ReportHandler struct {
 	reports    usecase.ReportUsecase
 	maxPerPage int
+	urlFor     func(string) string
 }
 
-func NewReportHandler(reports usecase.ReportUsecase, maxPerPage int) *ReportHandler {
-	return &ReportHandler{reports: reports, maxPerPage: maxPerPage}
+func NewReportHandler(reports usecase.ReportUsecase, maxPerPage int, urlFor func(string) string) *ReportHandler {
+	return &ReportHandler{reports: reports, maxPerPage: maxPerPage, urlFor: urlFor}
 }
 
 func (h *ReportHandler) Dashboard(c *gin.Context) {
@@ -33,7 +34,7 @@ func (h *ReportHandler) Dashboard(c *gin.Context) {
 	httpx.OK(c, dashboardResponse{
 		DashboardView:      view,
 		RecentTransactions: dto.TransactionsFrom(view.Recent),
-		LowStockItems:      dto.ProductsFromForRole(view.LowStock, actor.Role),
+		LowStockItems:      signProductImages(dto.ProductsFromForRole(view.LowStock, actor.Role), h.urlFor),
 	})
 }
 

@@ -8,10 +8,10 @@ import (
 	"time"
 	"uuid"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
-	"gitlab.com/pos-system3031735/server/internal/pkg/invoice"
-	"gitlab.com/pos-system3031735/server/internal/pkg/validation"
-	"gitlab.com/pos-system3031735/server/internal/repository"
+	"relay-cloud/internal/domain"
+	"relay-cloud/internal/pkg/invoice"
+	"relay-cloud/internal/pkg/validation"
+	"relay-cloud/internal/repository"
 )
 
 // ProvisionTenant creates a tenant for an assisted or offline sale (BR-003).

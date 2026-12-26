@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gitlab.com/pos-system3031735/server/internal/domain"
+	"relay-cloud/internal/domain"
 )
 
 func newCtx(t *testing.T, method, path string) (*gin.Context, *httptest.ResponseRecorder) {

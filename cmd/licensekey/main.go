@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"gitlab.com/pos-system3031735/server/internal/platform/license"
+	"relay-cloud/internal/platform/license"
 )
 
 func main() {
