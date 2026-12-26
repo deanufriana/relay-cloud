@@ -181,6 +181,6 @@ web-build:
 clean:
 	rm -rf $(BIN) coverage.out
 
-.PHONY: help setup generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
+.PHONY: help setup generate verify verify-sqlc migrate-up migrate-down migrate-status run seed build \
         test test-integration test-all cover lint tools fmt hooks tidy docker-up docker-down clean \
         license-key web-install web-dev web-mock web-check web-build

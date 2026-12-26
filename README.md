@@ -17,7 +17,7 @@ pages whose endpoints already exist — are collected in
 
 | Area | State |
 | ---- | ----- |
-| Schema (23 tables, migrations up/down, embedded) | done |
+| Schema (27 tables, migrations up/down, embedded) | done |
 | sqlc queries + generated code | done |
 | Auth: register, login, refresh rotation, logout, me, password flows | done |
 | Stores, store profile, invoice-template guards | done |
@@ -111,7 +111,7 @@ Dependencies point one way: `http handler → usecase → repository interface �
 | `make test-all` | both of the above |
 | `make lint` | `go vet` + golangci-lint; fails if the linter is missing |
 | `make tools` | install the pinned golangci-lint (version read from `.gitlab-ci.yml`) |
-| `make verify` | what CI runs: spec/sqlc staleness, lint, unit and integration |
+| `make verify` | runs `verify-sqlc`, `lint`, and `test-all` (unit + integration); CI also runs `gofmt -l`, `govulncheck`, and `web_check` (`make web-check` + `make web-build`) |
 | `make cover` | combined coverage summary, generated sqlc code excluded |
 | `make build` | binaries into `./bin` |
 | `make web-dev` | start Relay web dev server (proxies `/api` to `:8080`) |

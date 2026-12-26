@@ -40,7 +40,7 @@ Coding agents must review and strictly follow the workspace rules:
 make test               # unit only, no DB — run this first, it's fast (<2s)
 make test-integration   # real postgres via testcontainers, ~20m
 make lint               # go vet + golangci-lint (fails if the linter is missing)
-make verify             # everything CI runs: sqlc staleness + lint + unit + integration
+make verify             # verify-sqlc + lint + test-all (run make web-check separately for web/)
 make cover              # combined coverage, generated sqlc code excluded
 make tools              # install the pinned golangci-lint
 make generate           # regenerate dbgen after editing db/queries/*.sql
@@ -199,8 +199,8 @@ and `dev-only-secret-change-me-please-32-chars`, which is why bare `make` works 
 fresh clone with no `.env`. Both are `envRequired` and validated (JWT ≥ 32 chars,
 `BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h so an offline shift survives).
 
-Toolchain is installed: Go 1.27.1 (`/opt/homebrew/bin/go`), `sqlc` and `golangci-lint`
-in `$(HOME)/go/bin`. Local Postgres runs as role `deanufriana` (see `.env`).
+Toolchain: Go 1.27+, `sqlc`, and `golangci-lint` (installed in `$(go env GOPATH)/bin` via
+`make tools`). Configure local Postgres credentials in `.env`.
 
 ---
 
