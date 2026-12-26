@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { watchDebounced } from "@vueuse/core";
-import { Plus, SlidersHorizontal } from "lucide-vue-next";
+import { Plus, SlidersHorizontal } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";

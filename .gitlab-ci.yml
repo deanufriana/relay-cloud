@@ -144,7 +144,7 @@ container:
 
 web_check:
   stage: test
-  image: node:22-alpine
+  image: node:24-alpine
   cache:
     key:
       files: [web/package-lock.json]
@@ -155,7 +155,8 @@ web_check:
         - web/**
         - .gitlab-ci.yml
   script:
-    - cd web && npm ci && npx vp check && npx vp run type-check && npx vp test --run && npx vp run build
+    - npm install -g vite-plus@1.12.0
+    - cd web && vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build
 
 deploy:
   stage: deploy

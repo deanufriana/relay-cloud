@@ -1,11 +1,14 @@
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
+# Pin vite-plus to match web/package.json so Docker and local stay in sync.
+RUN npm install -g vite-plus@1.12.0
+
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN vp install --frozen-lockfile
 
 COPY . .
-RUN npx vp check && npx vp run type-check && npx vp run build
+RUN vp check && vp run type-check && vp test --run && vp run build
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

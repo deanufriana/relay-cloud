@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "lucide-vue-next";
+import { Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { formatIDR } from "@/lib/utils";
 

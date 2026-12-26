@@ -8,7 +8,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
-import { Laptop, ShieldAlert, X } from "lucide-vue-next";
+import { Laptop, ShieldAlert, X } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";

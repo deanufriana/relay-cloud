@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { Laptop, Store as StoreIcon } from "lucide-vue-next";
+import { Laptop, Store as StoreIcon } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { brand } from "@/config/brand";

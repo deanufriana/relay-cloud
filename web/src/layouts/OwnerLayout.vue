@@ -1,16 +1,7 @@
 <script setup lang="ts">
 import { provide, ref } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
-import {
-  LayoutDashboard,
-  Users,
-  Package,
-  Store,
-  LogOut,
-  Menu,
-  X,
-  ArrowLeft,
-} from "lucide-vue-next";
+import { LayoutDashboard, Users, Package, Store, LogOut, Menu, X, ArrowLeft } from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useAuthStore } from "@/stores/auth";

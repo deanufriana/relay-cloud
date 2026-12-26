@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
-import { Building2, KeyRound, ScrollText, LogOut } from "lucide-vue-next";
+import { Building2, KeyRound, ScrollText, LogOut } from "@lucide/vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 

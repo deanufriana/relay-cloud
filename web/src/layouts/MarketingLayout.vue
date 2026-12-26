@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { RouterLink } from "vue-router";
-import { Menu, X } from "lucide-vue-next";
+import { Menu, X } from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import Button from "@/components/ui/Button.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";

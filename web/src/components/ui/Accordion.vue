@@ -6,7 +6,7 @@ import {
   AccordionRoot,
   AccordionTrigger,
 } from "reka-ui";
-import { ChevronDown } from "lucide-vue-next";
+import { ChevronDown } from "@lucide/vue";
 
 export interface FaqItem {
   id: string;

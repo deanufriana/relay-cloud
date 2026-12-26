@@ -11,7 +11,7 @@ import {
   Store,
   Zap,
   DatabaseBackup,
-} from "lucide-vue-next";
+} from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import PosPreviewFrame from "@/components/marketing/PosPreviewFrame.vue";
 import Button from "@/components/ui/Button.vue";

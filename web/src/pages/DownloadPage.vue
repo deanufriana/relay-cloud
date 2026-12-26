@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { Download, Monitor, Laptop, Terminal, AlertCircle } from "lucide-vue-next";
+import { Download, Monitor, Laptop, Terminal, AlertCircle } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
 import { brand } from "@/config/brand";

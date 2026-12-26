@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
-import { Code2, ShieldAlert } from "lucide-vue-next";
+import { Code2, ShieldAlert } from "@lucide/vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntry, Envelope, TenantSummary } from "@/lib/types";

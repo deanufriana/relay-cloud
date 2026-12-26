@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Repeat2 } from "lucide-vue-next";
+import { Repeat2 } from "@lucide/vue";
 import { brand } from "@/config/brand";
 
 withDefaults(

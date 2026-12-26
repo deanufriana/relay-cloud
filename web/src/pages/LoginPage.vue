@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { ArrowLeft, Building2, Store } from "lucide-vue-next";
+import { ArrowLeft, Building2, Store } from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
