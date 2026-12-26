@@ -256,11 +256,14 @@ paths:
     post:
       tags: [Auth]
       summary: Rotate a refresh token.
-      description: Revokes the presented token and issues a new pair.
+      description: >
+        Revokes the presented token and issues a new pair. Browser clients may omit
+        `refreshToken` in the body and authenticate with the `relay_refresh` HttpOnly
+        cookie plus matching `X-CSRF-Token` header (`relay_csrf` cookie).
       security: []
       x-implementation: done
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -3437,9 +3440,10 @@ components:
 
     RefreshRequest:
       type: object
-      required: [refreshToken]
       properties:
-        refreshToken: { type: string }
+        refreshToken:
+          type: string
+          description: Required for non-cookie clients; optional when using the `relay_refresh` HttpOnly cookie + `X-CSRF-Token`.
 
     LogoutRequest:
       type: object

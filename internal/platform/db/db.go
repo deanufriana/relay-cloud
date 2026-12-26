@@ -43,9 +43,9 @@ type textPreferredCodec struct {
 func (textPreferredCodec) PreferredFormat() int16 { return pgx.TextFormatCode }
 
 func Open(ctx context.Context, cfg config.Database) (*Pool, error) {
-	poolCfg, err := pgxpool.ParseConfig(cfg.URL)
+	poolCfg, err := pgxpool.ParseConfig(cfg.DSN())
 	if err != nil {
-		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
+		return nil, fmt.Errorf("parse database DSN: %w", err)
 	}
 	poolCfg.MaxConns = cfg.MaxConns
 	poolCfg.MinConns = cfg.MinConns

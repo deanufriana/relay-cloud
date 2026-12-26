@@ -54,6 +54,18 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, { detail: text || fallback }, fallback);
 }
 
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
 export async function rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (isMockMode) {
     const { handleMockRequest } = await import("@/lib/mockApi");
@@ -91,6 +103,13 @@ export async function rawRequest<T>(path: string, options: RequestOptions = {}):
     headers.set("X-Store-Id", options.storeId);
   }
 
+  if (isMutation && !headers.has("X-CSRF-Token")) {
+    const csrf = readCookie("relay_csrf");
+    if (csrf) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
+
   if (isMutation && options.idempotent !== false && !headers.has("Idempotency-Key")) {
     headers.set("Idempotency-Key", generateIdempotencyKey());
   }
@@ -98,6 +117,7 @@ export async function rawRequest<T>(path: string, options: RequestOptions = {}):
   const url = path.startsWith("http") ? path : `${brand.apiBase}${path}`;
   const res = await fetch(url, {
     ...options,
+    credentials: "include",
     method,
     headers,
     body,

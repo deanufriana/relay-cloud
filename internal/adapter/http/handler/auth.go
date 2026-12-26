@@ -4,10 +4,15 @@ package handler
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/gin-gonic/gin"
@@ -20,14 +25,88 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
+const (
+	CookieRefreshToken = "relay_refresh"
+	CookieCSRFToken    = "relay_csrf"
+	HeaderCSRFToken    = "X-CSRF-Token"
+)
+
 // AuthHandler serves §9.1.
 type AuthHandler struct {
-	auth usecase.AuthUsecase
-	idem *usecase.IdempotencyGuard
+	auth         usecase.AuthUsecase
+	idem         *usecase.IdempotencyGuard
+	refreshTTL   time.Duration
+	secureCookie bool
 }
 
-func NewAuthHandler(auth usecase.AuthUsecase, idem *usecase.IdempotencyGuard) *AuthHandler {
-	return &AuthHandler{auth: auth, idem: idem}
+func NewAuthHandler(auth usecase.AuthUsecase, idem *usecase.IdempotencyGuard, refreshTTL time.Duration, secureCookie bool) *AuthHandler {
+	return &AuthHandler{
+		auth:         auth,
+		idem:         idem,
+		refreshTTL:   refreshTTL,
+		secureCookie: secureCookie,
+	}
+}
+
+func (h *AuthHandler) setAuthCookies(c *gin.Context, refreshToken string) {
+	if refreshToken == "" {
+		return
+	}
+	maxAge := int(h.refreshTTL.Seconds())
+	if maxAge <= 0 {
+		maxAge = 30 * 24 * 3600
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     CookieRefreshToken,
+		Value:    refreshToken,
+		Path:     "/api/v1/auth",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+	var buf [32]byte
+	if _, err := rand.Read(buf[:]); err == nil {
+		http.SetCookie(c.Writer, &http.Cookie{
+			Name:     CookieCSRFToken,
+			Value:    hex.EncodeToString(buf[:]),
+			Path:     "/",
+			MaxAge:   maxAge,
+			HttpOnly: false,
+			Secure:   h.secureCookie,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+}
+
+func (h *AuthHandler) clearAuthCookies(c *gin.Context) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     CookieRefreshToken,
+		Value:    "",
+		Path:     "/api/v1/auth",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     CookieCSRFToken,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: false,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *AuthHandler) validCSRF(c *gin.Context) bool {
+	cookieVal, err := c.Cookie(CookieCSRFToken)
+	headerVal := c.GetHeader(HeaderCSRFToken)
+	if err != nil || cookieVal == "" || len(cookieVal) != len(headerVal) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(cookieVal), []byte(headerVal)) == 1
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -52,6 +131,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// StoreID stays zero because the tenant does not exist yet.
+	var createdRefresh string
 	outcome, err := h.idem.Do(ctx, usecase.Request{
 		Endpoint: "POST /auth/register",
 		Key:      c.GetHeader(httpx.HeaderIdempotency),
@@ -61,6 +141,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
+		createdRefresh = res.RefreshToken
 		return http.StatusCreated, res, nil
 	})
 	if err != nil {
@@ -69,6 +150,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 	if outcome.Replayed {
 		c.Header(httpx.HeaderIdemReplayed, "true")
+	} else {
+		h.setAuthCookies(c, createdRefresh)
 	}
 	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
 }
@@ -92,6 +175,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	h.setAuthCookies(c, res.RefreshToken)
 	httpx.OK(c, res)
 }
 
@@ -99,15 +183,35 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var in dto.RefreshRequest
-	if err := c.ShouldBindJSON(&in); err != nil {
+	if err := c.ShouldBindJSON(&in); err != nil && !errors.Is(err, io.EOF) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
-	res, err := h.auth.Refresh(ctx, in.RefreshToken, authInput(c))
+
+	token := in.RefreshToken
+	fromCookie := token == ""
+	if fromCookie {
+		if !h.validCSRF(c) {
+			httpx.Fail(c, domain.ErrForbidden)
+			return
+		}
+		cookieTok, err := c.Cookie(CookieRefreshToken)
+		if err != nil || cookieTok == "" {
+			httpx.Fail(c, domain.ErrUnauthenticated)
+			return
+		}
+		token = cookieTok
+	}
+
+	res, err := h.auth.Refresh(ctx, token, authInput(c))
 	if err != nil {
+		if fromCookie {
+			h.clearAuthCookies(c)
+		}
 		httpx.Fail(c, err)
 		return
 	}
+	h.setAuthCookies(c, res.RefreshToken)
 	httpx.OK(c, res)
 }
 
@@ -118,10 +222,18 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	if err := c.ShouldBindJSON(&in); err != nil {
 		in = dto.LogoutRequest{}
 	}
-	if err := h.auth.Logout(ctx, in.RefreshToken, authInput(c)); err != nil {
+	token := in.RefreshToken
+	if token == "" {
+		if cookieTok, err := c.Cookie(CookieRefreshToken); err == nil {
+			token = cookieTok
+		}
+	}
+	if err := h.auth.Logout(ctx, token, authInput(c)); err != nil {
+		h.clearAuthCookies(c)
 		httpx.Fail(c, err)
 		return
 	}
+	h.clearAuthCookies(c)
 	c.Status(204)
 }
 

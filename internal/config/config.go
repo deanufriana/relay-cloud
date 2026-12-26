@@ -5,7 +5,10 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,12 +54,16 @@ type Server struct {
 	Host             string        `env:"HOST" envDefault:"0.0.0.0"`
 	Port             int           `env:"PORT" envDefault:"8080"`
 	ShutdownTimeout  time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"30s"`
-	BasePath         string        `env:"BASE_PATH" envDefault:"/api/v1"`
 	DualHealthRoutes bool          `env:"DUAL_HEALTH_ROUTES" envDefault:"true"` // also serve probes at root
 }
 
 type Database struct {
-	URL              string        `env:"DATABASE_URL" envRequired:"true"`
+	Host             string        `env:"POSTGRES_HOST" envDefault:"localhost"`
+	Port             int           `env:"POSTGRES_PORT" envDefault:"5432"`
+	User             string        `env:"POSTGRES_USER" envRequired:"true"`
+	Password         string        `env:"POSTGRES_PASSWORD" envRequired:"true"`
+	Name             string        `env:"POSTGRES_DB" envRequired:"true"`
+	SSLMode          string        `env:"POSTGRES_SSLMODE" envDefault:"disable"`
 	MaxConns         int32         `env:"DB_MAX_CONNS" envDefault:"20"`
 	MinConns         int32         `env:"DB_MIN_CONNS" envDefault:"2"`
 	MaxConnLife      time.Duration `env:"DB_MAX_CONN_LIFETIME" envDefault:"1h"`
@@ -64,6 +71,29 @@ type Database struct {
 	ConnectRetry     time.Duration `env:"DB_CONNECT_RETRY" envDefault:"5s"`
 	MigrateOnBoot    bool          `env:"MIGRATE_ON_BOOT" envDefault:"true"`
 	StatementTimeout time.Duration `env:"DB_STATEMENT_TIMEOUT" envDefault:"15s"` // §11.1
+
+	// URL is derived in Validate() from the POSTGRES_* fields (or set directly in tests).
+	URL string `env:"-"`
+}
+
+// DSN returns URL when set directly, otherwise builds a properly escaped postgres URI
+// from the POSTGRES_* fields.
+func (d Database) DSN() string {
+	if d.URL != "" {
+		return d.URL
+	}
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(d.User, d.Password),
+		Host:   net.JoinHostPort(d.Host, strconv.Itoa(d.Port)),
+		Path:   "/" + d.Name,
+	}
+	if d.SSLMode != "" {
+		q := u.Query()
+		q.Set("sslmode", d.SSLMode)
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
 }
 
 type Auth struct {
@@ -131,6 +161,22 @@ func Load() (Config, error) {
 
 func (c *Config) Validate() error {
 	var problems []string
+
+	if c.Database.URL == "" {
+		if c.Database.Port <= 0 || c.Database.Port > 65535 {
+			problems = append(problems, "POSTGRES_PORT must be between 1 and 65535")
+		}
+		if c.Database.User == "" {
+			problems = append(problems, "POSTGRES_USER is required")
+		}
+		if c.Database.Password == "" {
+			problems = append(problems, "POSTGRES_PASSWORD is required")
+		}
+		if c.Database.Name == "" {
+			problems = append(problems, "POSTGRES_DB is required")
+		}
+		c.Database.URL = c.Database.DSN()
+	}
 
 	if len(c.Auth.JWTSecret) < 32 {
 		problems = append(problems, "JWT_SECRET must be at least 32 characters")

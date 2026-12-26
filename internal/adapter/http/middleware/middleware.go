@@ -74,20 +74,26 @@ func Logger() gin.HandlerFunc {
 	}
 }
 
-// CORS applies an origin allow-list without credentials (§11.2).
+// CORS applies an exact origin allow-list with credentials (§11.2, BR-010).
+// Wildcard origins ("*") are never accepted alongside credentials.
 func CORS(allowed []string) gin.HandlerFunc {
 	allow := make(map[string]bool, len(allowed))
 	for _, o := range allowed {
-		allow[strings.TrimSpace(o)] = true
+		o = strings.TrimSpace(o)
+		if o == "" || o == "*" {
+			continue
+		}
+		allow[o] = true
 	}
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin != "" && allow[origin] {
 			h := c.Writer.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Allow-Credentials", "true")
 			h.Set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS")
 			h.Set("Access-Control-Allow-Headers",
-				"Authorization, Content-Type, Idempotency-Key, X-Store-Id, X-Device-Id, X-Request-Id")
+				"Authorization, Content-Type, Idempotency-Key, X-Store-Id, X-Device-Id, X-Request-Id, X-CSRF-Token")
 			h.Set("Access-Control-Expose-Headers",
 				"X-Request-Id, Idempotency-Replayed, Retry-After")
 			h.Set("Access-Control-Max-Age", "600")

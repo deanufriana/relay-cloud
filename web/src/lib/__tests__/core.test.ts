@@ -91,44 +91,98 @@ describe("auth stores", () => {
   });
 
   it("allows kasir-only users into web console scoped to kasir role", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          accessToken: "tok",
-          refreshToken: "ref",
-          expiresIn: 3600,
-          refreshExpiresIn: 7200,
-          user: {
-            id: "u1",
-            username: "kasir",
-            email: "kasir@example.com",
-            fullName: "Kasir",
-            isSuperAdmin: false,
-            status: "active",
-          },
-          stores: [
-            {
-              id: "s1",
-              name: "Store 1",
-              role: "kasir",
-              timezone: "Asia/Jakarta",
-              currency: "IDR",
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => storage.set(k, v),
+        removeItem: (k: string) => storage.delete(k),
+      },
+    });
+    try {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            accessToken: "tok",
+            refreshToken: "ref",
+            expiresIn: 3600,
+            refreshExpiresIn: 7200,
+            user: {
+              id: "u1",
+              username: "kasir",
+              email: "kasir@example.com",
+              fullName: "Kasir",
+              isSuperAdmin: false,
+              status: "active",
             },
-          ],
-          nextStep: "open_console",
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ),
-    );
+            stores: [
+              {
+                id: "s1",
+                name: "Store 1",
+                role: "kasir",
+                timezone: "Asia/Jakarta",
+                currency: "IDR",
+              },
+            ],
+            nextStep: "open_console",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
 
-    const auth = useAuthStore();
-    await auth.login("kasir", "password");
-    expect(auth.isAuthenticated).toBe(true);
-    expect(auth.canAccessConsole).toBe(true);
-    expect(auth.hasMinRole("kasir")).toBe(true);
-    expect(auth.hasMinRole("admin")).toBe(false);
-    expect(auth.hasMinRole("owner")).toBe(false);
-    expect(auth.defaultAppRoute).toBe("/app/pos");
+      const auth = useAuthStore();
+      await auth.login("kasir", "password");
+      expect(auth.isAuthenticated).toBe(true);
+      expect(auth.canAccessConsole).toBe(true);
+      expect(auth.hasMinRole("kasir")).toBe(true);
+      expect(auth.hasMinRole("admin")).toBe(false);
+      expect(auth.hasMinRole("owner")).toBe(false);
+      expect(auth.defaultAppRoute).toBe("/app/pos");
+      const stored = storage.get("relay.session");
+      expect(stored).toBeTruthy();
+      expect(JSON.parse(stored ?? "{}")).not.toHaveProperty("refreshToken");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refreshes via HttpOnly cookie with credentials include and X-CSRF-Token", async () => {
+    vi.stubGlobal("document", { cookie: "relay_csrf=test-csrf-token" });
+    try {
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            accessToken: "fresh-tok",
+            refreshToken: "server-rotated",
+            expiresIn: 3600,
+            refreshExpiresIn: 7200,
+            user: {
+              id: "u1",
+              username: "owner",
+              email: "owner@example.com",
+              fullName: "Owner",
+              isSuperAdmin: false,
+              status: "active",
+            },
+            stores: [],
+            nextStep: "open_console",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+
+      const auth = useAuthStore();
+      const ok = await auth.refresh();
+      expect(ok).toBe(true);
+      expect(auth.accessToken).toBe("fresh-tok");
+
+      const init = fetchMock.mock.calls[0][1];
+      expect(init?.credentials).toBe("include");
+      expect(init?.body).toBe("{}");
+      expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe("test-csrf-token");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("rejects non-super-admin users in useOpsAuthStore and stays memory-only", async () => {

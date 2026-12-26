@@ -7,18 +7,20 @@ import (
 	"time"
 )
 
-func baseEnv(t *testing.T) map[string]string {
+func setBaseEnv(t *testing.T) {
 	t.Helper()
-	return map[string]string{
-		"DATABASE_URL": "postgres://pos:pos@localhost:5432/senjapos?sslmode=disable",
-		"JWT_SECRET":   strings.Repeat("k", 32),
-	}
+	t.Setenv("POSTGRES_USER", "pos")
+	t.Setenv("POSTGRES_PASSWORD", "pos")
+	t.Setenv("POSTGRES_DB", "senjapos")
+	t.Setenv("JWT_SECRET", strings.Repeat("k", 32))
 }
 
 func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
-	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+	setBaseEnv(t)
 	// Override ambient env so a developer's .env (exported by `make test`) cannot mask defaults.
+	t.Setenv("POSTGRES_HOST", "")
+	t.Setenv("POSTGRES_PORT", "")
+	t.Setenv("POSTGRES_SSLMODE", "")
 	t.Setenv("STORAGE_DRIVER", "local")
 	t.Setenv("ACCESS_TOKEN_TTL", "24h")
 	t.Setenv("PORT", "")
@@ -48,9 +50,29 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	}
 }
 
+func TestDatabaseDSNBuildsAndEscapesCredentials(t *testing.T) {
+	d := Database{
+		Host:     "localhost",
+		Port:     5432,
+		User:     "pos",
+		Password: "pos",
+		Name:     "senjapos",
+		SSLMode:  "disable",
+	}
+	want := "postgres://pos:pos@localhost:5432/senjapos?sslmode=disable"
+	if got := d.DSN(); got != want {
+		t.Errorf("DSN() = %q, want %q", got, want)
+	}
+
+	d.Password = "p@ss:word/1"
+	wantEscaped := "postgres://pos:p%40ss%3Aword%2F1@localhost:5432/senjapos?sslmode=disable"
+	if got := d.DSN(); got != wantEscaped {
+		t.Errorf("DSN() escaped = %q, want %q", got, wantEscaped)
+	}
+}
+
 func TestLoadDefaultsUpdatesToDisabled(t *testing.T) {
-	t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-	t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+	setBaseEnv(t)
 	t.Setenv("STORAGE_DRIVER", "local")
 	t.Setenv("ACCESS_TOKEN_TTL", "24h")
 	t.Setenv("UPDATE_DIR", "")
@@ -148,8 +170,7 @@ func validConfig() Config {
 
 func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	t.Run("unset means bootstrap-open only", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+		setBaseEnv(t)
 		os.Unsetenv("ALLOW_REGISTRATION")
 
 		cfg, err := Load()
@@ -165,8 +186,7 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	})
 
 	t.Run("explicit true opens it", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+		setBaseEnv(t)
 		t.Setenv("ALLOW_REGISTRATION", "true")
 
 		cfg, err := Load()
@@ -182,8 +202,7 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	})
 
 	t.Run("explicit false closes it", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+		setBaseEnv(t)
 		t.Setenv("ALLOW_REGISTRATION", "false")
 
 		cfg, err := Load()
@@ -199,8 +218,7 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	})
 
 	t.Run("empty means unset, not closed", func(t *testing.T) {
-		t.Setenv("DATABASE_URL", baseEnv(t)["DATABASE_URL"])
-		t.Setenv("JWT_SECRET", baseEnv(t)["JWT_SECRET"])
+		setBaseEnv(t)
 		t.Setenv("ALLOW_REGISTRATION", "")
 
 		cfg, err := Load()

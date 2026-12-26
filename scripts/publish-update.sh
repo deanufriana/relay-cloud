@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Publish a signed desktop release to the static updater tree (docs/TASK-UPDATER-SERVER.md §3.4).
+# Publish a signed desktop release to the static updater tree (docs/plan/TASK-UPDATER-SERVER.md §3.4).
 #
 #   scripts/publish-update.sh <version> <artifacts-dir> <dest-dir> <base-url> [notes]
 #

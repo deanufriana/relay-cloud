@@ -81,7 +81,7 @@ func run() error {
 	engine := http.New(deps)
 
 	addr := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
-	log.Info("listening", slog.String("addr", addr), slog.String("base", cfg.Server.BasePath))
+	log.Info("listening", slog.String("addr", addr), slog.String("base", "/api/v1"))
 
 	if err := http.Server(ctx, addr, engine, cfg.Server.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serve: %w", err)

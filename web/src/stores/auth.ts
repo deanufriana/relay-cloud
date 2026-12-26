@@ -8,7 +8,6 @@ const STORAGE_KEY = "relay.session";
 
 interface StoredSession {
   accessToken: string;
-  refreshToken: string;
   user: AuthUser;
   stores: AuthStore[];
   activeStoreId: string | null;
@@ -41,7 +40,6 @@ function writeStoredSession(session: StoredSession | null) {
 export const useAuthStore = defineStore("auth", () => {
   const initial = readStoredSession();
   const accessToken = ref<string | null>(initial?.accessToken ?? null);
-  const refreshToken = ref<string | null>(initial?.refreshToken ?? null);
   const user = ref<AuthUser | null>(initial?.user ?? null);
   const stores = ref<AuthStore[]>(initial?.stores ?? []);
   const activeStoreId = ref<string | null>(initial?.activeStoreId ?? null);
@@ -83,13 +81,12 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   function persist() {
-    if (!accessToken.value || !refreshToken.value || !user.value) {
+    if (!accessToken.value || !user.value) {
       writeStoredSession(null);
       return;
     }
     writeStoredSession({
       accessToken: accessToken.value,
-      refreshToken: refreshToken.value,
       user: user.value,
       stores: stores.value,
       activeStoreId: activeStoreId.value,
@@ -98,7 +95,6 @@ export const useAuthStore = defineStore("auth", () => {
 
   function clearSession() {
     accessToken.value = null;
-    refreshToken.value = null;
     user.value = null;
     stores.value = [];
     activeStoreId.value = null;
@@ -107,7 +103,6 @@ export const useAuthStore = defineStore("auth", () => {
 
   function hydrateFromResult(res: AuthResult, preferredStoreId?: string | null) {
     accessToken.value = res.accessToken;
-    refreshToken.value = res.refreshToken;
     user.value = res.user;
     stores.value = res.stores || [];
 
@@ -143,16 +138,12 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function refresh(): Promise<boolean> {
-    if (!refreshToken.value) {
-      clearSession();
-      return false;
-    }
     if (refreshPromise) return refreshPromise;
     refreshPromise = (async () => {
       try {
         const res = await rawRequest<AuthResult>("/auth/refresh", {
           method: "POST",
-          body: { refreshToken: refreshToken.value },
+          body: {},
           idempotent: false,
         });
         hydrateFromResult(res, activeStoreId.value);
@@ -168,13 +159,12 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function logout() {
-    const rt = refreshToken.value;
     const at = accessToken.value;
     clearSession();
     if (at) {
       await rawRequest("/auth/logout", {
         method: "POST",
-        body: rt ? { refreshToken: rt } : {},
+        body: {},
         tokenOverride: at,
         idempotent: false,
       }).catch(() => undefined);
@@ -192,7 +182,6 @@ export const useAuthStore = defineStore("auth", () => {
 
   return {
     accessToken,
-    refreshToken,
     user,
     stores,
     accessibleStores,

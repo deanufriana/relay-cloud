@@ -8,7 +8,7 @@ It extends—without modifying—the desktop POS specification in `DESIGN.md` (i
 
 ## 1. Product Ecosystem & Surface Architecture
 
-Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](./PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](./PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.relaypos.id` vs `relaypos.id`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for the 5 public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
+Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.relaypos.id` vs `relaypos.id`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for the 5 public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
 
 The platform splits into three surfaces with strict visibility boundaries:
 
@@ -29,17 +29,17 @@ The platform splits into three surfaces with strict visibility boundaries:
 
 ### Route Map & Visibility Matrix
 
-| Surface | Route / Host | Indexing | Navigation Link Placement | Roles Allowed |
-| :--- | :--- | :--- | :--- | :--- |
-| Marketing Landing | `/` | `index, follow` | Public navbar & footer | Anonymous / All |
-| Pricing & Mode Comparison | `/pricing` (or `#pricing`) | `index, follow` | Public navbar (`Harga`) | Anonymous / All |
-| Desktop Downloads | `/download` | `index, follow` | Public navbar (`Unduh`) — consumes `GET /updates/latest.json` and `GET /updates/files/:name` with graceful static fallback | Anonymous / All |
-| Self-Serve Onboarding | `/signup` | `index, follow` | Primary navbar & hero CTA | Anonymous / All |
-| FAQ & Help Center | `/help` | `index, follow` | Public navbar (`Bantuan`) & footer | Anonymous / All |
-| Owner Login & Store Picker | `/login` | `noindex, nofollow` | Subtle navbar link (`Masuk`) | `owner`, `admin` |
-| Owner Web Console | `/app/*` | `noindex, nofollow` | Post-login only | `owner`, `admin` (`super_admin` in read-only Audit Mode) |
-| Hidden Super Admin Login | `/internal/ops/login` or `ops.relaypos.id` | `noindex, nofollow, noarchive` | **None** — zero links anywhere | `super_admin` only |
-| Hidden Super Admin Console | `/internal/ops/*` or `ops.relaypos.id/*` | `noindex, nofollow, noarchive` | **None** — post-login only | `super_admin` only |
+| Surface                    | Route / Host                               | Indexing                       | Navigation Link Placement                                                                                                  | Roles Allowed                                            |
+| :------------------------- | :----------------------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| Marketing Landing          | `/`                                        | `index, follow`                | Public navbar & footer                                                                                                     | Anonymous / All                                          |
+| Pricing & Mode Comparison  | `/pricing` (or `#pricing`)                 | `index, follow`                | Public navbar (`Harga`)                                                                                                    | Anonymous / All                                          |
+| Desktop Downloads          | `/download`                                | `index, follow`                | Public navbar (`Unduh`) — consumes `GET /updates/latest.json` and `GET /updates/files/:name` with graceful static fallback | Anonymous / All                                          |
+| Self-Serve Onboarding      | `/signup`                                  | `index, follow`                | Primary navbar & hero CTA                                                                                                  | Anonymous / All                                          |
+| FAQ & Help Center          | `/help`                                    | `index, follow`                | Public navbar (`Bantuan`) & footer                                                                                         | Anonymous / All                                          |
+| Owner Login & Store Picker | `/login`                                   | `noindex, nofollow`            | Subtle navbar link (`Masuk`)                                                                                               | `owner`, `admin`                                         |
+| Owner Web Console          | `/app/*`                                   | `noindex, nofollow`            | Post-login only                                                                                                            | `owner`, `admin` (`super_admin` in read-only Audit Mode) |
+| Hidden Super Admin Login   | `/internal/ops/login` or `ops.relaypos.id` | `noindex, nofollow, noarchive` | **None** — zero links anywhere                                                                                             | `super_admin` only                                       |
+| Hidden Super Admin Console | `/internal/ops/*` or `ops.relaypos.id/*`   | `noindex, nofollow, noarchive` | **None** — post-login only                                                                                                 | `super_admin` only                                       |
 
 > [!IMPORTANT]
 > The marketing site and Owner Console must never link to, hint at, or leak route paths for the Super Admin Console in menus, footers, `sitemap.xml`, or client-side navigation configs. See §7 for full stealth and server-side security rules.
@@ -50,14 +50,15 @@ The platform splits into three surfaces with strict visibility boundaries:
 
 The marketing site should feel **noticeably more modern and editorial** than the fixed-height cashier till while remaining unmistakably the same product. That balance comes from shifting the three liveliness dials per surface rather than inventing a second brand.
 
-| Surface | Dial (`ENERGY / RHYTHM / MOTION`) | Visual Character |
-| :--- | :--- | :--- |
-| Desktop POS (`casier-app`) | `ENERGY 1 / RHYTHM 1 / MOTION 1` | Flat, fixed 3-column workstation, instantaneous feedback, zero page scroll |
-| **Marketing Website** | **`ENERGY 2 / RHYTHM 2 / MOTION 2`** | **Clean Editorial SaaS** (Linear / Stripe restraint): generous whitespace, asymmetric bento grids, crisp hairline borders, layered product frames, subtle transform/opacity transitions |
-| Owner Web Console | `ENERGY 1 / RHYTHM 1 / MOTION 1` | Calm operational clarity, scannable KPIs, predictable sidebar + table rhythm |
-| Super Admin Console | `ENERGY 1 / RHYTHM 1 / MOTION 1` | Dense-when-needed internal tool with persistent `INTERNAL · SUPER ADMIN` bar |
+| Surface                    | Dial (`ENERGY / RHYTHM / MOTION`)    | Visual Character                                                                                                                                                                        |
+| :------------------------- | :----------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop POS (`casier-app`) | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Flat, fixed 3-column workstation, instantaneous feedback, zero page scroll                                                                                                              |
+| **Marketing Website**      | **`ENERGY 2 / RHYTHM 2 / MOTION 2`** | **Clean Editorial SaaS** (Linear / Stripe restraint): generous whitespace, asymmetric bento grids, crisp hairline borders, layered product frames, subtle transform/opacity transitions |
+| Owner Web Console          | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Calm operational clarity, scannable KPIs, predictable sidebar + table rhythm                                                                                                            |
+| Super Admin Console        | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Dense-when-needed internal tool with persistent `INTERNAL · SUPER ADMIN` bar                                                                                                            |
 
 ### How the Web Feels "More Modern" Without Losing Brand Alignment
+
 - **Editorial Typography Contrast**: Large, tight-tracked display headlines (`-0.03em`) paired with calm `16px–18px` body copy and crisp `font-mono tabular-nums` figures.
 - **Layered Surfaces & Hairline Depth**: Alternate pure white (`--background`) and whisper-quiet tinted sections (`--surface-subtle`), separated by crisp `1px` borders (`--border`) and restrained soft shadows on product preview frames—never heavy blurred drop shadows.
 - **Authentic Embedded Previews**: Showcase the real 3-column RelayPOS till (`Catalog / Cart / Tender`), thermal receipt preview, and four-state sync strip inside crisp desktop/browser frames instead of abstract vector illustrations.
@@ -71,62 +72,63 @@ The marketing site should feel **noticeably more modern and editorial** than the
 
 Keep every core token identical to `casier-app` so dark mode, brand blue, and WCAG AA contrast floors match across desktop and web.
 
-| Token | Light Theme | Dark Theme | Purpose |
-| :--- | :--- | :--- | :--- |
-| `--background` | `oklch(0.985 0 0)` | `oklch(0.145 0 0)` | Primary page canvas |
-| `--foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Display headings & primary text |
-| `--card` | `oklch(1 0 0)` | `oklch(0.205 0 0)` | Bento cards, console panels, pricing cards |
-| `--card-foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text inside cards |
-| `--primary` | `oklch(0.5 0.19 258)` | `oklch(0.55 0.19 258)` | Brand blue (sampled from `public/logo.png`; AA 5.78:1 light / 4.66:1 dark) |
-| `--primary-foreground` | `oklch(0.979 0.021 258)` | `oklch(0.979 0.021 258)` | Label text on primary buttons |
-| `--secondary` | `oklch(0.967 0.001 286.375)` | `oklch(0.274 0.006 286.033)` | Secondary buttons & segmented toggles |
-| `--secondary-foreground` | `oklch(0.21 0.006 285.885)` | `oklch(0.985 0 0)` | Text on secondary surfaces |
-| `--muted` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Subdued pills, table headers, form backgrounds |
-| `--muted-foreground` | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` | Supporting copy & metadata (AA 4.74:1+ on light) |
-| `--destructive` | `oklch(0.5 0.245 27.325)` | `oklch(0.704 0.191 22.216)` | Destructive actions, revoked terminals, offline errors |
-| `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 10%)` | Dividers & card hairlines |
-| `--input` | `oklch(0.64 0 0)` | `oklch(1 0 0 / 40%)` | Form control borders (3:1+ WCAG 1.4.11 floor) |
-| `--ring` | `oklch(0.58 0 0)` | `oklch(0.556 0 0)` | High-visibility focus indicators (3:1+ floor) |
+| Token                    | Light Theme                  | Dark Theme                   | Purpose                                                                    |
+| :----------------------- | :--------------------------- | :--------------------------- | :------------------------------------------------------------------------- |
+| `--background`           | `oklch(0.985 0 0)`           | `oklch(0.145 0 0)`           | Primary page canvas                                                        |
+| `--foreground`           | `oklch(0.145 0 0)`           | `oklch(0.985 0 0)`           | Display headings & primary text                                            |
+| `--card`                 | `oklch(1 0 0)`               | `oklch(0.205 0 0)`           | Bento cards, console panels, pricing cards                                 |
+| `--card-foreground`      | `oklch(0.145 0 0)`           | `oklch(0.985 0 0)`           | Text inside cards                                                          |
+| `--primary`              | `oklch(0.5 0.19 258)`        | `oklch(0.55 0.19 258)`       | Brand blue (sampled from `public/logo.png`; AA 5.78:1 light / 4.66:1 dark) |
+| `--primary-foreground`   | `oklch(0.979 0.021 258)`     | `oklch(0.979 0.021 258)`     | Label text on primary buttons                                              |
+| `--secondary`            | `oklch(0.967 0.001 286.375)` | `oklch(0.274 0.006 286.033)` | Secondary buttons & segmented toggles                                      |
+| `--secondary-foreground` | `oklch(0.21 0.006 285.885)`  | `oklch(0.985 0 0)`           | Text on secondary surfaces                                                 |
+| `--muted`                | `oklch(0.97 0 0)`            | `oklch(0.269 0 0)`           | Subdued pills, table headers, form backgrounds                             |
+| `--muted-foreground`     | `oklch(0.556 0 0)`           | `oklch(0.708 0 0)`           | Supporting copy & metadata (AA 4.74:1+ on light)                           |
+| `--destructive`          | `oklch(0.5 0.245 27.325)`    | `oklch(0.704 0.191 22.216)`  | Destructive actions, revoked terminals, offline errors                     |
+| `--border`               | `oklch(0.922 0 0)`           | `oklch(1 0 0 / 10%)`         | Dividers & card hairlines                                                  |
+| `--input`                | `oklch(0.64 0 0)`            | `oklch(1 0 0 / 40%)`         | Form control borders (3:1+ WCAG 1.4.11 floor)                              |
+| `--ring`                 | `oklch(0.58 0 0)`            | `oklch(0.556 0 0)`           | High-visibility focus indicators (3:1+ floor)                              |
 
 ### Extended Marketing-Only Editorial Tokens
 
 Scoped strictly to the public marketing surface so editorial polish never bleeds into workstation controls:
 
-| Token | Light Theme | Dark Theme | Purpose |
-| :--- | :--- | :--- | :--- |
-| `--surface-subtle` | `oklch(0.968 0.003 258)` | `oklch(0.175 0.004 258)` | Subtle alternating band tint (whisper of brand blue hue 258) |
-| `--surface-elevated` | `oklch(1 0 0)` | `oklch(0.225 0 0)` | Hero product frame & featured pricing card |
-| `--border-subtle` | `oklch(0.90 0.004 258)` | `oklch(1 0 0 / 14%)` | Highlighted frame edge around interactive POS preview |
-| `--primary-soft` | `oklch(0.95 0.035 258)` | `oklch(0.26 0.055 258)` | Subtle callout backgrounds & active feature icon chips |
+| Token                | Light Theme              | Dark Theme               | Purpose                                                      |
+| :------------------- | :----------------------- | :----------------------- | :----------------------------------------------------------- |
+| `--surface-subtle`   | `oklch(0.968 0.003 258)` | `oklch(0.175 0.004 258)` | Subtle alternating band tint (whisper of brand blue hue 258) |
+| `--surface-elevated` | `oklch(1 0 0)`           | `oklch(0.225 0 0)`       | Hero product frame & featured pricing card                   |
+| `--border-subtle`    | `oklch(0.90 0.004 258)`  | `oklch(1 0 0 / 14%)`     | Highlighted frame edge around interactive POS preview        |
+| `--primary-soft`     | `oklch(0.95 0.035 258)`  | `oklch(0.26 0.055 258)`  | Subtle callout backgrounds & active feature icon chips       |
 
 ### Semantic Sync & License Status Tokens (Strictly Reserved)
 
 Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose these colors as generic marketing decoration:
 
-| State | Classes | Desktop Meaning | Web Console / Super Admin Meaning |
-| :--- | :--- | :--- | :--- |
-| **Local-only / Perpetual** | `bg-foreground text-background` | Offline mode active, outbox off | Beli Putus / Perpetual offline license |
-| **Synced / Active** | `bg-emerald-700 text-white` | Outbox empty (5.37:1 AA contrast) | Active online subscription / Healthy sync |
-| **Pending / Grace / Floor** | `bg-amber-500 text-amber-950` | Transactions queued locally | Pending sync, Grace Period, or Offline Floor |
-| **Offline / Revoked** | `bg-destructive text-white` | Server unreachable / sync halted | Expired, Revoked, or Deactivated terminal |
+| State                       | Classes                         | Desktop Meaning                   | Web Console / Super Admin Meaning            |
+| :-------------------------- | :------------------------------ | :-------------------------------- | :------------------------------------------- |
+| **Local-only / Perpetual**  | `bg-foreground text-background` | Offline mode active, outbox off   | Beli Putus / Perpetual offline license       |
+| **Synced / Active**         | `bg-emerald-700 text-white`     | Outbox empty (5.37:1 AA contrast) | Active online subscription / Healthy sync    |
+| **Pending / Grace / Floor** | `bg-amber-500 text-amber-950`   | Transactions queued locally       | Pending sync, Grace Period, or Offline Floor |
+| **Offline / Revoked**       | `bg-destructive text-white`     | Server unreachable / sync halted  | Expired, Revoked, or Deactivated terminal    |
 
 ### Corner Radii & Elevation Hierarchy
 
-| Element | Radius | Elevation |
-| :--- | :--- | :--- |
-| Marketing hero frame & featured pricing card | `rounded-2xl` | `shadow-lg ring-1 ring-border-subtle` |
-| Bento feature cards & onboarding card | `rounded-xl` | `shadow-xs border border-border` |
-| Embedded POS preview internals | `rounded-sm` | Flat (faithful to desktop `DESIGN.md`) |
-| Console KPI cards & data table containers | `rounded-lg` | `shadow-2xs border border-border` |
-| Console inputs, selects & buttons | `rounded-sm` | Flat muted style per `casier-app` `.agents/rules/ui-and-styling.md` |
-| Status badges, plan pills & tags | `rounded-full` | Flat |
-| Dialogs, drawers & modals | `rounded-xl` / `rounded-2xl` | `shadow-xl` |
+| Element                                      | Radius                       | Elevation                                                           |
+| :------------------------------------------- | :--------------------------- | :------------------------------------------------------------------ |
+| Marketing hero frame & featured pricing card | `rounded-2xl`                | `shadow-lg ring-1 ring-border-subtle`                               |
+| Bento feature cards & onboarding card        | `rounded-xl`                 | `shadow-xs border border-border`                                    |
+| Embedded POS preview internals               | `rounded-sm`                 | Flat (faithful to desktop `DESIGN.md`)                              |
+| Console KPI cards & data table containers    | `rounded-lg`                 | `shadow-2xs border border-border`                                   |
+| Console inputs, selects & buttons            | `rounded-sm`                 | Flat muted style per `casier-app` `.agents/rules/ui-and-styling.md` |
+| Status badges, plan pills & tags             | `rounded-full`               | Flat                                                                |
+| Dialogs, drawers & modals                    | `rounded-xl` / `rounded-2xl` | `shadow-xl`                                                         |
 
 ---
 
 ## 4. Typography, Grid & Spacing System
 
 ### Font Families
+
 - **Display & Interface**: `Inter Variable`, system sans-serif fallback.
 - **Numerical & Tabular Data**: `font-mono tabular-nums` for every Rupiah figure (`Rp 25.000`), KPI metric, seat quota, last-sync timestamp, invoice ID, and discount percentage.
 - **Thermal Receipt Demo**: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` with `line-height: 1.15`.
@@ -134,18 +136,19 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 
 ### Typographic Scale
 
-| Element | Size / Line Height | Weight | Tracking / Font |
-| :--- | :--- | :--- | :--- |
-| Hero Display (`<h1>`) | `clamp(2.25rem, 5vw, 3.75rem)` / `1.06` | Bold (`700`) | `-0.03em`, `text-balance` |
-| Section Heading (`<h2>`) | `clamp(1.75rem, 3vw, 2.5rem)` / `1.15` | SemiBold (`600`) | `-0.025em`, `text-balance` |
-| Bento / Card Title (`<h3>`) | `1.125rem–1.25rem` / `1.3` | SemiBold (`600`) | `-0.015em` |
-| Hero Subheadline | `1.125rem` / `1.6` | Regular (`400`) | `text-muted-foreground max-w-2xl` |
-| Body Copy | `0.9375rem–1rem` / `1.65` | Regular (`400`) | `font-sans` |
-| Console KPI Figure | `1.75rem–2rem` / `1.1` | Bold (`700`) | `font-mono tabular-nums` |
-| Pricing Figure | `2rem–2.5rem` / `1.05` | Bold (`700`) | `font-mono tabular-nums` |
-| Eyebrow / Metadata | `0.75rem–0.8125rem` / `1.3` | Medium (`500`) | `uppercase tracking-wider` (sparingly) |
+| Element                     | Size / Line Height                      | Weight           | Tracking / Font                        |
+| :-------------------------- | :-------------------------------------- | :--------------- | :------------------------------------- |
+| Hero Display (`<h1>`)       | `clamp(2.25rem, 5vw, 3.75rem)` / `1.06` | Bold (`700`)     | `-0.03em`, `text-balance`              |
+| Section Heading (`<h2>`)    | `clamp(1.75rem, 3vw, 2.5rem)` / `1.15`  | SemiBold (`600`) | `-0.025em`, `text-balance`             |
+| Bento / Card Title (`<h3>`) | `1.125rem–1.25rem` / `1.3`              | SemiBold (`600`) | `-0.015em`                             |
+| Hero Subheadline            | `1.125rem` / `1.6`                      | Regular (`400`)  | `text-muted-foreground max-w-2xl`      |
+| Body Copy                   | `0.9375rem–1rem` / `1.65`               | Regular (`400`)  | `font-sans`                            |
+| Console KPI Figure          | `1.75rem–2rem` / `1.1`                  | Bold (`700`)     | `font-mono tabular-nums`               |
+| Pricing Figure              | `2rem–2.5rem` / `1.05`                  | Bold (`700`)     | `font-mono tabular-nums`               |
+| Eyebrow / Metadata          | `0.75rem–0.8125rem` / `1.3`             | Medium (`500`)   | `uppercase tracking-wider` (sparingly) |
 
 ### Layout Containers & Section Rhythm
+
 - **Marketing Content Max Width**: `max-w-6xl` (`1152px`) for copy/pricing/FAQ; `max-w-7xl` (`1280px`) for the hero product frame and bento showcase.
 - **Section Vertical Padding**: `py-16 md:py-24 lg:py-28` with alternating `--background` and `--surface-subtle` bands.
 - **Console Content Area**: Fluid full width with `px-4 md:px-6 lg:px-8 py-6`, capped at `max-w-7xl` for readable data tables and charts.
@@ -195,6 +198,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 ### Section-by-Section Specification
 
 #### 5.1 Sticky Minimal Navbar
+
 - Height `h-16`, `backdrop-blur-md bg-background/85 border-b border-border/60` on scroll.
 - Left: RelayPOS logo mark (`public/logo.png`) + `RelayPOS` wordmark.
 - Center: 4 single-word links (`Fitur`, `Harga`, `Unduh`, `Bantuan`).
@@ -203,9 +207,10 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 - **Forbidden**: No "Admin" or "Super Admin" link anywhere.
 
 #### 5.2 Editorial Hero
+
 - Centered or left-weighted editorial header with crisp line breaks (`text-balance`):
-  - **Headline**: *"Kasir Modern yang Tetap Jalan Tanpa Internet."*
-  - **Subheadline**: *"Offline is the Floor, Online is the Superpower. Mulai sekali bayar offline, atau sinkronkan seluruh cabang secara real-time saat bisnis Anda siap."*
+  - **Headline**: _"Kasir Modern yang Tetap Jalan Tanpa Internet."_
+  - **Subheadline**: _"Offline is the Floor, Online is the Superpower. Mulai sekali bayar offline, atau sinkronkan seluruh cabang secara real-time saat bisnis Anda siap."_
   - **Primary CTA**: `Coba Gratis 30 Hari` (`bg-primary text-primary-foreground h-11 px-6 rounded-sm`).
   - **Secondary CTA**: `Lihat Paket Beli Putus` (ghost/outline button scrolling to `#pricing`).
   - **Trust Metadata Strip**: Plain monochrome row — `Windows · macOS · Linux · SQLite Lokal · Printer Thermal 58/80mm`.
@@ -216,11 +221,13 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
   - On narrow viewports (`< md`), gracefully displays a single tabbed panel preview (`Katalog | Keranjang | Struk`) so nothing overflows horizontally.
 
 #### 5.3 Offline vs. Online Value Pillar (Split Editorial Band)
-- Two equal cards on `--surface-subtle`, visually contrasting the two pillars from [PRD-OFFLINE-VS-ONLINE-LICENSING.md](./PRD-OFFLINE-VS-ONLINE-LICENSING.md):
+
+- Two equal cards on `--surface-subtle`, visually contrasting the two pillars from [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md):
   - **Left — Offline Floor (Lantai Aman)**: Icon `HardDrive`, badge `Lokal` (`bg-foreground text-background`). Explains 100% SQLite local database, zero internet dependency, perpetual invoice numbering (`OFF-<device>-<date>-<seq>`), one-click JSON backup, and **never locking the till even if a subscription lapses**.
   - **Right — Cloud Superpower**: Icon `Cloud`, badge `Tersinkron` (`bg-emerald-700 text-white`). Explains automatic outbox retry queue, multi-device/multi-branch sync, remote Owner Web Console, and automated cloud backup.
 
 #### 5.4 Bento Feature Grid (Asymmetric 6-Card Grid)
+
 - Desktop layout: 12-column grid (`grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-4`).
   1. **Large (7 cols) — Checkout Kilat Barcode & Pintasan Keyboard**: Mini keycap visual showing `F2` (Cari/Scan), `F8` (Bayar), `Esc` (Kosongkan), plus quick-tender buttons (`Pas`, `20rb`, `50rb`, `100rb`).
   2. **Medium (5 cols) — Struk Thermal 58mm & 80mm**: Authentic monospace thermal receipt preview snippet (`INV-...`, rounded line itemization, UUID traceability).
@@ -230,6 +237,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
   6. **Full-Width Compact Strip (12 cols) — Native Desktop Speed (Tauri v2 + Rust)**: Highlights low memory footprint, instant startup on modest 1024×600 POS hardware, and Windows/macOS/Linux installers linking to `/download` (populated from `GET /updates/latest.json` and `GET /updates/files/:name` with a graceful static fallback).
 
 #### 5.5 Interactive Pricing & Mode Comparison (`#pricing` / `/pricing`)
+
 - Centered **Segmented Mode Toggle**: `Beli Putus (Offline)` vs `Langganan (Online · Bulanan/Tahunan)`.
 - When **Beli Putus (Offline)** is selected:
   - Highlights single perpetual card (`Sekali Bayar Selamanya`, `expiresAt: null`), zero recurring fees, local SQLite, manual JSON backup, invoice format `OFF-*`.
@@ -237,12 +245,13 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
   - Shows monthly/annual toggle + tier cards (e.g., Starter Single Store vs Multi-Branch) with `font-mono tabular-nums` Rupiah figures, seat quota (`deviceSeats`), Owner Web Console access, and automatic cloud sync.
   - Note: Exact pricing numbers are left as configurable data props until finalized by product/sales (do not hardcode invented prices as fact).
 - **Upgrade Assurance Callout** (`bg-primary-soft border border-primary/20 rounded-xl p-5`):
-  - *"Mulai dari Beli Putus Offline sekarang. Upgrade ke Online kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi."*
-- **Expandable Feature Matrix**: Clean comparison table matching §2 of [PRD-OFFLINE-VS-ONLINE-LICENSING.md](./PRD-OFFLINE-VS-ONLINE-LICENSING.md), wrapped in `overflow-x-auto` on mobile.
+  - _"Mulai dari Beli Putus Offline sekarang. Upgrade ke Online kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi."_
+- **Expandable Feature Matrix**: Clean comparison table matching §2 of [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), wrapped in `overflow-x-auto` on mobile.
 
 #### 5.6 Self-Serve Store Onboarding (`/signup`)
+
 - Clean 2-column split (`lg:grid-cols-12 gap-10 items-start`):
-  - **Left (5 cols)**: 30-day free trial summary, checklist of what is included immediately (1 toko pertama, Owner Web Console, aplikasi desktop kasir), and subtle reassurance (*"Tanpa kartu kredit. Data tetap milik Anda."*).
+  - **Left (5 cols)**: 30-day free trial summary, checklist of what is included immediately (1 toko pertama, Owner Web Console, aplikasi desktop kasir), and subtle reassurance (_"Tanpa kartu kredit. Data tetap milik Anda."_).
   - **Right (7 cols)**: Clean elevated form card (`rounded-xl border border-border bg-card p-6 md:p-8`) with unified muted inputs (`rounded-sm bg-muted/40 border-none h-11 md:h-10`) aligned with `POST /auth/register`:
     - Nama Owner (`owner.fullName`)
     - Username (`owner.username`, required)
@@ -256,6 +265,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 - Post-submit confirmation state shows store creation status, download links for desktop installers (`/download`), and a direct button to open `/login`.
 
 #### 5.7 FAQ Accordion & Clean Footer
+
 - **FAQ (`/help` & landing section)**: Reka UI/`shadcn-vue` `Accordion` covering thermal printer compatibility (58/80mm via OS print dialog), USB barcode scanners (keyboard wedge + `Enter`), Offline-to-Online upgrade path & data integrity, Offline Floor behavior on lapsed subscriptions, and HPP data privacy.
 - **Clean Footer**: 4 concise columns (`Produk`, `Sumber Daya`, `Dukungan`, `Legal`), subtle `ThemeToggle` or status note, copyright line, and **zero** references to internal ops/admin routes.
 
@@ -266,12 +276,13 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 Designed for store owners and branch managers checking revenue, managing staff, and updating catalogs from a laptop or phone—matching the calm, utilitarian rhythm of `casier-app` while taking advantage of spacious web viewports.
 
 ### 6.1 Login & Automatic Multi-Store Picker (`/login`)
+
 - Centered single card (`max-w-md w-full rounded-xl border border-border bg-card p-8 shadow-sm`) on `--background`.
 - Reuses the exact authentication flow from `casier-app` (`src/views/LoginView.tsx`), driven by `POST /auth/login`'s `stores[]` and `nextStep` (`"select_store"` vs `"open_console"`):
   1. Username/Email + Password form.
   2. If `nextStep === "open_console"` (`stores.length === 1`): redirects directly to `/app/overview`.
   3. If `nextStep === "select_store"` (`stores.length >= 2`): transitions smoothly into the **`Pilih Toko` (`StorePicker`)** card listing each store name and assigned role (`owner` / `admin`), with an option to view **`Ringkasan Semua Cabang`**.
-- Subtle footer link back to `/` (*"Kembali ke beranda"*).
+- Subtle footer link back to `/` (_"Kembali ke beranda"_).
 
 ### 6.2 Console App Shell
 
@@ -301,12 +312,12 @@ Designed for store owners and branch managers checking revenue, managing staff, 
 
 ### 6.3 Core Owner Views
 
-| Route | Key Elements |
-| :--- | :--- |
+| Route           | Key Elements                                                                                                                                                                                                                                                                                 |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/app/overview` | 4-card KPI strip (`Omzet`, `Jumlah Transaksi`, `Laba Kotor / HPP`, `Terminal Aktif`), daily/weekly/monthly revenue bar/line chart (`font-mono tabular-nums` tooltips), **Per-Device / Per-Terminal Revenue Breakdown** table (`Terminal 1` vs `Terminal 2`), and Top-Selling Products table. |
-| `/app/staff` | Searchable staff table with role badges (`owner`, `admin`, `kasir`), assigned branch pills, active status dot, and actions: `Tambah Kasir`, `Tambah Admin / Partner`, `Edit Penugasan Cabang`, `Reset PIN Supervisor`, and instant `Nonaktifkan Staf`. |
-| `/app/products` | Centralized product catalog synced to online tills: selling price, minimum floor price (*batas harga bawah*), HPP modal (role-gated), stock per branch, search + category tab filter (`Semua`, etc.), and CSV/JSON export. |
-| `/app/branches` | Branch cards showing active license badge (`Online Active` / `Offline Floor` / `Grace Period`), `deviceSeats` usage (`2 / 3 terpakai`), last cloud sync age, and an `Ajukan Upgrade Paket` action pointing to vendor support/sales. |
+| `/app/staff`    | Searchable staff table with role badges (`owner`, `admin`, `kasir`), assigned branch pills, active status dot, and actions: `Tambah Kasir`, `Tambah Admin / Partner`, `Edit Penugasan Cabang`, `Reset PIN Supervisor`, and instant `Nonaktifkan Staf`.                                       |
+| `/app/products` | Centralized product catalog synced to online tills: selling price, minimum floor price (_batas harga bawah_), HPP modal (role-gated), stock per branch, search + category tab filter (`Semua`, etc.), and CSV/JSON export.                                                                   |
+| `/app/branches` | Branch cards showing active license badge (`Online Active` / `Offline Floor` / `Grace Period`), `deviceSeats` usage (`2 / 3 terpakai`), last cloud sync age, and an `Ajukan Upgrade Paket` action pointing to vendor support/sales.                                                          |
 
 ---
 
@@ -315,6 +326,7 @@ Designed for store owners and branch managers checking revenue, managing staff, 
 The Super Admin Console is strictly for internal RelayPOS vendor operations: provisioning tenants, managing licenses/seats, handling emergency terminal revocations, and auditing sync health.
 
 ### 7.1 Stealth & Discoverability Rules
+
 - **Zero Public Surface Area**: No link, button, breadcrumb, keyboard shortcut hint, or footer item anywhere on the marketing site or Owner Console may expose `/internal/ops`.
 - **Search Engine & Crawler Blocking**:
   - Exclude all `/internal/*` paths from `sitemap.xml` and add `Disallow: /internal/` in `robots.txt`.
@@ -341,12 +353,14 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
   2. **Isolated Session Cookies (or BFF)**: Replace memory-only Bearer tokens with a dedicated, short-lived session cookie scoped strictly to the admin path/origin (`HttpOnly`, `Secure`, `SameSite=Strict`).
 
 ### 7.3 Hidden Login Screen (`/internal/ops/login`)
+
 - **Visual Restraint**: Stark monochrome centered card (`max-w-sm`) on `--background`—no hero copy, no marketing navbar, no feature highlights, no "Daftar" or public "Lupa Password" links.
 - **Neutral Copy**: Title `Operasional Internal` with a subtle lock icon (`Lock` from `lucide-vue-next`).
 - **Generic Error Feedback**: Always render `"Kredensial tidak valid."` on failed auth so responses never enumerate valid emails or confirm whether an account exists.
 - **2-Step Slot**: Clean 6-digit monospace TOTP input step immediately after password verification (UI slot reserved for Phase 2 backend MFA).
 
 ### 7.4 Distinct Internal Chrome
+
 - Persistent slim top warning strip (`h-8 bg-foreground text-background` or subtle amber accent `bg-amber-500 text-amber-950`) reading: **`INTERNAL · SUPER ADMIN`**, plus the signed-in operator email and quick `Keluar` button.
 - Visual contrast prevents vendor staff from ever confusing an internal ops session with a customer's Owner Web Console.
 - Navigation sidebar (compact `w-56`): `Tenants & Stores`, `License & Seats`, `Audit Log`.
@@ -354,21 +368,24 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 ### 7.5 Core Super Admin Views
 
 #### Tenants & Stores Directory
+
 - Searchable, filterable data table of every tenant/store registered in RelayPOS.
 - Columns: `Nama Toko`, `Owner`, `Mode` (`Offline` / `Online`), `Status Lisensi` (exact semantic pills: `Active` in `emerald-700`, `Perpetual` in `foreground`, `Grace Period` / `Offline Floor` in `amber-500`, `Expired` / `Revoked` in `destructive`), `Seats` (`2/3`), `Sinkron Terakhir`, and quick actions (`Kelola Lisensi`, `Tautkan Owner`, `Audit Mode`).
 - Primary header action: **`Buat Toko Manual`** modal for offline or enterprise clients (creates store + optionally provisions a new Owner account).
 
 #### License & Seat Engine Drawer / View
+
 - Opens when clicking `Kelola Lisensi` on a tenant row:
   - **License Mode Switch**: Segmented control toggling **`Offline (Perpetual)`** (`expiresAt: null`) vs **`Online (Subscription)`**.
   - **Device Seat Quota (`deviceSeats`)**: Numeric control with quick presets (`1`, `2`, `5`, custom).
-  - **Expiry Control**: Disabled and labelled *"Tanpa batas waktu"* when in Perpetual Offline mode; date/duration picker (`+1 bln`, `+12 bln`, custom date) when in Online mode.
+  - **Expiry Control**: Disabled and labelled _"Tanpa batas waktu"_ when in Perpetual Offline mode; date/duration picker (`+1 bln`, `+12 bln`, custom date) when in Online mode.
   - **Active Terminals List**: Shows registered device IDs, last-seen timestamps, and app versions.
   - **Guarded Destructive Action — `Deactivate Terminal`**: Styled with `--destructive`, opens a confirmation dialog requiring the operator to **type the exact store name or terminal ID** before enabling the revoke button (prevents accidental lockout of a live cashier terminal).
 
 #### Audit Log & Read-Only Tenant Privacy Boundary
+
 - Chronological, filterable log table showing `Waktu`, `Operator`, `Aksi`, `Tenant`, and expandable JSON diff (`Sebelum` → `Sesudah`).
-- **Tenant Privacy Enforcement** (per [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](./PRD-WEB-PORTAL-AND-LANDING-PAGE.md) §4):
+- **Tenant Privacy Enforcement** (per [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) §4):
   - Financial and HPP masking is **enforced on the Go backend** (`/reports/profit` and all store-scoped `/reports/*` endpoints require `requireStore` membership; `/admin/*` endpoints must never bypass `requireStore` to expose financial data).
   - When a `super_admin` inspects a tenant via **Audit Mode**, a persistent amber banner reads `MODE AUDIT (HANYA BACA) — Data keuangan & HPP disembunyikan sesuai kebijakan privasi tenant`.
   - Raw sales totals, gross profit, and HPP cost columns remain masked/excluded unless a separate explicit support consent flow is later specified.
@@ -378,6 +395,7 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 ## 8. Component Standards, Motion & Accessibility
 
 ### Component & Styling Rules
+
 - Follow repository standards in `casier-app` `.agents/rules/ui-and-styling.md` and `.agents/skills/shadcn/SKILL.md`:
   - Build primitives with `shadcn-vue` (Reka UI + `cva` + `cn()`).
   - Use Tailwind numeric shorthands (`max-w-350`, `w-60`, `h-11`, `gap-*`) rather than arbitrary pixel brackets or `space-x/y`.
@@ -386,12 +404,14 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
   - Contain wide data tables inside `overflow-x-auto` wrappers so mobile viewports never scroll horizontally.
 
 ### Motion Budget (Marketing Site Only)
+
 - **Allowed Properties**: `transform` and `opacity` only (compositor-friendly, zero layout shift / CLS).
 - **Duration & Easing**: `150ms–250ms` `cubic-bezier(0.16, 1, 0.3, 1)` for subtle entrance reveals, hover lifts, and segmented toggle indicators.
 - **No Motion on Critical Consoles**: Owner and Super Admin data tables, license mutations, and KPI switches render instantaneously (`MOTION 1`).
 - **Reduced Motion**: Wrap all marketing transitions with `@media (prefers-reduced-motion: reduce)` / Tailwind `motion-safe:` so animations disable cleanly for sensitive users.
 
 ### Accessibility & WCAG AA Checklist
+
 - **Contrast**: Body text `>= 4.5:1`, large headings `>= 3:1`, form borders & focus rings `>= 3:1` (full opacity `focus-visible:ring-2 focus-visible:ring-ring`).
 - **Touch Targets**: All interactive elements on mobile (`< md`) measure at least `44×44px` (`h-11 min-w-11`).
 - **Landmarks & Headings**: Semantic `<header>`, `<nav>`, `<main>`, `<footer>`, exactly one `<h1>` per page, logical heading order.
@@ -402,18 +422,18 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 
 ## 9. Design Decision Rationale Table
 
-| Decision | Rationale |
-| :--- | :--- |
-| Separate `docs/DESIGN-WEB.md` instead of editing root `DESIGN.md` | Root `DESIGN.md` is the verified contract for the fixed-height desktop POS till; mixing editorial marketing rules into it would dilute workstation rules. |
-| Inherit exact OKLCH brand blue (`hue 258`) from `casier-app` | Keeps desktop, marketing, and consoles unmistakably one product sampled from `public/logo.png` while preserving measured AA contrast floors. |
-| `ENERGY 2 / RHYTHM 2 / MOTION 2` only on marketing site | Gives the public site modern editorial polish without slowing down or distracting operators inside the Owner or Super Admin consoles. |
-| Framed interactive POS preview in the hero | Shows buyers the real 3-column till and live `Offline` / `Tersinkron` behavior immediately instead of generic SaaS illustrations. |
-| Configurable pricing data rather than invented numbers | Avoids publishing unconfirmed prices while finalizing exact Beli Putus vs Langganan figures with sales/product. |
-| Reserve `emerald-700`, `amber-500`, `foreground`, `destructive` strictly for status | Preserves the exact four-state semantic vocabulary from `StatusStrip.tsx` so status pills never get confused with marketing decoration. |
-| Zero links to Super Admin + `404` for unauthenticated ops routes | Keeps internal tooling out of public navigation, search indexes, and casual discovery without pretending obscurity replaces auth. |
-| Separate ops origin (`ops.relaypos.id`) or isolated `/internal/ops/*` bundle | Prevents internal route paths, admin UI code, and ops terminology from shipping in the public marketing JS bundle. |
-| Type-to-confirm on `Deactivate Terminal` | Revoking a live cashier terminal halts a store's cloud sync; a friction gate prevents expensive accidental clicks. |
-| Persistent `INTERNAL · SUPER ADMIN` top bar | Eliminates visual ambiguity when vendor operators hold both internal and customer-facing browser sessions. |
-| Audit Mode masks tenant financials & HPP | Directly enforces the RBAC privacy boundary documented in `PRD-WEB-PORTAL-AND-LANDING-PAGE.md` §4. |
-| Light-first default with full `ThemeToggle` support | Aligns with the bright retail aesthetic of `casier-app` while honoring dark-mode preferences across all web surfaces. |
-| `motion-safe:` + `transform`/`opacity` only | Ensures modern feel with zero layout shift (CLS) and full compliance with `prefers-reduced-motion`. |
+| Decision                                                                            | Rationale                                                                                                                                                 |
+| :---------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate `web/DESIGN.md` instead of editing desktop `DESIGN.md`                     | Root `DESIGN.md` is the verified contract for the fixed-height desktop POS till; mixing editorial marketing rules into it would dilute workstation rules. |
+| Inherit exact OKLCH brand blue (`hue 258`) from `casier-app`                        | Keeps desktop, marketing, and consoles unmistakably one product sampled from `public/logo.png` while preserving measured AA contrast floors.              |
+| `ENERGY 2 / RHYTHM 2 / MOTION 2` only on marketing site                             | Gives the public site modern editorial polish without slowing down or distracting operators inside the Owner or Super Admin consoles.                     |
+| Framed interactive POS preview in the hero                                          | Shows buyers the real 3-column till and live `Offline` / `Tersinkron` behavior immediately instead of generic SaaS illustrations.                         |
+| Configurable pricing data rather than invented numbers                              | Avoids publishing unconfirmed prices while finalizing exact Beli Putus vs Langganan figures with sales/product.                                           |
+| Reserve `emerald-700`, `amber-500`, `foreground`, `destructive` strictly for status | Preserves the exact four-state semantic vocabulary from `StatusStrip.tsx` so status pills never get confused with marketing decoration.                   |
+| Zero links to Super Admin + `404` for unauthenticated ops routes                    | Keeps internal tooling out of public navigation, search indexes, and casual discovery without pretending obscurity replaces auth.                         |
+| Separate ops origin (`ops.relaypos.id`) or isolated `/internal/ops/*` bundle        | Prevents internal route paths, admin UI code, and ops terminology from shipping in the public marketing JS bundle.                                        |
+| Type-to-confirm on `Deactivate Terminal`                                            | Revoking a live cashier terminal halts a store's cloud sync; a friction gate prevents expensive accidental clicks.                                        |
+| Persistent `INTERNAL · SUPER ADMIN` top bar                                         | Eliminates visual ambiguity when vendor operators hold both internal and customer-facing browser sessions.                                                |
+| Audit Mode masks tenant financials & HPP                                            | Directly enforces the RBAC privacy boundary documented in `PRD-WEB-PORTAL-AND-LANDING-PAGE.md` §4.                                                        |
+| Light-first default with full `ThemeToggle` support                                 | Aligns with the bright retail aesthetic of `casier-app` while honoring dark-mode preferences across all web surfaces.                                     |
+| `motion-safe:` + `transform`/`opacity` only                                         | Ensures modern feel with zero layout shift (CLS) and full compliance with `prefers-reduced-motion`.                                                       |

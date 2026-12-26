@@ -12,11 +12,13 @@ GOLANGCI_LINT_VERSION ?= v2.14.0
 SQLC_VERSION ?= v1.31.1
 
 # Precedence: shell export > .env > the ?= defaults below. README documents both
-# `cp .env.example .env` and `export DATABASE_URL=...`, so neither may be ignored.
+# `cp .env.example .env` and `export POSTGRES_USER=...`, so neither may be ignored.
 # The snapshot is the catch: `-include` turns .env into *makefile* assignments, which
 # outrank the environment, so a shell value has to be read before the include and put
-# back after it. Only the two keys defaulted below can be shadowed this way.
-SHELL_DATABASE_URL := $(DATABASE_URL)
+# back after it. Only the keys defaulted below can be shadowed this way.
+SHELL_POSTGRES_USER := $(POSTGRES_USER)
+SHELL_POSTGRES_PASSWORD := $(POSTGRES_PASSWORD)
+SHELL_POSTGRES_DB := $(POSTGRES_DB)
 SHELL_JWT_SECRET := $(JWT_SECRET)
 
 # The binary reads os.Environ() and nothing else, no dotenv loader exists, so this
@@ -26,11 +28,19 @@ SHELL_JWT_SECRET := $(JWT_SECRET)
 -include .env
 export
 
-DATABASE_URL ?= postgres://pos:pos@localhost:5432/senjapos?sslmode=disable
+POSTGRES_USER ?= pos
+POSTGRES_PASSWORD ?= pos
+POSTGRES_DB ?= senjapos
 JWT_SECRET ?= dev-only-secret-change-me-please-32-chars
 
-ifneq ($(SHELL_DATABASE_URL),)
-override DATABASE_URL := $(SHELL_DATABASE_URL)
+ifneq ($(SHELL_POSTGRES_USER),)
+override POSTGRES_USER := $(SHELL_POSTGRES_USER)
+endif
+ifneq ($(SHELL_POSTGRES_PASSWORD),)
+override POSTGRES_PASSWORD := $(SHELL_POSTGRES_PASSWORD)
+endif
+ifneq ($(SHELL_POSTGRES_DB),)
+override POSTGRES_DB := $(SHELL_POSTGRES_DB)
 endif
 ifneq ($(SHELL_JWT_SECRET),)
 override JWT_SECRET := $(SHELL_JWT_SECRET)

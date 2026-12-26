@@ -19,7 +19,6 @@ import (
 func updaterRouter(t *testing.T, dir string) stdhttp.Handler {
 	t.Helper()
 	cfg := config.Config{}
-	cfg.Server.BasePath = "/api/v1"
 	cfg.Updates.Dir = dir
 	metrics := httpx.NewMetrics()
 	return New(Deps{

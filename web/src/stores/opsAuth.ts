@@ -39,7 +39,7 @@ export const useOpsAuthStore = defineStore("opsAuth", () => {
       if (!me.user?.isSuperAdmin) {
         await rawRequest("/auth/logout", {
           method: "POST",
-          body: res.refreshToken ? { refreshToken: res.refreshToken } : {},
+          body: {},
           tokenOverride: res.accessToken,
           idempotent: false,
         }).catch(() => undefined);

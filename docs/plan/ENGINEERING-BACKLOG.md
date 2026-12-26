@@ -29,7 +29,7 @@ Three options, in the order I would pick them:
 
 ### 1a. Gate at the current level, no regression — recommended
 
-Add a coverage job to `.gitlab-ci.yml` that computes the combined profile and fails only when the
+Add a coverage job to `.github/workflows/ci.yml` that computes the combined profile and fails only when the
 number *drops*. A ratchet, not a target.
 
 ```yaml
@@ -143,9 +143,10 @@ Phases C and D built the endpoints; nothing in `web/` uses them yet.
 
 Ordered by what I would fix first.
 
-1. **Refresh token in `sessionStorage`.** Readable by any XSS on the portal. It was a documented
-   trade against `localStorage`, and it is Phase E's job; the real fix is an httpOnly cookie or a
-   BFF. Until then, one injected script is a long-lived session.
+1. **Refresh token cookie (done).** Browser sessions now use an `HttpOnly`, `SameSite=Lax`
+   `relay_refresh` cookie (`Secure` in production) with double-submit `relay_csrf` / `X-CSRF-Token`
+   CSRF protection; `refreshToken` is no longer stored in `localStorage`. Desktop `relay-pos` keeps
+   the JSON body contract for compatibility.
 2. **CORS for the Pages origin.** `CORS_ALLOWED_ORIGINS` must include
    `https://pos-system3031735.gitlab.io`, or the deployed site loads and every request fails. The
    dev box has 5173/5174; production needs the Pages host.
@@ -155,11 +156,13 @@ Ordered by what I would fix first.
 4. **`/media/*` is public**, authorised by a signed URL rather than a bearer token (an `<img src>`
    cannot send a header). Worth an explicit decision recorded in the contract; today it is only in
    a code comment.
-5. **No release has been published for the updater.** Per `docs/TASK-UPDATER-SERVER.md` there is no
+5. **No release has been published for the updater.** Per `docs/plan/TASK-UPDATER-SERVER.md` there is no
    signed artifact and no `latest.json`; the routes work and the app's "Periksa Pembaruan" still
    installs nothing.
 6. **Password recovery is still `501`.** Honest, and it stays honest until there is a mail
    transport. Do not add a "sent" message before then.
+7. **Rollout feature flags (deferred from Phase E).** Disable public registration and admin surfaces
+   without taking down POS sales/sync when needed.
 
 ---
 
@@ -186,7 +189,7 @@ Ordered by what I would fix first.
 5. **`vp lint`'s oxlint plugin is disabled on this machine** (`vite.config.ts`). CI does run it;
    worth confirming it passes there, because a locally-disabled rule is a rule nobody sees until a
    red pipeline.
-6. **Web CI job (done).** `.gitlab-ci.yml` now includes a `web_check` job running
+6. **Web CI job (done).** `.github/workflows/ci.yml` now includes a `web` job running
    `vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build`
    on changes to `web/**`.
 
@@ -194,7 +197,7 @@ Ordered by what I would fix first.
    both printed a note and skipped golangci-lint when the binary was absent. The CI lint job had
    therefore been red since the updater commit while every local commit reported "ok", and three
    more findings from the coverage work landed on top. Both are strict now, the version is read
-   from `.gitlab-ci.yml` so local and CI cannot drift, and `make tools` installs it. The lesson is
+   from `Makefile` so local and CI cannot drift, and `make tools` installs it. The lesson is
    general: a gate that can quietly do nothing is a gate that will.
 
 ---

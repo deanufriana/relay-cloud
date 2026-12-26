@@ -15,7 +15,7 @@ Conventions for working on the **RelayPOS Web** portal and landing page inside `
   - **Authenticated SPA routes:** `/app/*` (Owner Web Console), `/internal/ops/*` (Super Admin Console)
 - **Runtime:** Node `>=24.0.0`
 
-Design system and visual tokens live in [`docs/DESIGN-WEB.md`](../../docs/DESIGN-WEB.md). Product scope lives in [`docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md`](../../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md).
+Design system and visual tokens live in [`web/DESIGN.md`](../../web/DESIGN.md). Product scope lives in [`docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md`](../../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md).
 
 ---
 
@@ -55,4 +55,4 @@ Before claiming any `web/` task complete:
 - [ ] `make web-check` passes (lint/format, `vue-tsc --noEmit`, unit tests).
 - [ ] `make web-build` succeeds if routes, SSG prerendering, or build config changed.
 - [ ] API requests send canonical `lowerCamelCase` keys and `X-Store-Id` where required.
-- [ ] Visual/token changes align with `docs/DESIGN-WEB.md`.
+- [ ] Visual/token changes align with `web/DESIGN.md`.

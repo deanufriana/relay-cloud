@@ -13,7 +13,7 @@ customers CRUD (§9.6), expenses (§9.8), and cash sessions/Z-report (§6.7) are
 
 Open engineering items — coverage strategy, known caveats, security follow-ups, and the console
 pages whose endpoints already exist — are collected in
-[`docs/ENGINEERING-BACKLOG.md`](docs/ENGINEERING-BACKLOG.md).
+[`docs/plan/ENGINEERING-BACKLOG.md`](docs/plan/ENGINEERING-BACKLOG.md).
 
 | Area | State |
 | ---- | ----- |
@@ -23,7 +23,7 @@ pages whose endpoints already exist — are collected in
 | Stores, store profile, invoice-template guards | done |
 | Users and store memberships, RBAC | done |
 | Health, readiness, metrics, signed media | done |
-| Desktop updater: public `latest.json` + immutable versioned artifacts | server side done, off unless `UPDATE_DIR` is set; no release published yet ([task](docs/TASK-UPDATER-SERVER.md)) |
+| Desktop updater: public `latest.json` + immutable versioned artifacts | server side done, off unless `UPDATE_DIR` is set; no release published yet ([task](docs/plan/TASK-UPDATER-SERVER.md)) |
 | Categories and units CRUD (§9.4) | done |
 | Products CRUD, low stock, delete, stock ledger (§9.5) | done |
 | Stock adjust through the ledger, with idempotency (§9.5) | done |
@@ -48,7 +48,7 @@ pages whose endpoints already exist — are collected in
 
 ```bash
 cp .env.example .env          # then edit JWT_SECRET
-docker compose up --build     # postgres 16 + api on :8080
+docker compose up --build     # postgres 18 + api on :8080
 make seed                     # demo store, four users, two terminals
 ```
 
@@ -56,7 +56,7 @@ Local Go, no Docker:
 
 ```bash
 createdb senjapos             # any PostgreSQL 16+
-export DATABASE_URL=postgres://localhost/senjapos
+export POSTGRES_USER=pos POSTGRES_PASSWORD=pos POSTGRES_DB=senjapos
 make migrate-up
 make seed
 make run
@@ -81,7 +81,7 @@ cmd/licensekey   CLI to generate Ed25519 licence signing keys
 cmd/migrate      explicit up/down/version
 cmd/seed         demo data (never transactions: sales must go through checkout)
 cmd/superadmin   CLI to grant/revoke super_admin flag on a user
-docs/            openapi.yaml (contract), PRDs, design system, backlog, archive/
+docs/            openapi.yaml (contract), PRDs, design system, backlog
 db/migrations    0001_init.up.sql / .down.sql through 0009_*
 db/queries       sqlc queries, one file per domain
 web/             RelayPOS web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
@@ -205,10 +205,13 @@ Two more PRD gaps worth naming, resolved rather than ignored:
   one row per line item, with the header money repeated, because a sheet that drops line
   items cannot be reconciled against the stock ledger.
 
-## Portal enablement (PRD-BACKEND-PORTAL-ENABLEMENT.md)
+## Portal enablement
 
 Phases A (contract and tenant scope), B (live signup and trial), C (Super Admin tenant and licence
-management) and D (reporting). Phase E (production hardening) is not started.
+management), D (reporting), and Phase E browser-safe refresh cookies (`HttpOnly` `relay_refresh` +
+double-submit `relay_csrf` / `X-CSRF-Token`) are implemented. Remaining hardening items (mail
+provider for `/auth/forgot-password` and rollout feature flags) are tracked in
+[`docs/plan/ENGINEERING-BACKLOG.md`](docs/plan/ENGINEERING-BACKLOG.md).
 
 Run the back office as a super admin:
 

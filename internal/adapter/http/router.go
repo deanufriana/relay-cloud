@@ -23,6 +23,9 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
+// APIv1BasePath is the URL prefix for the v1 HTTP API.
+const APIv1BasePath = "/api/v1"
+
 type Deps struct {
 	Config config.Config
 
@@ -83,7 +86,7 @@ func New(d Deps) *gin.Engine {
 	userLimiter := httpx.NewRateLimiter(d.Config.Auth.CheckoutRateLimit, d.Config.Auth.RateWindow)
 
 	hs := &handlerSet{
-		auth:      handler.NewAuthHandler(d.Auth, d.Idem),
+		auth:      handler.NewAuthHandler(d.Auth, d.Idem, d.Config.Auth.RefreshTTL, d.Config.IsProduction()),
 		store:     handler.NewStoreHandler(d.Store),
 		user:      handler.NewUserHandler(d.User, d.Config.Limits.MaxPerPage),
 		catalogue: handler.NewCatalogueHandler(d.Catalogue, d.Config.Limits.MaxPerPage),
@@ -112,7 +115,7 @@ func New(d Deps) *gin.Engine {
 	}
 	registerOps(r.Group(""))
 	if d.Config.Server.DualHealthRoutes {
-		registerOps(r.Group(d.Config.Server.BasePath))
+		registerOps(r.Group(APIv1BasePath))
 	}
 	r.GET("/", d.Health.Root)
 	if spec := d.OpenAPISpec; len(spec) > 0 {
@@ -171,7 +174,7 @@ func New(d Deps) *gin.Engine {
 		r.HEAD("/updates/files/:name", artefact)
 	}
 
-	v1 := r.Group(d.Config.Server.BasePath)
+	v1 := r.Group(APIv1BasePath)
 
 	// auth (§9.1: IP rate limit on login/register)
 	authGroup := v1.Group("/auth")

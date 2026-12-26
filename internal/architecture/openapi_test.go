@@ -103,7 +103,6 @@ func TestOpenAPISpecCoversEveryRoute(t *testing.T) {
 	// nothing is called until a request arrives. OpenAPISpec is passed so /openapi.yaml
 	// registers and is checked like any other route.
 	cfg := config.Config{}
-	cfg.Server.BasePath = "/api/v1"
 	metrics := httpx.NewMetrics()
 	engine := httpapi.New(httpapi.Deps{
 		Config:      cfg,
@@ -113,7 +112,7 @@ func TestOpenAPISpecCoversEveryRoute(t *testing.T) {
 		OpenAPISpec: raw,
 	})
 
-	base := cfg.Server.BasePath
+	base := httpapi.APIv1BasePath
 	for _, r := range engine.Routes() {
 		if !httpMethods[r.Method] {
 			continue

@@ -1,0 +1,57 @@
+---
+description: Go 1.27 modernization, error handling, structured logging, and testing conventions for the RelayPOS (relay-cloud) backend.
+---
+
+# Go Backend Standards (Go 1.27)
+
+Hexagonal architecture (`http handler → usecase → repository interface → postgres`), layering rules, and tenant scoping live in [`AGENTS.md`](../../AGENTS.md) and [`.agents/rules/code-organization.md`](code-organization.md).
+
+## 1. Modernization & Anti-Over-Engineering
+
+Run `go fix -diff ./...` before manual refactoring, apply safe suggestions, and verify with `make lint` and `make test`.
+
+### Preferred Idioms
+- **Bounds & defaults**: Use `min(a, b)`, `max(a, b)`, and `cmp.Or(a, b, fallback)` instead of multi-branch `if/else` chains.
+- **Slices & maps**: Use `slices.SortFunc`, `slices.Contains`, `slices.Clone`, and `maps.Clone`.
+- **Pointer literals**: Use `new(value)` (Go 1.26+) instead of custom pointer helpers.
+- **WaitGroups**: Use `wg.Go(func() { ... })` (Go 1.25+) instead of `wg.Add(1)` + `defer wg.Done()`.
+- **Types**: Use `any` instead of `interface{}` in Go code. Avoid unconstrained `any` in domain logic.
+
+### Guardrails
+- **No single-use splits**: Do not extract a helper called in only one place unless it isolates a genuinely distinct, reusable responsibility.
+- **No one-line forwarding wrappers**: Do not keep or introduce pass-through functions that only delegate with a hardcoded flag/default. Call the implementation directly unless required by an interface or external contract.
+- **No micro-wrappers**: Do not create tiny 2–4 line wrappers (`trimStrings`, `respondSuccess`) that obscure straightforward stdlib or Gin calls. **Exception**: HTTP error responses always go through `internal/platform/httpx` so they emit RFC 7807 `application/problem+json`.
+- **No speculative abstractions**: Do not introduce structs, interfaces, or `WaitGroup`s without multiple implementations or an actual caller.
+- **No unused sentinel errors**: Inline `errors.New(...)` unless callers branch on the error with `errors.Is`.
+
+---
+
+## 2. Error Handling
+
+- **Wrap with context**: Always use `fmt.Errorf("...: %w", err)` for traceability.
+- **Layering**: Use domain errors (`domain.ErrNotFound`, `domain.StateConflictError`, `domain.ErrUnauthorized`, `domain.ErrForbidden`) in usecases — never `*gin.Context`, `net/http`, or `pgx` types (enforced by `internal/architecture/layering_test.go`).
+- **Never silently discard errors** — **except** documented non-blocking audit writes (`_ = audit(...)`) after an operation that already took money (see `AGENTS.md` Trap #6). Inside the checkout transaction, an audit failure *must* abort the sale.
+- **Early returns**: Handle error paths first and return early; keep the happy path at the top level.
+- **Return after handler error**: In Gin handlers, always `return` immediately after writing an error response via `httpx`.
+
+---
+
+## 3. Structured Logging (`log/slog`)
+
+- Always use `log/slog` — never `log.Printf` or `fmt.Println`.
+- Attach component context with `log := slog.With("handler", "...")` (do not repeat `[Component]` prefixes in every message).
+- Include contextual IDs when available: `request_id`, `store_id`, `user_id`, `transaction_id`, and `error` on failures.
+- Levels: `ERROR` (failed operation / needs attention), `WARN` (degraded / retry / fallback), `INFO` (business events), `DEBUG` (dev diagnostics).
+- **Security**: Never log `JWT_SECRET`, `LICENSE_SIGNING_KEY`, passwords, tokens, authorization codes, or PII. Keep `DEV_RESET_TOKEN_LOGGING` off in production (enforced by `config.Validate()`).
+
+---
+
+## 4. Testing
+
+- **Requirements**: Every new handler or service method needs at least a happy-path unit test; every bug fix needs a regression test. Tests live alongside code (`foo.go` → `foo_test.go`).
+- **Style**: Prefer table-driven tests (`t.Run`), `testify/assert` for soft checks, `testify/require` for preconditions, and descriptive test names.
+- **Isolation**: Mock external HTTP calls with `httptest.NewServer` (never hit real networks).
+- **Test tiers**:
+  - **Unit (no DB, <2s):** `make test` (`go test ./cmd/... ./internal/... ./db/... -short`). Includes `internal/architecture` (layering + OpenAPI route parity) and `internal/repository/tenant_test.go` (tenant scoping reflection checks).
+  - **Integration (real PostgreSQL 18 via testcontainers or `TEST_DATABASE_URL`):** `make test-integration` (`go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m`), using `internal/testsupport/integration`.
+  - **Full pre-push check:** `make verify` (`verify-sqlc` + `lint` + `test-all`).

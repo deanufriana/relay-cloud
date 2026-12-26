@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -73,7 +74,7 @@ func TestCORS(t *testing.T) {
 	r.Use(CORS([]string{"https://app.example.com"}))
 	r.GET("/ok", func(c *gin.Context) { c.Status(http.StatusOK) })
 
-	t.Run("allows configured origin", func(t *testing.T) {
+	t.Run("allows configured origin with credentials and CSRF header", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/ok", nil)
 		req.Header.Set("Origin", "https://app.example.com")
@@ -81,6 +82,27 @@ func TestCORS(t *testing.T) {
 
 		if got := w.Header().Get("Access-Control-Allow-Origin"); got != "https://app.example.com" {
 			t.Fatalf("got ACAO=%q", got)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+			t.Fatalf("got ACAC=%q, want true", got)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "X-CSRF-Token") {
+			t.Fatalf("expected X-CSRF-Token in ACAH, got %q", got)
+		}
+	})
+
+	t.Run("rejects wildcard origin when credentials are enabled", func(t *testing.T) {
+		rw := gin.New()
+		rw.Use(CORS([]string{"*"}))
+		rw.GET("/ok", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/ok", nil)
+		req.Header.Set("Origin", "https://evil.example.com")
+		rw.ServeHTTP(w, req)
+
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("expected empty ACAO for wildcard allowlist, got %q", got)
 		}
 	})
 

@@ -193,10 +193,10 @@ the linter locally, do not install the hook: `make hooks` is optional, and CI st
 
 Config resolution is **shell export > `.env` > the Makefile `?=` defaults**. The binary
 parses `os.Environ()` only — there is no dotenv loader — so `cp .env.example .env` works
-_because the Makefile `-include`s it and `export`s every key_. Precedence: `DATABASE_URL`
-and `JWT_SECRET` default to `postgres://pos:pos@localhost:5432/senjapos?sslmode=disable`
+_because the Makefile `-include`s it and `export`s every key_. Precedence: `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, `POSTGRES_DB`, and `JWT_SECRET` default to `pos`, `pos`, `senjapos`,
 and `dev-only-secret-change-me-please-32-chars`, which is why bare `make` works in a
-fresh clone with no `.env`. Both are `envRequired` and validated (JWT ≥ 32 chars,
+fresh clone with no `.env`. All four are `envRequired` and validated (JWT ≥ 32 chars,
 `BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h so an offline shift survives).
 
 Toolchain: Go 1.27+, `sqlc`, and `golangci-lint` (installed in `$(go env GOPATH)/bin` via
