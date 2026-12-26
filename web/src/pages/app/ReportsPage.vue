@@ -1,0 +1,344 @@
+<script setup lang="ts">
+import { inject, ref, watch, type Ref } from "vue";
+import { useAuthStore } from "@/stores/auth";
+import { formatIDR, formatNumber } from "@/lib/utils";
+import type {
+  Envelope,
+  ReportCashierPerfDTO,
+  ReportInventoryAlertsDTO,
+  ReportInventoryValueDTO,
+  ReportPaymentBreakdownDTO,
+  ReportProfitDTO,
+} from "@/lib/types";
+
+const auth = useAuthStore();
+const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
+
+const tab = ref<"sales" | "profit" | "team" | "inventory">("sales");
+const loading = ref(false);
+
+const trendPoints = ref<Array<{ label: string; total: number }>>([]);
+const paymentRows = ref<Array<{ method: string; count: number; total: number }>>([]);
+const topProducts = ref<Array<{ name: string; qty: number; revenue: number }>>([]);
+const profit = ref<ReportProfitDTO | null>(null);
+const cashiers = ref<ReportCashierPerfDTO[]>([]);
+const devices = ref<Array<{ name: string; count: number; total: number }>>([]);
+const invValue = ref<ReportInventoryValueDTO | null>(null);
+const invAlerts = ref<ReportInventoryAlertsDTO | null>(null);
+
+function dateRangeParams(days: number) {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(to.getDate() - (days - 1));
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  return `from=${fmt(from)}&to=${fmt(to)}`;
+}
+
+async function loadReports() {
+  loading.value = true;
+  const range = dateRangeParams(periodDays.value);
+  const trendDays = periodDays.value === 1 ? 7 : periodDays.value;
+  try {
+    const [trendRes, payRes, topRes, profRes, cashRes, devRes, valRes, alertRes] =
+      await Promise.all([
+        auth
+          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/sales-trend?days=${trendDays}`)
+          .catch(() => ({ data: [] })),
+        auth
+          .api<ReportPaymentBreakdownDTO>(`/reports/payment-breakdown?${range}`)
+          .catch((): ReportPaymentBreakdownDTO => ({})),
+        auth
+          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/top-products?${range}&limit=10`)
+          .catch(() => ({ data: [] })),
+        auth.api<ReportProfitDTO>(`/reports/profit?${range}`).catch(() => null),
+        auth
+          .api<Envelope<ReportCashierPerfDTO>>(`/reports/cashier-performance?${range}`)
+          .catch(() => ({ data: [] })),
+        auth
+          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/device-performance?${range}`)
+          .catch(() => ({ data: [] })),
+        auth.api<ReportInventoryValueDTO>("/reports/inventory-value").catch(() => null),
+        auth.api<ReportInventoryAlertsDTO>("/reports/inventory-alerts").catch(() => null),
+      ]);
+
+    trendPoints.value = (trendRes.data ?? []).map((p) => ({
+      label: String(p.date ?? p.businessDate ?? "").slice(5),
+      total: Number(p.total ?? p.revenue ?? 0),
+    }));
+
+    const rawMethods = payRes.methods ?? payRes.data ?? [];
+    paymentRows.value = rawMethods.map((m) => ({
+      method: String(m.method ?? (m as { paymentMethod?: string }).paymentMethod ?? "—"),
+      count: Number(m.transactionCount ?? (m as { count?: number }).count ?? 0),
+      total: Number(m.total ?? (m as { amount?: number }).amount ?? 0),
+    }));
+
+    topProducts.value = (topRes.data ?? []).map((p) => ({
+      name: String(p.productName ?? p.name ?? "Produk"),
+      qty: Number(p.qtySold ?? p.qty ?? 0),
+      revenue: Number(p.revenue ?? p.total ?? 0),
+    }));
+
+    profit.value = profRes;
+    cashiers.value = cashRes.data ?? [];
+    devices.value = (devRes.data ?? []).map((d) => ({
+      name: String(d.deviceName ?? d.name ?? "Terminal"),
+      count: Number(d.transactionCount ?? d.count ?? 0),
+      total: Number(d.totalRevenue ?? d.total ?? 0),
+    }));
+    invValue.value = valRes;
+    invAlerts.value = alertRes;
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: true });
+</script>
+
+<template>
+  <div class="space-y-6">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-foreground">Laporan &amp; Analitik</h1>
+      <p class="text-sm text-muted-foreground">
+        Ringkasan penjualan, laba rugi, kinerja tim, dan nilai inventaris ({{ periodDays }} hari
+        terakhir).
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-1 rounded-sm border border-border bg-muted/40 p-1 text-sm w-fit">
+      <button
+        v-for="item in [
+          { key: 'sales', label: 'Penjualan & Pembayaran' },
+          { key: 'profit', label: 'Laba Rugi' },
+          { key: 'team', label: 'Kasir & Terminal' },
+          { key: 'inventory', label: 'Inventaris' },
+        ] as const"
+        :key="item.key"
+        type="button"
+        :class="[
+          'rounded-sm px-3.5 py-1.5 font-medium transition-colors',
+          tab === item.key
+            ? 'bg-background text-foreground shadow-2xs'
+            : 'text-muted-foreground hover:text-foreground',
+        ]"
+        @click="tab = item.key"
+      >
+        {{ item.label }}
+      </button>
+    </div>
+
+    <div
+      v-if="loading"
+      class="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground"
+    >
+      Memuat laporan...
+    </div>
+
+    <!-- Sales & Payment -->
+    <div v-else-if="tab === 'sales'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+        <h2 class="font-semibold text-foreground">Metode Pembayaran</h2>
+        <div v-if="paymentRows.length === 0" class="text-sm text-muted-foreground">
+          Belum ada data.
+        </div>
+        <ul v-else class="divide-y divide-border text-sm">
+          <li
+            v-for="row in paymentRows"
+            :key="row.method"
+            class="flex items-center justify-between py-2.5"
+          >
+            <div>
+              <p class="font-medium uppercase text-foreground">{{ row.method }}</p>
+              <p class="text-xs text-muted-foreground">{{ formatNumber(row.count) }} transaksi</p>
+            </div>
+            <span class="font-mono font-semibold text-foreground">{{ formatIDR(row.total) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+        <h2 class="font-semibold text-foreground">Produk Terlaris</h2>
+        <div v-if="topProducts.length === 0" class="text-sm text-muted-foreground">
+          Belum ada data.
+        </div>
+        <ul v-else class="divide-y divide-border text-sm">
+          <li
+            v-for="p in topProducts"
+            :key="p.name"
+            class="flex items-center justify-between py-2.5"
+          >
+            <div>
+              <p class="font-medium text-foreground">{{ p.name }}</p>
+              <p class="text-xs text-muted-foreground">{{ formatNumber(p.qty) }} terjual</p>
+            </div>
+            <span class="font-mono font-semibold text-foreground">{{ formatIDR(p.revenue) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="rounded-lg border border-border bg-card p-5 space-y-4 lg:col-span-2">
+        <h2 class="font-semibold text-foreground">Tren Penjualan Harian</h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
+          <div
+            v-for="pt in trendPoints"
+            :key="pt.label"
+            class="rounded-sm border border-border bg-muted/30 p-3 text-center"
+          >
+            <p class="text-[11px] font-mono text-muted-foreground">{{ pt.label }}</p>
+            <p class="mt-1 text-xs font-mono font-semibold text-foreground">
+              {{ formatIDR(pt.total) }}
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Profit -->
+    <div v-else-if="tab === 'profit'" class="space-y-4">
+      <div
+        v-if="!profit"
+        class="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground"
+      >
+        Data laba rugi belum tersedia.
+      </div>
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Pendapatan Bersih</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+            {{ formatIDR(profit.revenue) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">HPP (COGS)</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+            {{ formatIDR(profit.cogs) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Laba Kotor</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-emerald-700">
+            {{ formatIDR(profit.grossProfit) }}
+          </p>
+          <p v-if="profit.marginPercent !== undefined" class="text-xs text-muted-foreground mt-1">
+            Margin {{ profit.marginPercent }}%
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Laba Bersih</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-primary">
+            {{ formatIDR(profit.netProfit) }}
+          </p>
+          <p class="text-xs text-muted-foreground mt-1">Biaya: {{ formatIDR(profit.expenses) }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Team & Devices -->
+    <div v-else-if="tab === 'team'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+        <h2 class="font-semibold text-foreground">Kinerja Kasir</h2>
+        <div v-if="cashiers.length === 0" class="text-sm text-muted-foreground">
+          Belum ada data.
+        </div>
+        <table v-else class="w-full text-sm">
+          <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
+            <tr>
+              <th class="py-2">Kasir</th>
+              <th class="py-2 text-right">Trx</th>
+              <th class="py-2 text-right">Omzet</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            <tr v-for="c in cashiers" :key="c.cashierName">
+              <td class="py-2.5 font-medium text-foreground">{{ c.cashierName }}</td>
+              <td class="py-2.5 text-right font-mono text-muted-foreground">
+                {{ formatNumber(c.transactionCount) }}
+              </td>
+              <td class="py-2.5 text-right font-mono font-semibold text-foreground">
+                {{ formatIDR(c.totalRevenue) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+        <h2 class="font-semibold text-foreground">Kinerja Terminal</h2>
+        <div v-if="devices.length === 0" class="text-sm text-muted-foreground">Belum ada data.</div>
+        <table v-else class="w-full text-sm">
+          <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
+            <tr>
+              <th class="py-2">Terminal</th>
+              <th class="py-2 text-right">Trx</th>
+              <th class="py-2 text-right">Omzet</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            <tr v-for="d in devices" :key="d.name">
+              <td class="py-2.5 font-medium text-foreground">{{ d.name }}</td>
+              <td class="py-2.5 text-right font-mono text-muted-foreground">
+                {{ formatNumber(d.count) }}
+              </td>
+              <td class="py-2.5 text-right font-mono font-semibold text-foreground">
+                {{ formatIDR(d.total) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- Inventory -->
+    <div v-else class="space-y-6">
+      <div v-if="invValue" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Total SKU</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+            {{ formatNumber(invValue.totalSkus) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Total Unit</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+            {{ formatNumber(invValue.totalUnits) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Nilai Modal</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+            {{ formatIDR(invValue.costValue) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-border bg-card p-5">
+          <p class="text-xs uppercase text-muted-foreground">Potensi Nilai Jual</p>
+          <p class="mt-2 text-2xl font-bold font-mono text-primary">
+            {{ formatIDR(invValue.retailValue) }}
+          </p>
+        </div>
+      </div>
+
+      <div class="rounded-lg border border-border bg-card p-5 space-y-3">
+        <h2 class="font-semibold text-foreground">Peringatan Stok Menipis</h2>
+        <p
+          v-if="!invAlerts?.lowStock?.length && !invAlerts?.outOfStock?.length"
+          class="text-sm text-muted-foreground"
+        >
+          Semua stok dalam kondisi aman.
+        </p>
+        <ul v-else class="divide-y divide-border text-sm">
+          <li
+            v-for="p in [...(invAlerts?.outOfStock ?? []), ...(invAlerts?.lowStock ?? [])]"
+            :key="p.id"
+            class="flex items-center justify-between py-2"
+          >
+            <span class="font-medium text-foreground">{{ p.name }}</span>
+            <span class="font-mono text-xs text-amber-600 font-semibold">
+              Sisa {{ formatNumber(p.stock) }} (min {{ formatNumber(p.minStock ?? 0) }})
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</template>

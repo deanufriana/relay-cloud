@@ -1,13 +1,22 @@
+import { ApiError } from "@/lib/api";
+import { computeMoneyPreview } from "@/lib/utils";
 import type {
   AuditEntry,
   AuthResult,
   AuthStore,
   AuthUser,
+  CategoryDTO,
   DeviceDTO,
+  ImportReportDTO,
   LicenseKeyDTO,
+  LicenseStatusDTO,
   ProductDTO,
   RegisterRequest,
+  SettingsView,
+  StockMovementDTO,
   TenantSummary,
+  TransactionDTO,
+  UnitDTO,
   UpdateManifest,
   UserDTO,
 } from "@/lib/types";
@@ -122,58 +131,446 @@ const staffList: UserDTO[] = [
   },
 ];
 
+const mockCategories: CategoryDTO[] = [
+  { id: "cat-kopi", name: "Kopi", slug: "kopi", isActive: true, serverSeq: 1 },
+  { id: "cat-non-kopi", name: "Non-Kopi", slug: "non-kopi", isActive: true, serverSeq: 2 },
+  { id: "cat-pastry", name: "Pastry", slug: "pastry", isActive: true, serverSeq: 3 },
+];
+
+const mockUnits: UnitDTO[] = [
+  { id: "unit-cup", name: "Cup", serverSeq: 1 },
+  { id: "unit-pcs", name: "Pcs", serverSeq: 2 },
+  { id: "unit-box", name: "Box", serverSeq: 3 },
+];
+
 const products: ProductDTO[] = [
   {
     id: "p-1",
     code: "KOP-001",
     barcode: "899123456001",
     name: "Es Kopi Susu Gula Aren",
+    categoryId: "cat-kopi",
     categoryName: "Kopi",
+    unitId: "unit-cup",
+    unitName: "Cup",
     sellPrice: 25000,
     buyPrice: 11000,
     stock: 120,
+    minStock: 20,
+    isLowStock: false,
+    isActive: true,
+    description: "Espresso double shot dengan susu segar dan gula aren pilihan.",
   },
   {
     id: "p-2",
     code: "KOP-002",
     barcode: "899123456002",
     name: "Americano Iced",
+    categoryId: "cat-kopi",
     categoryName: "Kopi",
+    unitId: "unit-cup",
+    unitName: "Cup",
     sellPrice: 22000,
     buyPrice: 8000,
     stock: 95,
+    minStock: 15,
+    isLowStock: false,
+    isActive: true,
   },
   {
     id: "p-3",
     code: "NON-001",
     barcode: "899123456003",
     name: "Matcha Latte",
+    categoryId: "cat-non-kopi",
     categoryName: "Non-Kopi",
+    unitId: "unit-cup",
+    unitName: "Cup",
     sellPrice: 32000,
     buyPrice: 15000,
     stock: 64,
+    minStock: 15,
+    isLowStock: false,
+    isActive: true,
   },
   {
     id: "p-4",
     code: "PST-001",
     barcode: "899123456004",
     name: "Butter Croissant",
+    categoryId: "cat-pastry",
     categoryName: "Pastry",
+    unitId: "unit-pcs",
+    unitName: "Pcs",
     sellPrice: 35000,
     buyPrice: 17500,
-    stock: 28,
+    stock: 8,
+    minStock: 10,
+    isLowStock: true,
+    isActive: true,
   },
   {
     id: "p-5",
     code: "PST-002",
     barcode: "899123456005",
     name: "Almond Danish",
+    categoryId: "cat-pastry",
     categoryName: "Pastry",
+    unitId: "unit-pcs",
+    unitName: "Pcs",
     sellPrice: 38000,
     buyPrice: 19000,
-    stock: 16,
+    stock: 4,
+    minStock: 8,
+    isLowStock: true,
+    isActive: true,
   },
 ];
+
+const mockMovements: Record<string, StockMovementDTO[]> = {
+  "p-1": [
+    {
+      id: "mv-1",
+      productId: "p-1",
+      type: "initial",
+      qtyDelta: 120,
+      stockAfter: 120,
+      refType: "manual",
+      note: "Stok awal",
+      createdAt: daysAgoIso(10),
+    },
+  ],
+  "p-4": [
+    {
+      id: "mv-2",
+      productId: "p-4",
+      type: "sale",
+      qtyDelta: -2,
+      stockAfter: 8,
+      refType: "transaction",
+      note: "INV-202612-0001",
+      createdAt: daysAgoIso(1),
+    },
+  ],
+};
+
+const defaultSettings: SettingsView = {
+  store: {
+    name: "Kopi Nusantara Pusat",
+    address: "Jl. Senopati No. 12, Jakarta Selatan",
+    phone: "021-5550101",
+    whatsapp: "081234567890",
+    npwp: "01.234.567.8-901.000",
+    logoUrl: "",
+    timezone: "Asia/Jakarta",
+    currency: "IDR",
+    invoiceFormat: "INV-{YYYY}{MM}-{SEQ}",
+    invoiceSeqWidth: 4,
+  },
+  tax: {
+    taxRate: "0.1100",
+    priceRounding: 100,
+    maxDiscount: 50000,
+    discountType: "percent",
+  },
+  receipt: {
+    autoPrint: true,
+    footerNote: "Terima kasih telah berbelanja di Kopi Nusantara!",
+  },
+  printer: {
+    paperSize: "58mm",
+    margin: 2,
+  },
+  offline: {
+    maxOfflineDays: 7,
+    staleAfterHours: 24,
+    onExceed: "warn",
+  },
+};
+
+const mockSettingsByStore: Record<string, SettingsView> = {
+  "01900000-0000-7000-8000-000000000101": structuredClone(defaultSettings),
+  "01900000-0000-7000-8000-000000000102": {
+    ...structuredClone(defaultSettings),
+    store: {
+      ...defaultSettings.store,
+      name: "Kopi Nusantara Kemang",
+      address: "Jl. Kemang Raya No. 45, Jakarta Selatan",
+      phone: "021-5550102",
+    },
+  },
+};
+
+function getSettings(storeId?: string | null): SettingsView {
+  const key = storeId && storeId !== "all" ? storeId : ownerStores[0].id;
+  if (!mockSettingsByStore[key]) {
+    mockSettingsByStore[key] = structuredClone(defaultSettings);
+  }
+  return mockSettingsByStore[key];
+}
+
+function recordMovement(
+  productId: string,
+  type: StockMovementDTO["type"],
+  qtyDelta: number,
+  stockAfter: number,
+  note: string,
+  refType = "manual",
+) {
+  if (!mockMovements[productId]) mockMovements[productId] = [];
+  mockMovements[productId].unshift({
+    id: `mv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    productId,
+    type,
+    qtyDelta,
+    stockAfter,
+    refType,
+    note,
+    createdAt: nowIso(),
+  });
+}
+
+let invoiceSeqCounter = 5;
+
+const todayDateOnly = () => new Date().toISOString().slice(0, 10);
+
+const mockTransactions: TransactionDTO[] = [
+  {
+    id: "txn-1001",
+    invoiceNo: "INV-202612-0001",
+    storeId: ownerStores[0].id,
+    cashierId: "01900000-0000-7000-8000-000000000003",
+    cashierName: "Andi Wijaya",
+    subtotal: 120000,
+    discountType: "",
+    discountValue: 0,
+    discountAmount: 0,
+    taxRate: "0.1100",
+    taxAmount: 13200,
+    roundingDiscount: 0,
+    total: 133200,
+    paidAmount: 150000,
+    changeAmount: 16800,
+    paymentMethod: "cash",
+    status: "completed",
+    note: "",
+    businessDate: todayDateOnly(),
+    createdAt: daysAgoIso(0),
+    itemsSold: 4,
+    items: [
+      {
+        id: "txi-1",
+        productId: "p-1",
+        productCode: "KOP-001",
+        productName: "Es Kopi Susu Gula Aren",
+        price: 25000,
+        buyPrice: 11000,
+        qty: 2,
+        lineTotal: 50000,
+        refundedQty: 0,
+      },
+      {
+        id: "txi-2",
+        productId: "p-4",
+        productCode: "PST-001",
+        productName: "Butter Croissant",
+        price: 35000,
+        buyPrice: 17500,
+        qty: 2,
+        lineTotal: 70000,
+        refundedQty: 0,
+      },
+    ],
+  },
+  {
+    id: "txn-1002",
+    invoiceNo: "INV-202612-0002",
+    storeId: ownerStores[0].id,
+    cashierId: "01900000-0000-7000-8000-000000000003",
+    cashierName: "Andi Wijaya",
+    subtotal: 64000,
+    discountType: "percent",
+    discountValue: 10,
+    discountAmount: 6400,
+    taxRate: "0.1100",
+    taxAmount: 6336,
+    roundingDiscount: 36,
+    total: 63900,
+    paidAmount: 63900,
+    changeAmount: 0,
+    paymentMethod: "qris",
+    status: "completed",
+    note: "Member promo 10%",
+    businessDate: todayDateOnly(),
+    createdAt: daysAgoIso(0),
+    itemsSold: 2,
+    items: [
+      {
+        id: "txi-3",
+        productId: "p-3",
+        productCode: "NON-001",
+        productName: "Matcha Latte",
+        price: 32000,
+        buyPrice: 15000,
+        qty: 2,
+        lineTotal: 64000,
+        refundedQty: 0,
+      },
+    ],
+  },
+  {
+    id: "txn-1003",
+    invoiceNo: "INV-202612-0003",
+    storeId: ownerStores[0].id,
+    cashierId: "01900000-0000-7000-8000-000000000002",
+    cashierName: "Siti Rahma",
+    subtotal: 44000,
+    discountType: "",
+    discountValue: 0,
+    discountAmount: 0,
+    taxRate: "0.1100",
+    taxAmount: 4840,
+    roundingDiscount: 40,
+    total: 48800,
+    paidAmount: 50000,
+    changeAmount: 1200,
+    paymentMethod: "cash",
+    status: "voided",
+    note: "Salah input pesanan",
+    businessDate: daysAgoIso(1).slice(0, 10),
+    createdAt: daysAgoIso(1),
+    itemsSold: 2,
+    items: [
+      {
+        id: "txi-4",
+        productId: "p-2",
+        productCode: "KOP-002",
+        productName: "Americano Iced",
+        price: 22000,
+        buyPrice: 8000,
+        qty: 2,
+        lineTotal: 44000,
+        refundedQty: 0,
+      },
+    ],
+    adjustments: [
+      {
+        id: "adj-1",
+        type: "void",
+        atBusinessDate: daysAgoIso(1).slice(0, 10),
+        amount: 48800,
+        reason: "Salah input pesanan",
+        actor: "Siti Rahma",
+      },
+    ],
+  },
+  {
+    id: "txn-1004",
+    invoiceNo: "INV-202612-0004",
+    storeId: ownerStores[0].id,
+    cashierId: "01900000-0000-7000-8000-000000000003",
+    cashierName: "Andi Wijaya",
+    subtotal: 76000,
+    discountType: "",
+    discountValue: 0,
+    discountAmount: 0,
+    taxRate: "0.1100",
+    taxAmount: 8360,
+    roundingDiscount: 60,
+    total: 84300,
+    paidAmount: 84300,
+    changeAmount: 0,
+    paymentMethod: "qris",
+    status: "partially_refunded",
+    note: "",
+    businessDate: daysAgoIso(2).slice(0, 10),
+    createdAt: daysAgoIso(2),
+    itemsSold: 2,
+    items: [
+      {
+        id: "txi-5",
+        productId: "p-5",
+        productCode: "PST-002",
+        productName: "Almond Danish",
+        price: 38000,
+        buyPrice: 19000,
+        qty: 2,
+        lineTotal: 76000,
+        refundedQty: 1,
+      },
+    ],
+    adjustments: [
+      {
+        id: "adj-2",
+        type: "refund",
+        atBusinessDate: daysAgoIso(2).slice(0, 10),
+        amount: 38000,
+        reason: "Kemasan penyok",
+        actor: "Budi Santoso",
+      },
+    ],
+  },
+];
+
+function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function renderInvoicePreview(format: string, width: number, seq = 1): string {
+  const now = new Date();
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const seqStr = String(seq).padStart(Math.max(1, Math.min(8, width || 4)), "0");
+  return (format || "INV-{YYYY}{MM}-{SEQ}")
+    .replace(/\{YYYY\}/g, yyyy)
+    .replace(/\{YY\}/g, yyyy.slice(-2))
+    .replace(/\{MM\}/g, mm)
+    .replace(/\{DD\}/g, dd)
+    .replace(/\{SEQ\}/g, seqStr);
+}
+
+function renderReceiptHtml(txn: TransactionDTO, settings: SettingsView): string {
+  const rows = (txn.items ?? [])
+    .map(
+      (i) =>
+        `<tr><td>${i.productName}<br/><small>${i.qty} x Rp ${i.price.toLocaleString("id-ID")}</small></td><td style="text-align:right">Rp ${i.lineTotal.toLocaleString("id-ID")}</td></tr>`,
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"/><title>${txn.invoiceNo}</title>
+<style>
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin: 0; padding: 12px; color: #111; }
+  .center { text-align: center; }
+  .line { border-top: 1px dashed #666; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px 0; vertical-align: top; }
+</style></head>
+<body>
+  <div class="center"><strong>${settings.store.name}</strong><br/>${settings.store.address}<br/>${settings.store.phone}</div>
+  <div class="line"></div>
+  <div>No: ${txn.invoiceNo}<br/>Kasir: ${txn.cashierName}<br/>Tgl: ${new Date(txn.createdAt).toLocaleString("id-ID")}<br/>Status: ${txn.status}</div>
+  <div class="line"></div>
+  <table>${rows}</table>
+  <div class="line"></div>
+  <table>
+    <tr><td>Subtotal</td><td style="text-align:right">Rp ${txn.subtotal.toLocaleString("id-ID")}</td></tr>
+    ${txn.discountAmount > 0 ? `<tr><td>Diskon</td><td style="text-align:right">-Rp ${txn.discountAmount.toLocaleString("id-ID")}</td></tr>` : ""}
+    ${txn.taxAmount > 0 ? `<tr><td>Pajak</td><td style="text-align:right">Rp ${txn.taxAmount.toLocaleString("id-ID")}</td></tr>` : ""}
+    ${txn.roundingDiscount > 0 ? `<tr><td>Pembulatan</td><td style="text-align:right">-Rp ${txn.roundingDiscount.toLocaleString("id-ID")}</td></tr>` : ""}
+    <tr><td><strong>Total</strong></td><td style="text-align:right"><strong>Rp ${txn.total.toLocaleString("id-ID")}</strong></td></tr>
+    <tr><td>Bayar (${txn.paymentMethod.toUpperCase()})</td><td style="text-align:right">Rp ${txn.paidAmount.toLocaleString("id-ID")}</td></tr>
+    ${txn.changeAmount > 0 ? `<tr><td>Kembali</td><td style="text-align:right">Rp ${txn.changeAmount.toLocaleString("id-ID")}</td></tr>` : ""}
+  </table>
+  <div class="line"></div>
+  <div class="center">${settings.receipt.footerNote}</div>
+</body></html>`;
+}
 
 const tenantDevices: Record<string, DeviceDTO[]> = {
   "01900000-0000-7000-8000-000000000101": [
@@ -425,7 +822,7 @@ export async function handleMockRequest<T>(
     body?: unknown;
     storeId?: string | null;
     tokenOverride?: string | null;
-  },
+  } = {},
 ): Promise<T> {
   if (typeof window !== "undefined") {
     await new Promise((r) => window.setTimeout(r, 100));
@@ -516,17 +913,41 @@ export async function handleMockRequest<T>(
         nextStep: "open_console",
       } satisfies AuthResult as T;
     }
-    if (handle === "kasir@relaypos.id" || handle === "kasir") {
+    if (handle === "siti@relaypos.id" || handle === "siti.admin" || handle === "admin") {
+      return {
+        accessToken: "mock-admin-token",
+        refreshToken: "mock-admin-refresh",
+        expiresIn: 43200,
+        refreshExpiresIn: 604800,
+        user: {
+          id: "01900000-0000-7000-8000-000000000002",
+          username: "siti.admin",
+          email: "siti@relaypos.id",
+          fullName: "Siti Rahma",
+          phone: "081298765432",
+          isSuperAdmin: false,
+          status: "active",
+          lastLoginAt: nowIso(),
+        },
+        stores: [{ ...ownerStores[0], role: "admin" }],
+        nextStep: "open_console",
+      } satisfies AuthResult as T;
+    }
+    if (handle === "kasir@relaypos.id" || handle === "kasir" || handle === "andi.kasir") {
       return {
         accessToken: "mock-kasir-token",
         refreshToken: "mock-kasir-refresh",
         expiresIn: 43200,
         refreshExpiresIn: 604800,
         user: {
-          ...ownerUser,
+          id: "01900000-0000-7000-8000-000000000003",
+          username: "andi.kasir",
           email: "kasir@relaypos.id",
-          username: "kasir",
           fullName: "Andi Wijaya",
+          phone: "081200001111",
+          isSuperAdmin: false,
+          status: "active",
+          lastLoginAt: nowIso(),
         },
         stores: [{ ...ownerStores[0], role: "kasir" }],
         nextStep: "open_console",
@@ -572,17 +993,80 @@ export async function handleMockRequest<T>(
 
   if (method === "GET" && pathOnly === "/auth/me") {
     const isOps = options.tokenOverride === "mock-superadmin-token";
+    const isKasir = options.tokenOverride === "mock-kasir-token";
+    const isAdmin = options.tokenOverride === "mock-admin-token";
+    const user = isOps
+      ? superAdminUser
+      : isKasir
+        ? {
+            id: "01900000-0000-7000-8000-000000000003",
+            username: staffList[2]?.username ?? "andi.kasir",
+            email: staffList[2]?.email ?? "kasir@relaypos.id",
+            fullName: staffList[2]?.fullName ?? "Andi Wijaya",
+            phone: staffList[2]?.phone ?? "081200001111",
+            isSuperAdmin: false,
+            status: "active",
+          }
+        : isAdmin
+          ? {
+              id: "01900000-0000-7000-8000-000000000002",
+              username: staffList[1]?.username ?? "siti.admin",
+              email: staffList[1]?.email ?? "siti@relaypos.id",
+              fullName: staffList[1]?.fullName ?? "Siti Rahma",
+              phone: staffList[1]?.phone ?? "081298765432",
+              isSuperAdmin: false,
+              status: "active",
+            }
+          : ownerUser;
     return {
-      user: isOps ? superAdminUser : ownerUser,
+      user,
       memberships: isOps
         ? []
-        : ownerStores.map((s) => ({
-            storeId: s.id,
-            storeName: s.name,
-            role: s.role,
-            status: "active",
-          })),
+        : isKasir
+          ? [
+              {
+                storeId: ownerStores[0].id,
+                storeName: ownerStores[0].name,
+                role: "kasir",
+                status: "active",
+              },
+            ]
+          : isAdmin
+            ? [
+                {
+                  storeId: ownerStores[0].id,
+                  storeName: ownerStores[0].name,
+                  role: "admin",
+                  status: "active",
+                },
+              ]
+            : ownerStores.map((s) => ({
+                storeId: s.id,
+                storeName: s.name,
+                role: s.role,
+                status: "active",
+              })),
     } as T;
+  }
+
+  if (method === "POST" && pathOnly === "/auth/change-password") {
+    const current = String(body.currentPassword || "");
+    const next = String(body.newPassword || "");
+    if (!current) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Password saat ini wajib diisi." },
+        "Validation failed",
+      );
+    }
+    if (next.length < 8) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Password baru minimal 8 karakter." },
+        "Validation failed",
+      );
+    }
+    return { changed: true } as T;
   }
 
   // Owner Reports
@@ -653,9 +1137,126 @@ export async function handleMockRequest<T>(
     } as T;
   }
 
+  if (pathOnly === "/reports/profit") {
+    const completed = mockTransactions.filter((t) => t.status === "completed");
+    const revenue =
+      completed.reduce((acc, t) => acc + t.subtotal - t.discountAmount, 0) + 12_850_000;
+    const cogs = Math.round(revenue * 0.44);
+    const expenses = 1_450_000;
+    const grossProfit = revenue - cogs;
+    const netProfit = grossProfit - expenses;
+    const refunds = mockTransactions
+      .filter((t) => t.status === "refunded" || t.status === "partially_refunded")
+      .reduce((acc, t) => acc + (t.adjustments ?? []).reduce((a, x) => a + x.amount, 0), 0);
+    return {
+      revenue,
+      cogs,
+      grossProfit,
+      expenses,
+      netProfit,
+      refunds,
+      marginPercent: revenue > 0 ? Math.round((grossProfit * 100) / revenue) : 0,
+    } as T;
+  }
+
+  if (pathOnly === "/reports/payment-breakdown") {
+    const cashTotal =
+      mockTransactions
+        .filter((t) => t.status === "completed" && t.paymentMethod === "cash")
+        .reduce((acc, t) => acc + t.total, 0) + 8_400_000;
+    const qrisTotal =
+      mockTransactions
+        .filter((t) => t.status === "completed" && t.paymentMethod === "qris")
+        .reduce((acc, t) => acc + t.total, 0) + 5_850_000;
+    return {
+      methods: [
+        { method: "cash", transactionCount: 194, total: cashTotal },
+        { method: "qris", transactionCount: 118, total: qrisTotal },
+      ],
+    } as T;
+  }
+
+  if (pathOnly === "/reports/expense-breakdown") {
+    return {
+      data: [
+        { category: "Bahan Baku", amount: 950_000 },
+        { category: "Listrik & Air", amount: 300_000 },
+        { category: "Operasional", amount: 200_000 },
+      ],
+    } as T;
+  }
+
+  if (pathOnly === "/reports/cashier-performance") {
+    return {
+      data: [
+        {
+          cashierId: "01900000-0000-7000-8000-000000000003",
+          cashierName: "Andi Wijaya",
+          transactionCount: 215,
+          totalRevenue: 9_850_000,
+          voidCount: 1,
+          refundCount: 1,
+        },
+        {
+          cashierId: "01900000-0000-7000-8000-000000000002",
+          cashierName: "Siti Rahma",
+          transactionCount: 97,
+          totalRevenue: 4_400_000,
+          voidCount: 1,
+          refundCount: 0,
+        },
+      ],
+    } as T;
+  }
+
+  if (pathOnly === "/reports/inventory-value") {
+    const totalUnits = products.reduce((acc, p) => acc + p.stock, 0);
+    const costValue = products.reduce((acc, p) => acc + p.stock * (p.buyPrice ?? 0), 0);
+    const retailValue = products.reduce((acc, p) => acc + p.stock * p.sellPrice, 0);
+    return {
+      totalSkus: products.length,
+      totalUnits,
+      costValue,
+      retailValue,
+    } as T;
+  }
+
+  if (pathOnly === "/reports/inventory-alerts") {
+    return {
+      lowStock: products.filter((p) => p.stock > 0 && p.stock <= (p.minStock ?? 0)),
+      outOfStock: products.filter((p) => p.stock <= 0),
+    } as T;
+  }
+
   // Staff
   if (method === "GET" && pathOnly === "/users") {
     return { data: staffList } as T;
+  }
+  const userPatchMatch = pathOnly.match(/^\/users\/([^/]+)$/);
+  if (userPatchMatch && method === "PATCH") {
+    const id = userPatchMatch[1];
+    const target = staffList.find((u) => u.id === id);
+    if (target) {
+      if (body.fullName !== undefined) target.fullName = String(body.fullName);
+      if (body.username !== undefined) target.username = String(body.username);
+      if (body.email !== undefined) target.email = String(body.email);
+      if (body.phone !== undefined) target.phone = String(body.phone);
+      if (id === ownerUser.id) {
+        if (body.fullName !== undefined) ownerUser.fullName = String(body.fullName);
+        if (body.username !== undefined) ownerUser.username = String(body.username);
+        if (body.email !== undefined) ownerUser.email = String(body.email);
+        if (body.phone !== undefined) ownerUser.phone = String(body.phone);
+      }
+      return target as T;
+    }
+    return {
+      id,
+      fullName: String(body.fullName ?? ownerUser.fullName),
+      username: String(body.username ?? ownerUser.username),
+      email: String(body.email ?? ownerUser.email),
+      phone: body.phone !== undefined ? String(body.phone) : ownerUser.phone,
+      status: "active",
+    } as T;
   }
   if (method === "POST" && pathOnly === "/users") {
     const newUser: UserDTO = {
@@ -716,27 +1317,261 @@ export async function handleMockRequest<T>(
     return { deleted: true } as T;
   }
 
-  // Products & Devices & License
+  // Categories & Units
+  if (method === "GET" && pathOnly === "/categories") {
+    return { data: mockCategories } as T;
+  }
+  if (method === "POST" && pathOnly === "/categories") {
+    const name = String(body.name || "").trim();
+    if (!name) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Nama kategori wajib diisi." },
+        "Validation failed",
+      );
+    }
+    const cat: CategoryDTO = {
+      id: `cat-${Date.now()}`,
+      name,
+      slug: slugify(name),
+      isActive: true,
+      serverSeq: mockCategories.length + 1,
+    };
+    mockCategories.push(cat);
+    return cat as T;
+  }
+  const catMatch = pathOnly.match(/^\/categories\/([^/]+)$/);
+  if (catMatch && method === "PATCH") {
+    const cat = mockCategories.find((c) => c.id === catMatch[1]);
+    if (!cat)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Kategori tidak ditemukan." },
+        "Not found",
+      );
+    if (body.name !== undefined) {
+      cat.name = String(body.name).trim();
+      cat.slug = slugify(cat.name);
+      for (const p of products) {
+        if (p.categoryId === cat.id) p.categoryName = cat.name;
+      }
+    }
+    return cat as T;
+  }
+  if (catMatch && method === "DELETE") {
+    const idx = mockCategories.findIndex((c) => c.id === catMatch[1]);
+    if (idx >= 0) mockCategories.splice(idx, 1);
+    return { softDeleted: true } as T;
+  }
+
+  if (method === "GET" && pathOnly === "/units") {
+    return { data: mockUnits } as T;
+  }
+  if (method === "POST" && pathOnly === "/units") {
+    const name = String(body.name || "").trim();
+    if (!name) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Nama satuan wajib diisi." },
+        "Validation failed",
+      );
+    }
+    const unit: UnitDTO = {
+      id: `unit-${Date.now()}`,
+      name,
+      serverSeq: mockUnits.length + 1,
+    };
+    mockUnits.push(unit);
+    return unit as T;
+  }
+  const unitMatch = pathOnly.match(/^\/units\/([^/]+)$/);
+  if (unitMatch && method === "PATCH") {
+    const unit = mockUnits.find((u) => u.id === unitMatch[1]);
+    if (!unit)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Satuan tidak ditemukan." },
+        "Not found",
+      );
+    if (body.name !== undefined) {
+      unit.name = String(body.name).trim();
+      for (const p of products) {
+        if (p.unitId === unit.id) p.unitName = unit.name;
+      }
+    }
+    return unit as T;
+  }
+  if (unitMatch && method === "DELETE") {
+    const idx = mockUnits.findIndex((u) => u.id === unitMatch[1]);
+    if (idx >= 0) mockUnits.splice(idx, 1);
+    return { softDeleted: true } as T;
+  }
+
+  // Products & Stock & Media
   if (method === "GET" && pathOnly === "/products") {
-    return { data: products } as T;
+    const q = (params.get("search") || "").toLowerCase().trim();
+    const catId = params.get("categoryId") || "";
+    const lowOnly = params.get("lowStock") === "true";
+    const list = products.filter((p) => {
+      if (
+        q &&
+        !p.name.toLowerCase().includes(q) &&
+        !(p.code ?? "").toLowerCase().includes(q) &&
+        !(p.barcode ?? "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (catId && p.categoryId !== catId) return false;
+      if (lowOnly && p.stock > (p.minStock ?? 0)) return false;
+      return true;
+    });
+    return { data: list } as T;
+  }
+  if (method === "GET" && pathOnly === "/products/low-stock") {
+    return { data: products.filter((p) => p.stock <= (p.minStock ?? 0)) } as T;
+  }
+  if (method === "GET" && pathOnly === "/products/lookup") {
+    const barcode = (params.get("barcode") || params.get("q") || "").trim();
+    const found = products.find((p) => p.barcode === barcode || p.code === barcode);
+    if (!found) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: `Barcode "${barcode}" tidak ditemukan.` },
+        "Not found",
+      );
+    }
+    return found as T;
+  }
+  if (method === "GET" && pathOnly === "/products/import-template") {
+    return "code,barcode,name,categoryName,unitName,sellPrice,buyPrice,openingStock,minStock\nKOP-099,899123456099,Espresso Single,Kopi,Cup,18000,7000,50,10\n" as T;
+  }
+  if (method === "POST" && pathOnly === "/products/import") {
+    const report: ImportReportDTO = {
+      totalRows: 3,
+      created: 2,
+      updated: 0,
+      failed: 1,
+      errors: [{ row: 3, field: "sellPrice", message: "Harga jual harus angka positif" }],
+    };
+    return report as T;
   }
   if (method === "POST" && pathOnly === "/products") {
     if (body.stock !== undefined) {
-      throw new Error("stock is not allowed on create; use openingStock");
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "stock is not allowed on create; use openingStock" },
+        "Validation failed",
+      );
     }
+    const category = mockCategories.find((c) => c.id === body.categoryId);
+    const unit = mockUnits.find((u) => u.id === body.unitId);
+    const openingStock = Number(body.openingStock ?? 0);
+    const minStock = Number(body.minStock ?? 0);
     const createdProduct: ProductDTO = {
       id: `p-${Date.now()}`,
       name: String(body.name || "Produk Baru"),
       code: body.code ? String(body.code) : undefined,
       barcode: body.barcode ? String(body.barcode) : undefined,
-      categoryName: body.categoryName ? String(body.categoryName) : undefined,
+      categoryId: category?.id ?? null,
+      categoryName: category?.name ?? (body.categoryName ? String(body.categoryName) : undefined),
+      unitId: unit?.id ?? null,
+      unitName: unit?.name ?? (body.unitName ? String(body.unitName) : undefined),
       sellPrice: Number(body.sellPrice ?? 0),
       buyPrice: body.buyPrice !== undefined ? Number(body.buyPrice) : undefined,
-      stock: Number(body.openingStock ?? 0),
+      stock: openingStock,
+      minStock,
+      isLowStock: openingStock <= minStock,
+      description: body.description ? String(body.description) : undefined,
       isActive: true,
     };
     products.unshift(createdProduct);
+    if (openingStock > 0) {
+      recordMovement(createdProduct.id, "initial", openingStock, openingStock, "Stok awal produk");
+    }
     return createdProduct as T;
+  }
+  const productAdjustMatch = pathOnly.match(/^\/products\/([^/]+)\/stock-adjust$/);
+  if (productAdjustMatch && method === "POST") {
+    const target = products.find((p) => p.id === productAdjustMatch[1]);
+    if (!target) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Produk tidak ditemukan." },
+        "Not found",
+      );
+    }
+    const note = String(body.note || "").trim();
+    if (!note) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Catatan penyesuaian stok wajib diisi." },
+        "Validation failed",
+      );
+    }
+    const type = String(body.type || "");
+    let delta = 0;
+    if (type === "opname") {
+      const targetQty = Number(body.targetQty);
+      if (!Number.isFinite(targetQty) || targetQty < 0) {
+        throw new ApiError(
+          422,
+          { code: "VALIDATION_FAILED", detail: "targetQty harus >= 0." },
+          "Validation failed",
+        );
+      }
+      delta = Math.round(targetQty) - target.stock;
+    } else if (type === "adjustment") {
+      delta = Math.round(Number(body.delta));
+      if (!Number.isFinite(delta) || delta === 0) {
+        throw new ApiError(
+          422,
+          { code: "VALIDATION_FAILED", detail: "delta tidak boleh 0." },
+          "Validation failed",
+        );
+      }
+    } else {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "type harus adjustment atau opname." },
+        "Validation failed",
+      );
+    }
+    const after = target.stock + delta;
+    if (after < 0) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Stok tidak boleh menjadi negatif." },
+        "Validation failed",
+      );
+    }
+    target.stock = after;
+    target.isLowStock = target.stock <= (target.minStock ?? 0);
+    recordMovement(target.id, type, delta, after, note, "manual");
+    return target as T;
+  }
+  const productMovementsMatch = pathOnly.match(/^\/products\/([^/]+)\/movements$/);
+  if (productMovementsMatch && method === "GET") {
+    return { data: mockMovements[productMovementsMatch[1]] ?? [] } as T;
+  }
+  const productImageMatch = pathOnly.match(/^\/products\/([^/]+)\/image$/);
+  if (productImageMatch && method === "POST") {
+    const target = products.find((p) => p.id === productImageMatch[1]);
+    if (!target) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Produk tidak ditemukan." },
+        "Not found",
+      );
+    }
+    const initials = target.name
+      .split(" ")
+      .slice(0, 2)
+      .map((w) => w[0] ?? "")
+      .join("")
+      .toUpperCase();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" rx="16" fill="#0f766e"/><text x="60" y="68" text-anchor="middle" font-size="36" font-family="sans-serif" fill="#ffffff">${initials}</text></svg>`;
+    target.imageUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+    return { imageUrl: target.imageUrl } as T;
   }
   const productPatchMatch = pathOnly.match(/^\/products\/([^/]+)$/);
   if (productPatchMatch && method === "PATCH") {
@@ -745,18 +1580,474 @@ export async function handleMockRequest<T>(
       if (body.name !== undefined) target.name = String(body.name);
       if (body.code !== undefined) target.code = String(body.code) || undefined;
       if (body.barcode !== undefined) target.barcode = String(body.barcode) || undefined;
-      if (body.categoryName !== undefined)
+      if (body.categoryId !== undefined) {
+        const cat = mockCategories.find((c) => c.id === body.categoryId);
+        target.categoryId = cat?.id ?? null;
+        target.categoryName = cat?.name;
+      } else if (body.categoryName !== undefined) {
         target.categoryName = String(body.categoryName) || undefined;
+      }
+      if (body.unitId !== undefined) {
+        const unit = mockUnits.find((u) => u.id === body.unitId);
+        target.unitId = unit?.id ?? null;
+        target.unitName = unit?.name;
+      }
       if (body.sellPrice !== undefined) target.sellPrice = Number(body.sellPrice);
       if (body.buyPrice !== undefined) target.buyPrice = Number(body.buyPrice);
+      if (body.minStock !== undefined) {
+        target.minStock = Number(body.minStock);
+        target.isLowStock = target.stock <= (target.minStock ?? 0);
+      }
+      if (body.description !== undefined)
+        target.description = String(body.description) || undefined;
     }
     return (target ?? {}) as T;
   }
+  if (productPatchMatch && method === "DELETE") {
+    const idx = products.findIndex((p) => p.id === productPatchMatch[1]);
+    if (idx >= 0) products.splice(idx, 1);
+    return { softDeleted: true } as T;
+  }
+
+  // Transactions & Receipts
+  if (method === "POST" && pathOnly === "/transactions/checkout") {
+    const rawItems = Array.isArray(body.items)
+      ? (body.items as Array<Record<string, unknown>>)
+      : [];
+    if (rawItems.length === 0) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Keranjang tidak boleh kosong." },
+        "Validation failed",
+      );
+    }
+    const paymentMethod = String(body.paymentMethod || "");
+    if (paymentMethod !== "cash" && paymentMethod !== "qris") {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Metode pembayaran harus cash atau qris." },
+        "Validation failed",
+      );
+    }
+    const settings = getSettings(options.storeId);
+    const items = rawItems.map((raw, idx) => {
+      const product = products.find((p) => p.id === String(raw.productId));
+      if (!product) {
+        throw new ApiError(
+          404,
+          { code: "NOT_FOUND", detail: `Produk ${raw.productId} tidak ditemukan.` },
+          "Not found",
+        );
+      }
+      const qty = Math.max(1, Math.round(Number(raw.qty ?? 1)));
+      if (product.stock < qty) {
+        throw new ApiError(
+          409,
+          {
+            code: "INSUFFICIENT_STOCK",
+            detail: `Stok ${product.name} tidak mencukupi (sisa ${product.stock}).`,
+          },
+          "Insufficient stock",
+        );
+      }
+      return {
+        product,
+        dto: {
+          id: `txi-${Date.now()}-${idx}`,
+          productId: product.id,
+          productCode: product.code ?? "",
+          productName: product.name,
+          price: product.sellPrice,
+          buyPrice: product.buyPrice ?? 0,
+          qty,
+          lineTotal: product.sellPrice * qty,
+          refundedQty: 0,
+        },
+      };
+    });
+
+    const subtotal = items.reduce((acc, x) => acc + x.dto.lineTotal, 0);
+    const discountType = String(body.discountType || "");
+    const discountValue = Number(body.discountValue ?? 0);
+    const money = computeMoneyPreview(subtotal, {
+      discountType,
+      discountValue,
+      taxRate: settings.tax.taxRate,
+      priceRounding: settings.tax.priceRounding,
+    });
+    const paidAmount =
+      paymentMethod === "qris" ? money.total : Math.round(Number(body.paidAmount ?? money.total));
+    if (paymentMethod === "cash" && paidAmount < money.total) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Jumlah bayar kurang dari total tagihan." },
+        "Validation failed",
+      );
+    }
+
+    const invNo = renderInvoicePreview(
+      settings.store.invoiceFormat,
+      settings.store.invoiceSeqWidth,
+      invoiceSeqCounter++,
+    );
+    for (const x of items) {
+      x.product.stock -= x.dto.qty;
+      x.product.isLowStock = x.product.stock <= (x.product.minStock ?? 0);
+      recordMovement(x.product.id, "sale", -x.dto.qty, x.product.stock, invNo, "transaction");
+    }
+
+    const isKasir = options.tokenOverride === "mock-kasir-token";
+    const isAdmin = options.tokenOverride === "mock-admin-token";
+    const txn: TransactionDTO = {
+      id: `txn-${Date.now()}`,
+      invoiceNo: invNo,
+      storeId: options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id,
+      cashierId: isKasir
+        ? "01900000-0000-7000-8000-000000000003"
+        : isAdmin
+          ? "01900000-0000-7000-8000-000000000002"
+          : ownerUser.id,
+      cashierName: isKasir ? "Andi Wijaya" : isAdmin ? "Siti Rahma" : ownerUser.fullName,
+      subtotal: money.subtotal,
+      discountType,
+      discountValue,
+      discountAmount: money.discountAmount,
+      taxRate: settings.tax.taxRate,
+      taxAmount: money.taxAmount,
+      roundingDiscount: money.roundingDiscount,
+      total: money.total,
+      paidAmount,
+      changeAmount: Math.max(0, paidAmount - money.total),
+      paymentMethod,
+      status: "completed",
+      note: String(body.note || ""),
+      businessDate: todayDateOnly(),
+      createdAt: nowIso(),
+      itemsSold: items.reduce((acc, x) => acc + x.dto.qty, 0),
+      items: items.map((x) => x.dto),
+    };
+    mockTransactions.unshift(txn);
+    return txn as T;
+  }
+
+  if (method === "GET" && pathOnly === "/transactions/export") {
+    const header =
+      "invoiceNo,businessDate,cashierName,paymentMethod,status,subtotal,discountAmount,taxAmount,roundingDiscount,total\n";
+    const lines = mockTransactions
+      .map(
+        (t) =>
+          `${t.invoiceNo},${t.businessDate},"${t.cashierName}",${t.paymentMethod},${t.status},${t.subtotal},${t.discountAmount},${t.taxAmount},${t.roundingDiscount},${t.total}`,
+      )
+      .join("\n");
+    return (header + lines) as T;
+  }
+
+  if (method === "GET" && pathOnly === "/transactions") {
+    const q = (params.get("search") || "").toLowerCase().trim();
+    const status = (params.get("status") || "").toLowerCase().trim();
+    const from = params.get("from") || "";
+    const to = params.get("to") || "";
+    const filtered = mockTransactions.filter((t) => {
+      if (status && t.status.toLowerCase() !== status) return false;
+      if (q && !t.invoiceNo.toLowerCase().includes(q) && !t.cashierName.toLowerCase().includes(q))
+        return false;
+      if (from && t.businessDate < from) return false;
+      if (to && t.businessDate > to) return false;
+      return true;
+    });
+    return {
+      data: filtered,
+      meta: { page: 1, perPage: 50, total: filtered.length, totalPages: 1, hasMore: false },
+    } as T;
+  }
+
+  const txnReceiptMatch = pathOnly.match(/^\/transactions\/([^/]+)\/receipt$/);
+  if (txnReceiptMatch && method === "GET") {
+    const txn = mockTransactions.find((t) => t.id === txnReceiptMatch[1]);
+    if (!txn)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Transaksi tidak ditemukan." },
+        "Not found",
+      );
+    const settings = getSettings(txn.storeId);
+    if (params.get("format") === "html") {
+      return renderReceiptHtml(txn, settings) as T;
+    }
+    return { store: settings.store, receipt: settings.receipt, transaction: txn } as T;
+  }
+
+  const txnVoidMatch = pathOnly.match(/^\/transactions\/([^/]+)\/void$/);
+  if (txnVoidMatch && method === "POST") {
+    const txn = mockTransactions.find((t) => t.id === txnVoidMatch[1]);
+    if (!txn)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Transaksi tidak ditemukan." },
+        "Not found",
+      );
+    if (txn.status === "voided") {
+      throw new ApiError(
+        409,
+        { code: "STATE_CONFLICT", detail: "Transaksi sudah di-void." },
+        "Conflict",
+      );
+    }
+    txn.status = "voided";
+    for (const item of txn.items ?? []) {
+      const product = products.find((p) => p.id === item.productId);
+      if (product) {
+        const restoreQty = Math.max(0, item.qty - item.refundedQty);
+        product.stock += restoreQty;
+        product.isLowStock = product.stock <= (product.minStock ?? 0);
+        if (restoreQty > 0) {
+          recordMovement(product.id, "void", restoreQty, product.stock, txn.invoiceNo, "void");
+        }
+      }
+    }
+    if (!txn.adjustments) txn.adjustments = [];
+    txn.adjustments.push({
+      id: `adj-${Date.now()}`,
+      type: "void",
+      atBusinessDate: todayDateOnly(),
+      amount: txn.total,
+      reason: String(body.reason || "Void oleh admin"),
+      actor: ownerUser.fullName,
+    });
+    return txn as T;
+  }
+
+  const txnRefundMatch = pathOnly.match(/^\/transactions\/([^/]+)\/refund$/);
+  if (txnRefundMatch && method === "POST") {
+    const txn = mockTransactions.find((t) => t.id === txnRefundMatch[1]);
+    if (!txn)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Transaksi tidak ditemukan." },
+        "Not found",
+      );
+    if (txn.status === "voided" || txn.status === "refunded") {
+      throw new ApiError(
+        409,
+        { code: "STATE_CONFLICT", detail: "Transaksi tidak dapat direfund." },
+        "Conflict",
+      );
+    }
+    const reason = String(body.reason || "").trim();
+    if (!reason) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Alasan refund wajib diisi." },
+        "Validation failed",
+      );
+    }
+    const reqItems = Array.isArray(body.items)
+      ? (body.items as Array<Record<string, unknown>>)
+      : null;
+    let refundAmount = 0;
+    for (const item of txn.items ?? []) {
+      const remaining = Math.max(0, item.qty - item.refundedQty);
+      if (remaining === 0) continue;
+      let qty = 0;
+      if (!reqItems || reqItems.length === 0) {
+        qty = remaining;
+      } else {
+        const match = reqItems.find((r) => String(r.itemId) === item.id);
+        if (match) qty = Math.min(remaining, Math.max(0, Math.round(Number(match.qty ?? 0))));
+      }
+      if (qty > 0) {
+        item.refundedQty += qty;
+        refundAmount += item.price * qty;
+        const product = products.find((p) => p.id === item.productId);
+        if (product) {
+          product.stock += qty;
+          product.isLowStock = product.stock <= (product.minStock ?? 0);
+          recordMovement(product.id, "refund", qty, product.stock, txn.invoiceNo, "refund");
+        }
+      }
+    }
+    const allRefunded = (txn.items ?? []).every((i) => i.refundedQty >= i.qty);
+    txn.status = allRefunded ? "refunded" : "partially_refunded";
+    if (!txn.adjustments) txn.adjustments = [];
+    txn.adjustments.push({
+      id: `adj-${Date.now()}`,
+      type: "refund",
+      atBusinessDate: todayDateOnly(),
+      amount: refundAmount,
+      reason,
+      actor: ownerUser.fullName,
+    });
+    return txn as T;
+  }
+
+  const txnGetMatch = pathOnly.match(/^\/transactions\/([^/]+)$/);
+  if (txnGetMatch && method === "GET") {
+    const txn = mockTransactions.find((t) => t.id === txnGetMatch[1]);
+    if (!txn)
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Transaksi tidak ditemukan." },
+        "Not found",
+      );
+    return txn as T;
+  }
+
+  // Settings & Store Profile
+  if (method === "GET" && pathOnly === "/settings") {
+    return getSettings(options.storeId) as T;
+  }
+  if (method === "PATCH" && pathOnly === "/settings") {
+    const s = getSettings(options.storeId);
+    if (body.name !== undefined) s.store.name = String(body.name);
+    if (body.address !== undefined) s.store.address = String(body.address);
+    if (body.phone !== undefined) s.store.phone = String(body.phone);
+    if (body.whatsapp !== undefined) s.store.whatsapp = String(body.whatsapp);
+    if (body.npwp !== undefined) s.store.npwp = String(body.npwp);
+    if (body.timezone !== undefined) s.store.timezone = String(body.timezone);
+    if (body.invoiceFormat !== undefined) s.store.invoiceFormat = String(body.invoiceFormat);
+    if (body.invoiceSeqWidth !== undefined) s.store.invoiceSeqWidth = Number(body.invoiceSeqWidth);
+    if (body.taxRate !== undefined) s.tax.taxRate = String(body.taxRate);
+    if (body.priceRounding !== undefined) s.tax.priceRounding = Number(body.priceRounding);
+    if (body.maxDiscount !== undefined)
+      s.tax.maxDiscount = body.maxDiscount === null ? null : Number(body.maxDiscount);
+    if (body.discountType !== undefined) s.tax.discountType = String(body.discountType);
+    if (body.autoPrint !== undefined) s.receipt.autoPrint = Boolean(body.autoPrint);
+    if (body.footerNote !== undefined) s.receipt.footerNote = String(body.footerNote);
+    if (body.paperSize !== undefined) s.printer.paperSize = String(body.paperSize);
+    if (body.margin !== undefined) s.printer.margin = Number(body.margin);
+    if (body.maxOfflineDays !== undefined) s.offline.maxOfflineDays = Number(body.maxOfflineDays);
+    if (body.staleAfterHours !== undefined)
+      s.offline.staleAfterHours = Number(body.staleAfterHours);
+    if (body.onExceed !== undefined) s.offline.onExceed = String(body.onExceed);
+    return s as T;
+  }
+
+  const invoicePreviewMatch = pathOnly.match(/^\/stores\/([^/]+)\/invoice-format\/preview$/);
+  if (invoicePreviewMatch && method === "POST") {
+    const s = getSettings(invoicePreviewMatch[1]);
+    const format = String(body.invoiceFormat || s.store.invoiceFormat);
+    const width = Number(body.invoiceSeqWidth ?? s.store.invoiceSeqWidth);
+    return {
+      preview: renderInvoicePreview(format, width, 1),
+      invoiceFormat: format,
+      invoiceSeqWidth: width,
+    } as T;
+  }
+
+  const storeMatch = pathOnly.match(/^\/stores\/([^/]+)$/);
+  if (storeMatch && method === "GET") {
+    const s = getSettings(storeMatch[1]);
+    return {
+      id: storeMatch[1],
+      ...s.store,
+      taxRate: s.tax.taxRate,
+      priceRounding: s.tax.priceRounding,
+    } as T;
+  }
+  if (storeMatch && method === "PATCH") {
+    const s = getSettings(storeMatch[1]);
+    if (body.name !== undefined) s.store.name = String(body.name);
+    if (body.address !== undefined) s.store.address = String(body.address);
+    if (body.phone !== undefined) s.store.phone = String(body.phone);
+    if (body.whatsapp !== undefined) s.store.whatsapp = String(body.whatsapp);
+    if (body.npwp !== undefined) s.store.npwp = String(body.npwp);
+    if (body.timezone !== undefined) s.store.timezone = String(body.timezone);
+    return { id: storeMatch[1], ...s.store } as T;
+  }
+
+  // Devices & License
   if (method === "GET" && pathOnly === "/sync/devices") {
-    return { data: tenantDevices["01900000-0000-7000-8000-000000000101"] ?? [] } as T;
+    const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    return { data: tenantDevices[key] ?? [] } as T;
   }
   if (method === "GET" && pathOnly === "/license/status") {
-    return { state: "active", mode: "online", deviceSeats: 5, activeSeats: 2 } as T;
+    const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    const tenant = tenants.find((t) => t.id === key) ?? tenants[0];
+    const view: LicenseStatusDTO = {
+      state: tenant.license.state,
+      plan: tenant.license.plan,
+      mode: tenant.license.mode,
+      accessStatus: tenant.license.accessStatus,
+      startsAt: tenant.license.startsAt,
+      expiresAt: tenant.license.expiresAt,
+      perpetual: tenant.license.perpetual,
+      graceUntil: tenant.license.graceUntil,
+      deviceSeats: tenant.license.deviceSeats,
+      activeSeats: tenant.license.activeSeats,
+      remainingSeats: tenant.license.remainingSeats,
+      daysRemaining: tenant.license.expiresAt
+        ? Math.max(
+            0,
+            Math.ceil((new Date(tenant.license.expiresAt).getTime() - Date.now()) / 86400_000),
+          )
+        : null,
+    };
+    return view as T;
+  }
+  if (method === "POST" && pathOnly === "/license/redeem") {
+    const rawKey = String(body.key || "")
+      .trim()
+      .toUpperCase();
+    if (!rawKey) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_FAILED", detail: "Kode lisensi wajib diisi." },
+        "Validation failed",
+      );
+    }
+    const found = licenseKeys.find((k) => k.key?.toUpperCase() === rawKey && !k.redeemedAt);
+    const isDemo = rawKey === "RLY-DEMO-2026";
+    if (!found && !isDemo) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Kode lisensi tidak valid atau sudah digunakan." },
+        "Not found",
+      );
+    }
+    const storeId =
+      options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    const tenant = tenants.find((t) => t.id === storeId) ?? tenants[0];
+    if (found) {
+      found.redeemedAt = nowIso();
+      found.redeemedStoreId = tenant.id;
+      tenant.license.plan = found.plan;
+      tenant.license.mode = found.mode;
+      tenant.license.deviceSeats = found.deviceSeats;
+      tenant.license.perpetual = found.mode === "offline";
+      tenant.license.expiresAt =
+        found.mode === "offline" ? null : daysAheadIso((found.months || 12) * 30);
+    } else {
+      tenant.license.plan = "multi_branch";
+      tenant.license.mode = "online";
+      tenant.license.deviceSeats = 5;
+      tenant.license.perpetual = false;
+      tenant.license.expiresAt = daysAheadIso(365);
+    }
+    tenant.license.state = "active";
+    tenant.license.accessStatus = "full";
+    tenant.license.remainingSeats = Math.max(
+      0,
+      tenant.license.deviceSeats - tenant.license.activeSeats,
+    );
+    return {
+      state: tenant.license.state,
+      plan: tenant.license.plan,
+      mode: tenant.license.mode,
+      accessStatus: tenant.license.accessStatus,
+      expiresAt: tenant.license.expiresAt,
+      perpetual: tenant.license.perpetual,
+      deviceSeats: tenant.license.deviceSeats,
+      activeSeats: tenant.license.activeSeats,
+      remainingSeats: tenant.license.remainingSeats,
+    } as T;
+  }
+  if (method === "POST" && pathOnly === "/license/revoke") {
+    const storeId =
+      options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    const tenant = tenants.find((t) => t.id === storeId) ?? tenants[0];
+    tenant.license.state = "revoked";
+    tenant.license.accessStatus = "offline_floor";
+    return { revoked: true, at: nowIso() } as T;
   }
 
   // Super Admin

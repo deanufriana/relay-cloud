@@ -21,26 +21,26 @@ const showPicker = ref(false);
 
 function redirectTarget() {
   const raw = route.query.redirect;
-  return typeof raw === "string" && raw.startsWith("/app") ? raw : "/app/overview";
+  if (typeof raw === "string" && raw.startsWith("/app")) {
+    const adminOnly = ["/app/reports", "/app/staff", "/app/settings", "/app/branches"];
+    if (!auth.hasMinRole("admin") && adminOnly.some((p) => raw.startsWith(p))) {
+      return auth.defaultAppRoute;
+    }
+    return raw;
+  }
+  return auth.defaultAppRoute;
 }
 
 async function onSubmit() {
   error.value = "";
   loading.value = true;
   try {
-    const res = await auth.login(handle.value.trim(), password.value);
-    const eligible = auth.manageableStores;
+    await auth.login(handle.value.trim(), password.value);
+    const eligible = auth.accessibleStores;
 
     if (eligible.length === 0) {
       await auth.logout();
-      error.value =
-        "Akun kasir tidak memiliki akses ke Owner Web Console. Silakan gunakan aplikasi desktop RelayPOS.";
-      return;
-    }
-
-    if (res.nextStep === "open_console" && eligible.length === 1) {
-      auth.selectStore(eligible[0].id);
-      await router.replace(redirectTarget());
+      error.value = "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
       return;
     }
 
@@ -74,20 +74,21 @@ async function pickStore(storeId: string) {
       <div class="flex flex-col items-center text-center gap-2">
         <BrandLogo />
         <h1 class="text-xl font-semibold tracking-tight text-foreground mt-1">
-          {{ showPicker ? "Pilih Toko" : "Masuk ke Owner Console" }}
+          {{ showPicker ? "Pilih Toko" : "Masuk ke RelayPOS" }}
         </h1>
         <p class="text-sm text-muted-foreground">
           {{
             showPicker
-              ? "Pilih cabang yang ingin Anda kelola atau lihat ringkasan semua cabang."
-              : "Pantau omzet, kelola staf, dan atur katalog dari browser Anda."
+              ? "Pilih cabang yang ingin Anda operasikan atau lihat ringkasan semua cabang."
+              : "Operasikan kasir, pantau omzet, kelola stok, dan atur toko langsung dari browser."
           }}
         </p>
       </div>
 
-      <!-- Step 2: Store Picker (nextStep === 'select_store') -->
+      <!-- Step 2: Store Picker -->
       <div v-if="showPicker" class="space-y-2.5">
         <button
+          v-if="auth.manageableStores.length > 1"
           type="button"
           class="flex w-full items-center gap-3 rounded-sm border border-primary/30 bg-primary-soft p-3.5 text-left hover:bg-primary-soft/80 transition-colors"
           @click="pickStore('all')"
@@ -102,7 +103,7 @@ async function pickStore(storeId: string) {
         </button>
 
         <button
-          v-for="store in auth.manageableStores"
+          v-for="store in auth.accessibleStores"
           :key="store.id"
           type="button"
           class="flex w-full items-center justify-between gap-3 rounded-sm border border-border bg-background p-3.5 text-left hover:border-primary/50 hover:bg-muted/40 transition-colors"
@@ -174,9 +175,10 @@ async function pickStore(storeId: string) {
           class="rounded-sm border border-dashed border-border bg-muted/40 p-3 text-[11px] text-muted-foreground space-y-1"
         >
           <p class="font-semibold text-foreground">Mode Mock Aktif (password bebas):</p>
-          <p class="font-mono">owner@relaypos.id → 2 cabang (Store Picker)</p>
-          <p class="font-mono">single@relaypos.id → 1 cabang (langsung masuk)</p>
-          <p class="font-mono">kasir@relaypos.id → ditolak (khusus kasir)</p>
+          <p class="font-mono">owner@relaypos.id → owner, 2 cabang</p>
+          <p class="font-mono">single@relaypos.id → owner, 1 cabang</p>
+          <p class="font-mono">siti@relaypos.id → admin, 1 cabang</p>
+          <p class="font-mono">kasir@relaypos.id → kasir, POS &amp; transaksi</p>
         </div>
       </form>
 

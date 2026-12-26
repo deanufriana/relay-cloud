@@ -82,8 +82,14 @@ export interface StoreDTO {
   phone?: string;
   whatsapp?: string;
   address?: string;
+  npwp?: string;
+  logoUrl?: string;
   timezone?: string;
   currency?: string;
+  taxRate?: string;
+  priceRounding?: number;
+  invoiceFormat?: string;
+  invoiceSeqWidth?: number;
   isActive?: boolean;
 }
 
@@ -109,13 +115,255 @@ export interface ProductDTO {
   code?: string;
   barcode?: string;
   name: string;
+  categoryId?: string | null;
   categoryName?: string;
+  unitId?: string | null;
+  unitName?: string;
   sellPrice: number;
   buyPrice?: number;
   stock: number;
   minStock?: number;
-  unitName?: string;
+  isLowStock?: boolean;
   isActive?: boolean;
+  imageUrl?: string;
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CategoryDTO {
+  id: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
+  serverSeq?: number;
+}
+
+export interface UnitDTO {
+  id: string;
+  name: string;
+  serverSeq?: number;
+}
+
+export interface StockMovementDTO {
+  id: string;
+  productId: string;
+  type: "initial" | "sale" | "void" | "refund" | "adjustment" | "opname" | string;
+  qtyDelta: number;
+  stockAfter: number;
+  refType?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface StockAdjustRequest {
+  type: "adjustment" | "opname";
+  targetQty?: number;
+  delta?: number;
+  note: string;
+}
+
+export interface CheckoutItemRequest {
+  productId: string;
+  qty: number;
+  price?: number;
+}
+
+export interface CheckoutRequest {
+  items: CheckoutItemRequest[];
+  discountType?: "" | "percent" | "fixed";
+  discountValue?: number;
+  customerId?: string;
+  paymentMethod: "cash" | "qris";
+  paidAmount?: number;
+  note?: string;
+  deviceId?: string;
+}
+
+export interface TransactionItemDTO {
+  id: string;
+  productId?: string;
+  productCode: string;
+  productName: string;
+  price: number;
+  buyPrice?: number;
+  qty: number;
+  lineTotal: number;
+  refundedQty: number;
+}
+
+export interface TransactionAdjustmentDTO {
+  id: string;
+  type: string;
+  atBusinessDate: string;
+  amount: number;
+  reason?: string;
+  actor?: string;
+}
+
+export interface TransactionDTO {
+  id: string;
+  invoiceNo: string;
+  storeId: string;
+  customerId?: string;
+  customerName?: string;
+  cashierId: string;
+  cashierName: string;
+  deviceId?: string;
+  subtotal: number;
+  discountType: string;
+  discountValue: number;
+  discountAmount: number;
+  taxRate: string;
+  taxAmount: number;
+  roundingDiscount: number;
+  total: number;
+  paidAmount: number;
+  changeAmount: number;
+  paymentMethod: "cash" | "qris" | string;
+  status: "completed" | "voided" | "refunded" | "partially_refunded" | string;
+  note?: string;
+  businessDate: string;
+  isSyncedOffline?: boolean;
+  syncWarning?: string;
+  createdAt: string;
+  itemsSold: number;
+  items?: TransactionItemDTO[];
+  adjustments?: TransactionAdjustmentDTO[];
+}
+
+export interface SettingsView {
+  store: {
+    name: string;
+    address: string;
+    phone: string;
+    whatsapp: string;
+    npwp: string;
+    logoUrl: string;
+    timezone: string;
+    currency: string;
+    invoiceFormat: string;
+    invoiceSeqWidth: number;
+  };
+  tax: {
+    taxRate: string;
+    priceRounding: number;
+    maxDiscount: number | null;
+    discountType: string;
+  };
+  receipt: {
+    autoPrint: boolean;
+    footerNote: string;
+  };
+  printer: {
+    paperSize: string;
+    margin: number;
+  };
+  offline: {
+    maxOfflineDays: number;
+    staleAfterHours: number;
+    onExceed: string;
+  };
+}
+
+export interface SettingsPatchRequest {
+  name?: string;
+  address?: string;
+  phone?: string;
+  whatsapp?: string;
+  npwp?: string;
+  logoUrl?: string;
+  timezone?: string;
+  invoiceFormat?: string;
+  invoiceSeqWidth?: number;
+  taxRate?: string;
+  priceRounding?: number;
+  maxDiscount?: number | null;
+  discountType?: string;
+  autoPrint?: boolean;
+  footerNote?: string;
+  paperSize?: string;
+  margin?: number;
+  maxOfflineDays?: number;
+  staleAfterHours?: number;
+  onExceed?: string;
+}
+
+export interface LicenseStatusDTO {
+  state: string;
+  plan?: string;
+  mode?: string;
+  accessStatus?: string;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  perpetual?: boolean;
+  graceUntil?: string | null;
+  deviceSeats?: number;
+  activeSeats?: number;
+  remainingSeats?: number;
+  daysRemaining?: number | null;
+}
+
+export interface ReportProfitDTO {
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  expenses: number;
+  netProfit: number;
+  marginPercent?: number;
+  refunds?: number;
+}
+
+export interface ReportPaymentBreakdownDTO {
+  methods?: Array<{
+    method: string;
+    transactionCount: number;
+    total: number;
+  }>;
+  data?: Array<{
+    method?: string;
+    paymentMethod?: string;
+    transactionCount?: number;
+    count?: number;
+    total?: number;
+    amount?: number;
+  }>;
+}
+
+export interface ReportCashierPerfDTO {
+  cashierId?: string;
+  cashierName: string;
+  transactionCount: number;
+  totalRevenue: number;
+  voidCount?: number;
+  refundCount?: number;
+}
+
+export interface ReportInventoryValueDTO {
+  totalSkus: number;
+  totalUnits: number;
+  costValue: number;
+  retailValue: number;
+}
+
+export interface ReportInventoryAlertsDTO {
+  lowStock: ProductDTO[];
+  outOfStock: ProductDTO[];
+}
+
+export interface ImportRowErrorDTO {
+  row: number;
+  field?: string;
+  message: string;
+}
+
+export interface ImportReportDTO {
+  totalRows: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors?: ImportRowErrorDTO[];
 }
 
 export interface DeviceDTO {

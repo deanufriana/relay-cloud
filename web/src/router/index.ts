@@ -39,12 +39,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Bantuan & FAQ", robots: "index, follow" },
   },
 
-  // Owner Web Console
+  // RelayPOS Web Console (kasir, admin, owner)
   {
     path: "/login",
     name: "login",
     component: () => import("@/pages/LoginPage.vue"),
-    meta: { title: "Masuk Owner Console", robots: "noindex, nofollow" },
+    meta: { title: "Masuk ke RelayPOS", robots: "noindex, nofollow" },
   },
   {
     path: "/app",
@@ -53,28 +53,114 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresOwnerAuth: true, robots: "noindex, nofollow" },
     children: [
       {
+        path: "pos",
+        name: "app-pos",
+        component: () => import("@/pages/app/PosPage.vue"),
+        meta: {
+          title: "Kasir / POS",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "transactions",
+        name: "app-transactions",
+        component: () => import("@/pages/app/TransactionsPage.vue"),
+        meta: {
+          title: "Transaksi",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
         path: "overview",
         name: "app-overview",
         component: () => import("@/pages/app/OverviewPage.vue"),
-        meta: { title: "Overview", requiresOwnerAuth: true, robots: "noindex, nofollow" },
-      },
-      {
-        path: "staff",
-        name: "app-staff",
-        component: () => import("@/pages/app/StaffPage.vue"),
-        meta: { title: "Staff & Roles", requiresOwnerAuth: true, robots: "noindex, nofollow" },
+        meta: {
+          title: "Overview",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
       },
       {
         path: "products",
         name: "app-products",
         component: () => import("@/pages/app/ProductsPage.vue"),
-        meta: { title: "Produk & Harga", requiresOwnerAuth: true, robots: "noindex, nofollow" },
+        meta: {
+          title: "Produk & Stok",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "catalogue",
+        name: "app-catalogue",
+        component: () => import("@/pages/app/CataloguePage.vue"),
+        meta: {
+          title: "Kategori & Satuan",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "reports",
+        name: "app-reports",
+        component: () => import("@/pages/app/ReportsPage.vue"),
+        meta: {
+          title: "Laporan",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "staff",
+        name: "app-staff",
+        component: () => import("@/pages/app/StaffPage.vue"),
+        meta: {
+          title: "Staff & Roles",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "settings",
+        name: "app-settings",
+        component: () => import("@/pages/app/SettingsPage.vue"),
+        meta: {
+          title: "Pengaturan Toko",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
       },
       {
         path: "branches",
         name: "app-branches",
         component: () => import("@/pages/app/BranchesPage.vue"),
-        meta: { title: "Cabang & Lisensi", requiresOwnerAuth: true, robots: "noindex, nofollow" },
+        meta: {
+          title: "Cabang & Lisensi",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "account",
+        name: "app-account",
+        component: () => import("@/pages/app/AccountPage.vue"),
+        meta: {
+          title: "Akun Saya",
+          requiresOwnerAuth: true,
+          minRole: "kasir",
+          robots: "noindex, nofollow",
+        },
       },
     ],
   },

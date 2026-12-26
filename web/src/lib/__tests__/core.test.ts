@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createPinia, setActivePinia } from "pinia";
 import { ApiError, createApiClient } from "@/lib/api";
+import { computeMoneyPreview, roleAtLeast } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 
@@ -89,7 +90,7 @@ describe("auth stores", () => {
     vi.restoreAllMocks();
   });
 
-  it("blocks kasir-only users from Owner Console", async () => {
+  it("allows kasir-only users into web console scoped to kasir role", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -123,7 +124,11 @@ describe("auth stores", () => {
     const auth = useAuthStore();
     await auth.login("kasir", "password");
     expect(auth.isAuthenticated).toBe(true);
-    expect(auth.canAccessConsole).toBe(false);
+    expect(auth.canAccessConsole).toBe(true);
+    expect(auth.hasMinRole("kasir")).toBe(true);
+    expect(auth.hasMinRole("admin")).toBe(false);
+    expect(auth.hasMinRole("owner")).toBe(false);
+    expect(auth.defaultAppRoute).toBe("/app/pos");
   });
 
   it("rejects non-super-admin users in useOpsAuthStore and stays memory-only", async () => {
@@ -171,5 +176,40 @@ describe("auth stores", () => {
     expect(ok).toBe(false);
     expect(opsAuth.isAuthenticated).toBe(false);
     expect(opsAuth.accessToken).toBeNull();
+  });
+});
+
+describe("roleAtLeast & computeMoneyPreview", () => {
+  it("evaluates RBAC hierarchy correctly", () => {
+    expect(roleAtLeast("owner", "kasir")).toBe(true);
+    expect(roleAtLeast("owner", "admin")).toBe(true);
+    expect(roleAtLeast("admin", "kasir")).toBe(true);
+    expect(roleAtLeast("admin", "owner")).toBe(false);
+    expect(roleAtLeast("kasir", "kasir")).toBe(true);
+    expect(roleAtLeast("kasir", "admin")).toBe(false);
+    expect(roleAtLeast(null, "kasir")).toBe(false);
+  });
+
+  it("uses half-up integer rounding and satisfies money identity", () => {
+    const halfUp = computeMoneyPreview(101, { discountType: "percent", discountValue: 50 });
+    expect(halfUp.discountAmount).toBe(51);
+    expect(halfUp.total).toBe(50);
+
+    const one = computeMoneyPreview(1, { discountType: "percent", discountValue: 50 });
+    expect(one.discountAmount).toBe(1);
+    expect(one.total).toBe(0);
+
+    const full = computeMoneyPreview(64000, {
+      discountType: "percent",
+      discountValue: 10,
+      taxRate: "0.1100",
+      priceRounding: 100,
+    });
+    expect(full.discountAmount).toBe(6400);
+    expect(full.taxAmount).toBe(6336);
+    expect(full.roundingDiscount).toBe(36);
+    expect(full.total).toBe(
+      full.subtotal - full.discountAmount + full.taxAmount - full.roundingDiscount,
+    );
   });
 });

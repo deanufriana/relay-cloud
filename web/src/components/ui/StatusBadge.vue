@@ -7,12 +7,17 @@ export type SemanticStatus =
   | "local"
   | "active"
   | "synced"
+  | "completed"
   | "pending"
   | "grace"
   | "floor"
   | "offline"
   | "expired"
   | "revoked"
+  | "voided"
+  | "refunded"
+  | "partially_refunded"
+  | "low_stock"
   | "scheduled";
 
 const props = defineProps<{
@@ -31,14 +36,23 @@ const meta = computed(() => {
       };
     case "active":
     case "synced":
+    case "completed":
       return {
         classes: "bg-emerald-700 text-white",
-        defaultLabel: props.status.toLowerCase() === "synced" ? "Tersinkron" : "Active",
+        defaultLabel:
+          props.status.toLowerCase() === "synced"
+            ? "Tersinkron"
+            : props.status.toLowerCase() === "completed"
+              ? "Selesai"
+              : "Active",
       };
     case "pending":
     case "grace":
     case "floor":
     case "scheduled":
+    case "refunded":
+    case "partially_refunded":
+    case "low_stock":
       return {
         classes: "bg-amber-500 text-amber-950",
         defaultLabel:
@@ -48,11 +62,18 @@ const meta = computed(() => {
               ? "Grace Period"
               : props.status.toLowerCase() === "scheduled"
                 ? "Scheduled"
-                : "Pending",
+                : props.status.toLowerCase() === "refunded"
+                  ? "Refund"
+                  : props.status.toLowerCase() === "partially_refunded"
+                    ? "Refund Sebagian"
+                    : props.status.toLowerCase() === "low_stock"
+                      ? "Stok Menipis"
+                      : "Pending",
       };
     case "offline":
     case "expired":
     case "revoked":
+    case "voided":
       return {
         classes: "bg-destructive text-white",
         defaultLabel:
@@ -60,7 +81,9 @@ const meta = computed(() => {
             ? "Revoked"
             : props.status.toLowerCase() === "expired"
               ? "Expired"
-              : "Offline",
+              : props.status.toLowerCase() === "voided"
+                ? "Void"
+                : "Offline",
       };
     default:
       return {

@@ -1,10 +1,26 @@
 <script setup lang="ts">
-import { provide, ref } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
-import { LayoutDashboard, Users, Package, Store, LogOut, Menu, X, ArrowLeft } from "@lucide/vue";
+import {
+  ArrowLeft,
+  BarChart3,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  ReceiptText,
+  Settings,
+  ShoppingCart,
+  Store,
+  Tags,
+  UserCircle,
+  Users,
+  X,
+} from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useAuthStore } from "@/stores/auth";
+import type { Role } from "@/lib/types";
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -14,12 +30,40 @@ const mobileSidebarOpen = ref(false);
 const periodDays = ref<1 | 7 | 30>(7);
 provide("ownerPeriodDays", periodDays);
 
-const navItems = [
-  { label: "Overview", to: "/app/overview", icon: LayoutDashboard },
-  { label: "Staff & Roles", to: "/app/staff", icon: Users },
-  { label: "Produk & Harga", to: "/app/products", icon: Package },
-  { label: "Cabang & Lisensi", to: "/app/branches", icon: Store },
+interface NavItem {
+  label: string;
+  to: string;
+  icon: typeof LayoutDashboard;
+  minRole: Role;
+}
+
+const allNavItems: NavItem[] = [
+  { label: "Kasir / POS", to: "/app/pos", icon: ShoppingCart, minRole: "kasir" },
+  { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "kasir" },
+  { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "kasir" },
+  { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "kasir" },
+  { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "kasir" },
+  { label: "Laporan", to: "/app/reports", icon: BarChart3, minRole: "admin" },
+  { label: "Staff & Roles", to: "/app/staff", icon: Users, minRole: "admin" },
+  { label: "Pengaturan Toko", to: "/app/settings", icon: Settings, minRole: "admin" },
+  { label: "Cabang & Lisensi", to: "/app/branches", icon: Store, minRole: "admin" },
+  { label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "kasir" },
 ];
+
+const navItems = computed(() => allNavItems.filter((item) => auth.hasMinRole(item.minRole)));
+const showPeriodSelector = computed(
+  () => route.name === "app-overview" || route.name === "app-reports",
+);
+
+watch(
+  () => [auth.activeStoreId, auth.activeRole],
+  () => {
+    const minRole = route.meta.minRole as Role | undefined;
+    if (minRole && !auth.hasMinRole(minRole)) {
+      router.replace(auth.defaultAppRoute);
+    }
+  },
+);
 
 function onStoreChange(event: Event) {
   const val = (event.target as HTMLSelectElement).value;
@@ -130,13 +174,14 @@ async function onLogout() {
             <option v-if="auth.manageableStores.length > 1" value="all">
               Semua Cabang ({{ auth.manageableStores.length }})
             </option>
-            <option v-for="store in auth.manageableStores" :key="store.id" :value="store.id">
+            <option v-for="store in auth.accessibleStores" :key="store.id" :value="store.id">
               {{ store.name }}
             </option>
           </select>
 
           <!-- Period Selector -->
           <div
+            v-if="showPeriodSelector"
             class="hidden sm:inline-flex items-center rounded-sm border border-border bg-muted/40 p-0.5 text-xs"
           >
             <button
@@ -183,6 +228,7 @@ async function onLogout() {
 
       <!-- Mobile Period Selector -->
       <div
+        v-if="showPeriodSelector"
         class="flex sm:hidden items-center justify-between gap-2 border-b border-border bg-card px-4 py-2"
       >
         <div

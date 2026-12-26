@@ -1,7 +1,8 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { createApiClient, rawRequest } from "@/lib/api";
-import type { AuthResult, AuthStore, AuthUser } from "@/lib/types";
+import { roleAtLeast, roleRank } from "@/lib/utils";
+import type { AuthResult, AuthStore, AuthUser, Role } from "@/lib/types";
 
 const STORAGE_KEY = "relaypos.owner.session";
 
@@ -47,19 +48,39 @@ export const useAuthStore = defineStore("auth", () => {
   let refreshPromise: Promise<boolean> | null = null;
 
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
+  const accessibleStores = computed(() => stores.value);
   const manageableStores = computed(() =>
     stores.value.filter((s) => s.role === "owner" || s.role === "admin"),
   );
-  const canAccessConsole = computed(() => manageableStores.value.length > 0);
+  const canAccessConsole = computed(() => accessibleStores.value.length > 0);
   const activeStore = computed(() => {
     if (!activeStoreId.value || activeStoreId.value === "all") return null;
     return stores.value.find((s) => s.id === activeStoreId.value) ?? null;
   });
-  const activeRole = computed(() => {
+  const activeRole = computed<Role | null>(() => {
     if (activeStore.value) return activeStore.value.role;
-    if (manageableStores.value.some((s) => s.role === "owner")) return "owner";
-    return manageableStores.value[0]?.role ?? null;
+    if (accessibleStores.value.length === 0) return null;
+    let best: Role = accessibleStores.value[0].role;
+    for (const s of accessibleStores.value) {
+      if ((roleRank[s.role] ?? 0) > (roleRank[best] ?? 0)) {
+        best = s.role;
+      }
+    }
+    return best;
   });
+  const defaultAppRoute = computed(() =>
+    activeRole.value === "kasir" ? "/app/pos" : "/app/overview",
+  );
+
+  function hasMinRole(min: Role): boolean {
+    return roleAtLeast(activeRole.value, min);
+  }
+
+  function updateUser(patch: Partial<AuthUser>) {
+    if (!user.value) return;
+    user.value = { ...user.value, ...patch };
+    persist();
+  }
 
   function persist() {
     if (!accessToken.value || !refreshToken.value || !user.value) {
@@ -90,16 +111,16 @@ export const useAuthStore = defineStore("auth", () => {
     user.value = res.user;
     stores.value = res.stores || [];
 
-    const eligible = stores.value.filter((s) => s.role === "owner" || s.role === "admin");
+    const all = stores.value;
+    const manageable = all.filter((s) => s.role === "owner" || s.role === "admin");
     if (
       preferredStoreId &&
-      (preferredStoreId === "all" || eligible.some((s) => s.id === preferredStoreId))
+      ((preferredStoreId === "all" && manageable.length > 1) ||
+        all.some((s) => s.id === preferredStoreId))
     ) {
       activeStoreId.value = preferredStoreId;
-    } else if (res.nextStep === "open_console" && eligible.length === 1) {
-      activeStoreId.value = eligible[0].id;
-    } else if (eligible.length === 1) {
-      activeStoreId.value = eligible[0].id;
+    } else if (all.length === 1) {
+      activeStoreId.value = all[0].id;
     } else {
       activeStoreId.value = null;
     }
@@ -164,7 +185,7 @@ export const useAuthStore = defineStore("auth", () => {
     getAccessToken: () => accessToken.value,
     getStoreId: () => {
       if (activeStoreId.value && activeStoreId.value !== "all") return activeStoreId.value;
-      return manageableStores.value[0]?.id ?? null;
+      return accessibleStores.value[0]?.id ?? null;
     },
     refresh,
   });
@@ -174,10 +195,14 @@ export const useAuthStore = defineStore("auth", () => {
     refreshToken,
     user,
     stores,
+    accessibleStores,
     manageableStores,
     activeStoreId,
     activeStore,
     activeRole,
+    defaultAppRoute,
+    hasMinRole,
+    updateUser,
     isAuthenticated,
     canAccessConsole,
     login,

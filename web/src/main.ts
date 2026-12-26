@@ -5,6 +5,7 @@ import App from "./App.vue";
 import { routes } from "./router";
 import { useAuthStore } from "./stores/auth";
 import { useOpsAuthStore } from "./stores/opsAuth";
+import type { Role } from "./lib/types";
 
 export const createApp = ViteSSG(
   App,
@@ -39,6 +40,10 @@ export const createApp = ViteSSG(
           const auth = useAuthStore(pinia);
           if (!auth.isAuthenticated || !auth.canAccessConsole) {
             return { name: "login", query: { redirect: to.fullPath } };
+          }
+          const minRole = to.meta.minRole as Role | undefined;
+          if (minRole && !auth.hasMinRole(minRole)) {
+            return { path: auth.defaultAppRoute };
           }
         }
 

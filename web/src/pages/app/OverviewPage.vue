@@ -24,7 +24,11 @@ const topProducts = ref<Array<{ name: string; qty: number; revenue: number }>>([
 const isMultiStore = computed(
   () => auth.activeStoreId === "all" && auth.manageableStores.length > 1,
 );
+const isAdmin = computed(() => auth.hasMinRole("admin"));
 const maxTrend = computed(() => Math.max(1, ...trendPoints.value.map((p) => p.total)));
+const lowStockProducts = ref<Array<{ id: string; name: string; stock: number; minStock?: number }>>(
+  [],
+);
 
 function dateRangeParams(days: number) {
   const to = new Date();
@@ -76,7 +80,7 @@ async function loadData() {
       deviceRows.value = [];
       topProducts.value = [];
     } else {
-      const [dashRes, trendRes, devRes, prodRes, devicesList] = await Promise.all([
+      const [dashRes, trendRes, devRes, prodRes, devicesList, lowRes] = await Promise.all([
         auth
           .api<Record<string, unknown>>("/reports/dashboard")
           .catch((): Record<string, unknown> => ({})),
@@ -85,13 +89,24 @@ async function loadData() {
             `/reports/sales-trend?days=${periodDays.value === 1 ? 7 : periodDays.value}`,
           )
           .catch(() => ({ data: [] })),
-        auth
-          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/device-performance?${range}`)
-          .catch(() => ({ data: [] })),
+        isAdmin.value
+          ? auth
+              .api<{ data?: Array<Record<string, unknown>> }>(
+                `/reports/device-performance?${range}`,
+              )
+              .catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
         auth
           .api<{ data?: Array<Record<string, unknown>> }>(`/reports/top-products?${range}&limit=5`)
           .catch(() => ({ data: [] })),
-        auth.api<{ data?: unknown[] }>("/sync/devices").catch(() => ({ data: [] })),
+        isAdmin.value
+          ? auth.api<{ data?: unknown[] }>("/sync/devices").catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+        auth
+          .api<{ data?: Array<{ id: string; name: string; stock: number; minStock?: number }> }>(
+            "/products/low-stock",
+          )
+          .catch(() => ({ data: [] })),
       ]);
 
       const today = (dashRes.today ?? dashRes.summary ?? dashRes) as Record<string, unknown>;
@@ -101,6 +116,7 @@ async function loadData() {
         grossProfit: asNumber(today, ["grossProfit", "profit", "totalProfit"]),
         activeTerminals: Array.isArray(devicesList.data) ? devicesList.data.length : 0,
       };
+      lowStockProducts.value = lowRes.data ?? [];
 
       trendPoints.value = (trendRes.data ?? []).map((p) => ({
         label: String(p.date ?? p.businessDate ?? "").slice(5),
@@ -164,7 +180,7 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
           {{ formatNumber(kpi.transactions) }}
         </p>
       </div>
-      <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
+      <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Laba Kotor (HPP)
         </p>
@@ -173,13 +189,22 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
           {{ formatIDR(kpi.grossProfit) }}
         </p>
       </div>
-      <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
+      <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {{ isMultiStore ? "Cabang / Terminal" : "Terminal Terdaftar" }}
         </p>
         <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
         <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
           {{ formatNumber(kpi.activeTerminals) }}
+        </p>
+      </div>
+      <div v-if="!isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
+        <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Produk Stok Menipis
+        </p>
+        <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
+        <p v-else class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-600">
+          {{ formatNumber(lowStockProducts.length) }}
         </p>
       </div>
     </div>
@@ -259,8 +284,11 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
 
     <!-- Breakdown Tables -->
     <div v-if="!isMultiStore" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <!-- Per-Device Breakdown -->
-      <div class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
+      <!-- Per-Device Breakdown (Admin+) / Low-Stock Alerts (Kasir) -->
+      <div
+        v-if="isAdmin"
+        class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden"
+      >
         <div class="border-b border-border px-5 py-3.5">
           <h2 class="text-sm font-semibold text-foreground">Pendapatan per Terminal</h2>
         </div>
@@ -286,6 +314,40 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                 </td>
                 <td class="px-5 py-3 text-right font-mono tabular-nums text-foreground">
                   {{ formatIDR(row.revenue) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div v-else class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
+        <div class="border-b border-border px-5 py-3.5">
+          <h2 class="text-sm font-semibold text-foreground">Peringatan Stok Menipis</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th class="px-5 py-2.5">Produk</th>
+                <th class="px-5 py-2.5 text-right">Sisa</th>
+                <th class="px-5 py-2.5 text-right">Min</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border">
+              <tr v-if="lowStockProducts.length === 0">
+                <td colspan="3" class="px-5 py-6 text-center text-xs text-muted-foreground">
+                  Semua stok aman.
+                </td>
+              </tr>
+              <tr v-for="item in lowStockProducts" :key="item.id">
+                <td class="px-5 py-3 font-medium text-foreground">{{ item.name }}</td>
+                <td
+                  class="px-5 py-3 text-right font-mono tabular-nums text-amber-600 font-semibold"
+                >
+                  {{ formatNumber(item.stock) }}
+                </td>
+                <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
+                  {{ formatNumber(item.minStock ?? 0) }}
                 </td>
               </tr>
             </tbody>
