@@ -22,10 +22,6 @@ const showPicker = ref(false);
 function redirectTarget() {
   const raw = route.query.redirect;
   if (typeof raw === "string" && raw.startsWith("/app")) {
-    const adminOnly = ["/app/reports", "/app/staff", "/app/settings", "/app/branches"];
-    if (!auth.hasMinRole("admin") && adminOnly.some((p) => raw.startsWith(p))) {
-      return auth.defaultAppRoute;
-    }
     return raw;
   }
   return auth.defaultAppRoute;
@@ -39,8 +35,11 @@ async function onSubmit() {
     const eligible = auth.accessibleStores;
 
     if (eligible.length === 0) {
+      const hasKasirOnly = auth.stores.length > 0;
       await auth.logout();
-      error.value = "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
+      error.value = hasKasirOnly
+        ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop RelayPOS."
+        : "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
       return;
     }
 
@@ -80,7 +79,7 @@ async function pickStore(storeId: string) {
           {{
             showPicker
               ? "Pilih cabang yang ingin Anda operasikan atau lihat ringkasan semua cabang."
-              : "Operasikan kasir, pantau omzet, kelola stok, dan atur toko langsung dari browser."
+              : "Pantau omzet, kelola stok, dan atur toko langsung dari browser."
           }}
         </p>
       </div>

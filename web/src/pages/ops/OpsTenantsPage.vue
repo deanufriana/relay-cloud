@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { watchDebounced } from "@vueuse/core";
-import { Plus, SlidersHorizontal } from "@lucide/vue";
+import { Plus, Search, SlidersHorizontal, Store } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -216,23 +217,35 @@ onMounted(loadTenants);
             </tr>
           </template>
           <tr v-else-if="filteredTenants.length === 0">
-            <td colspan="7" class="px-5 py-10 text-center space-y-3">
-              <p class="text-sm text-muted-foreground">Tidak ada tenant ditemukan.</p>
-              <Button
+            <td colspan="7" class="p-0">
+              <EmptyState
                 v-if="search || filterChip !== 'all'"
-                variant="outline"
-                size="sm"
-                @click="
-                  search = '';
-                  filterChip = 'all';
-                "
+                :icon="Search"
+                title="Tidak ada tenant yang cocok"
+                description="Ubah kata kunci pencarian atau reset filter untuk melihat semua tenant."
               >
-                Reset Filter
-              </Button>
-              <Button v-else size="sm" @click="createOpen = true">
-                <Plus class="h-3.5 w-3.5" />
-                Buat Toko Manual
-              </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  @click="
+                    search = '';
+                    filterChip = 'all';
+                  "
+                >
+                  Reset Filter
+                </Button>
+              </EmptyState>
+              <EmptyState
+                v-else
+                :icon="Store"
+                title="Belum ada tenant terdaftar"
+                description="Buat toko baru secara manual untuk mulai mengelola tenant dan lisensi."
+              >
+                <Button size="sm" @click="createOpen = true">
+                  <Plus class="size-3.5" />
+                  Buat Toko Manual
+                </Button>
+              </EmptyState>
             </td>
           </tr>
           <tr v-for="t in filteredTenants" :key="t.id">

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { KeyRound, Laptop, Store as StoreIcon } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
@@ -36,11 +37,7 @@ async function loadBranches() {
     const devRes = await auth.api<Envelope<DeviceDTO>>("/sync/devices").catch(() => ({ data: [] }));
     devices.value = devRes.data ?? [];
 
-    const firstDeviceId = devices.value[0]?.id ?? devices.value[0]?.deviceId;
-    const headers = firstDeviceId ? { "X-Device-Id": firstDeviceId } : undefined;
-    licenseStatus.value = await auth
-      .api<LicenseStatusDTO>("/license/status", { headers })
-      .catch(() => null);
+    licenseStatus.value = await auth.api<LicenseStatusDTO>("/license/summary").catch(() => null);
   } finally {
     loading.value = false;
   }
@@ -54,12 +51,10 @@ async function submitRedeem() {
   }
   redeemBusy.value = true;
   redeemError.value = "";
-  const firstDeviceId =
-    devices.value[0]?.id ?? devices.value[0]?.deviceId ?? "01900000-0000-7000-8000-000000000900";
   try {
     const updated = await auth.api<LicenseStatusDTO>("/license/redeem", {
       method: "POST",
-      body: { key, deviceId: firstDeviceId },
+      body: { key },
     });
     licenseStatus.value = updated;
     redeemOpen.value = false;
@@ -175,9 +170,13 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Terminal Terdaftar ({{ loading ? "—" : devices.length }})
             </p>
-            <div v-if="devices.length === 0" class="text-xs text-muted-foreground">
-              Belum ada terminal desktop terdaftar untuk cabang ini.
-            </div>
+            <EmptyState
+              v-if="devices.length === 0"
+              compact
+              :icon="Laptop"
+              title="Belum ada terminal terdaftar"
+              description="Masuk melalui aplikasi desktop RelayPOS untuk mendaftarkan terminal kasir cabang ini."
+            />
             <ul v-else class="space-y-1.5">
               <li
                 v-for="d in devices"

@@ -172,6 +172,31 @@ func (s *licenseService) RedeemKey(
 		return LicenseView{}, err
 	}
 
+	if deviceID == uuid.Nil() {
+		activeSeats, err := s.repos.License.CountSeats(ctx, lic.ID)
+		if err != nil {
+			return LicenseView{}, err
+		}
+		state := lic.State(now)
+		view := LicenseView{
+			StoreID:     lic.StoreID,
+			Plan:        lic.Plan,
+			Mode:        lic.Mode,
+			State:       state,
+			DeviceSeats: lic.DeviceSeats,
+			ActiveSeats: activeSeats,
+			StartsAt:    lic.StartsAt,
+			ExpiresAt:   lic.ExpiresAt,
+			IssuedAt:    now,
+		}
+		if state != domain.LicenseActive {
+			if deadline := lic.GraceDeadline(); deadline != nil {
+				view.GraceUntil = *deadline
+			}
+		}
+		return view, nil
+	}
+
 	view, err := s.resolve(ctx, lic, deviceID, now)
 	if err != nil {
 		return LicenseView{}, err

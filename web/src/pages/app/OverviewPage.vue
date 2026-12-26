@@ -406,6 +406,7 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                 <td colspan="3">
                   <EmptyState
                     compact
+                    tone="positive"
                     :icon="Package"
                     title="Semua stok aman"
                     description="Tidak ada produk di bawah batas stok minimum."

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Pencil, Plus, Trash2 } from "@lucide/vue";
+import { Pencil, Plus, Ruler, Tags, Trash2 } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -182,8 +183,18 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
           </tr>
           <template v-else-if="tab === 'categories'">
             <tr v-if="categories.length === 0">
-              <td :colspan="canWrite ? 3 : 2" class="px-4 py-8 text-center text-muted-foreground">
-                Belum ada kategori.
+              <td :colspan="canWrite ? 3 : 2" class="p-0">
+                <EmptyState
+                  compact
+                  :icon="Tags"
+                  title="Belum ada kategori"
+                  description="Buat kategori untuk mengelompokkan produk di kasir dan laporan."
+                >
+                  <Button v-if="canWrite" size="sm" @click="openCreate">
+                    <Plus class="size-3.5" />
+                    Tambah Kategori
+                  </Button>
+                </EmptyState>
               </td>
             </tr>
             <tr v-for="cat in categories" :key="cat.id" class="hover:bg-muted/30">
@@ -206,8 +217,18 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
           </template>
           <template v-else>
             <tr v-if="units.length === 0">
-              <td :colspan="canWrite ? 2 : 1" class="px-4 py-8 text-center text-muted-foreground">
-                Belum ada satuan.
+              <td :colspan="canWrite ? 2 : 1" class="p-0">
+                <EmptyState
+                  compact
+                  :icon="Ruler"
+                  title="Belum ada satuan"
+                  description="Tambahkan satuan seperti pcs, kg, atau dus untuk produk Anda."
+                >
+                  <Button v-if="canWrite" size="sm" @click="openCreate">
+                    <Plus class="size-3.5" />
+                    Tambah Satuan
+                  </Button>
+                </EmptyState>
               </td>
             </tr>
             <tr v-for="unit in units" :key="unit.id" class="hover:bg-muted/30">

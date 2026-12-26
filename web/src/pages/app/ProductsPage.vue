@@ -5,12 +5,15 @@ import {
   Download,
   History,
   ImagePlus,
+  Package,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Upload,
 } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -489,30 +492,36 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             </tr>
           </template>
           <tr v-else-if="filteredProducts.length === 0">
-            <td :colspan="canEditHpp ? 6 : 5" class="px-5 py-10 text-center space-y-3">
-              <p class="text-sm text-muted-foreground">
-                {{
-                  search || selectedCategory !== "Semua" || lowStockOnly
-                    ? "Tidak ada produk yang cocok dengan filter."
-                    : "Belum ada produk ditemukan."
-                }}
-              </p>
-              <Button
+            <td :colspan="canEditHpp ? 6 : 5" class="p-0">
+              <EmptyState
                 v-if="search || selectedCategory !== 'Semua' || lowStockOnly"
-                variant="outline"
-                size="sm"
-                @click="
-                  search = '';
-                  selectedCategory = 'Semua';
-                  lowStockOnly = false;
-                "
+                :icon="Search"
+                title="Tidak ada produk yang cocok"
+                description="Ubah kata kunci pencarian atau reset filter untuk melihat semua produk."
               >
-                Reset Filter
-              </Button>
-              <Button v-else size="sm" @click="openCreate">
-                <Plus class="h-3.5 w-3.5" />
-                Tambah Produk Pertama
-              </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  @click="
+                    search = '';
+                    selectedCategory = 'Semua';
+                    lowStockOnly = false;
+                  "
+                >
+                  Reset Filter
+                </Button>
+              </EmptyState>
+              <EmptyState
+                v-else
+                :icon="Package"
+                title="Belum ada produk di katalog"
+                description="Tambahkan produk pertama agar kasir bisa mulai bertransaksi."
+              >
+                <Button size="sm" @click="openCreate">
+                  <Plus class="size-3.5" />
+                  Tambah Produk Pertama
+                </Button>
+              </EmptyState>
             </td>
           </tr>
           <tr v-for="p in filteredProducts" :key="p.id">
@@ -750,12 +759,13 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       <div v-if="movementsLoading" class="py-6 text-center text-sm text-muted-foreground">
         Memuat riwayat...
       </div>
-      <div
+      <EmptyState
         v-else-if="movements.length === 0"
-        class="py-6 text-center text-sm text-muted-foreground"
-      >
-        Belum ada catatan pergerakan stok.
-      </div>
+        compact
+        :icon="History"
+        title="Belum ada pergerakan stok"
+        description="Riwayat penyesuaian stok dan penjualan produk akan muncul di sini."
+      />
       <ul v-else class="divide-y divide-border text-xs">
         <li
           v-for="mv in movements"

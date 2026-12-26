@@ -10,6 +10,7 @@ import {
 } from "reka-ui";
 import { Laptop, ShieldAlert, X } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
@@ -249,9 +250,13 @@ async function confirmDeactivate() {
             <div v-if="loadingDevices" class="space-y-2">
               <div v-for="n in 2" :key="n" class="h-12 animate-pulse rounded-sm bg-muted/60" />
             </div>
-            <div v-else-if="devices.length === 0" class="text-xs text-muted-foreground">
-              Belum ada terminal aktif terdaftar.
-            </div>
+            <EmptyState
+              v-else-if="devices.length === 0"
+              compact
+              :icon="Laptop"
+              title="Belum ada terminal aktif"
+              description="Terminal desktop yang masuk ke toko ini akan muncul di sini."
+            />
             <ul v-else class="space-y-2">
               <li
                 v-for="d in devices"

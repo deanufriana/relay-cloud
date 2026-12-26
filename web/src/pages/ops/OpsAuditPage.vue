@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
-import { Code2, ShieldAlert } from "@lucide/vue";
+import { Code2, History, ShieldAlert } from "@lucide/vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Select from "@/components/ui/Select.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { formatDateTime } from "@/lib/utils";
@@ -115,8 +116,13 @@ onMounted(async () => {
             </tr>
           </template>
           <tr v-else-if="entries.length === 0">
-            <td colspan="4" class="px-5 py-8 text-center text-muted-foreground">
-              Belum ada catatan audit untuk tenant ini.
+            <td colspan="4" class="p-0">
+              <EmptyState
+                compact
+                :icon="History"
+                title="Belum ada catatan audit"
+                description="Aktivitas perubahan penting untuk tenant ini akan tercatat di sini."
+              />
             </td>
           </tr>
           <tr v-for="e in entries" :key="e.id" class="align-top">

@@ -39,7 +39,7 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Bantuan & FAQ", robots: "index, follow" },
   },
 
-  // Relay Web Console (kasir, admin, owner)
+  // Relay Web Console (admin, owner)
   {
     path: "/login",
     name: "login",
@@ -53,24 +53,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresOwnerAuth: true, robots: "noindex, nofollow" },
     children: [
       {
-        path: "pos",
-        name: "app-pos",
-        component: () => import("@/pages/app/PosPage.vue"),
-        meta: {
-          title: "Kasir / POS",
-          requiresOwnerAuth: true,
-          minRole: "kasir",
-          robots: "noindex, nofollow",
-        },
-      },
-      {
         path: "transactions",
         name: "app-transactions",
         component: () => import("@/pages/app/TransactionsPage.vue"),
         meta: {
           title: "Transaksi",
           requiresOwnerAuth: true,
-          minRole: "kasir",
+          minRole: "admin",
           robots: "noindex, nofollow",
         },
       },
@@ -81,7 +70,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: "Overview",
           requiresOwnerAuth: true,
-          minRole: "kasir",
+          minRole: "admin",
           robots: "noindex, nofollow",
         },
       },
@@ -92,7 +81,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: "Produk & Stok",
           requiresOwnerAuth: true,
-          minRole: "kasir",
+          minRole: "admin",
           robots: "noindex, nofollow",
         },
       },
@@ -103,7 +92,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: "Kategori & Satuan",
           requiresOwnerAuth: true,
-          minRole: "kasir",
+          minRole: "admin",
           robots: "noindex, nofollow",
         },
       },
@@ -158,7 +147,7 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           title: "Akun Saya",
           requiresOwnerAuth: true,
-          minRole: "kasir",
+          minRole: "admin",
           robots: "noindex, nofollow",
         },
       },

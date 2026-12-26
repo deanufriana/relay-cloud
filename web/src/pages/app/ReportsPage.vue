@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { inject, ref, watch, type Ref } from "vue";
+import { BarChart3, CreditCard, Laptop, Package, Users } from "@lucide/vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatNumber } from "@/lib/utils";
 import type {
@@ -139,9 +141,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
     <div v-else-if="tab === 'sales'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section class="rounded-lg border border-border bg-card p-5 space-y-4">
         <h2 class="font-semibold text-foreground">Metode Pembayaran</h2>
-        <div v-if="paymentRows.length === 0" class="text-sm text-muted-foreground">
-          Belum ada data.
-        </div>
+        <EmptyState
+          v-if="paymentRows.length === 0"
+          compact
+          :icon="CreditCard"
+          title="Belum ada transaksi"
+          description="Rincian metode pembayaran pada periode ini akan muncul di sini."
+        />
         <ul v-else class="divide-y divide-border text-sm">
           <li
             v-for="row in paymentRows"
@@ -159,9 +165,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
       <section class="rounded-lg border border-border bg-card p-5 space-y-4">
         <h2 class="font-semibold text-foreground">Produk Terlaris</h2>
-        <div v-if="topProducts.length === 0" class="text-sm text-muted-foreground">
-          Belum ada data.
-        </div>
+        <EmptyState
+          v-if="topProducts.length === 0"
+          compact
+          :icon="Package"
+          title="Belum ada produk terjual"
+          description="Produk terlaris pada periode ini akan muncul di sini."
+        />
         <ul v-else class="divide-y divide-border text-sm">
           <li
             v-for="p in topProducts"
@@ -196,12 +206,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
     <!-- Profit -->
     <div v-else-if="tab === 'profit'" class="space-y-4">
-      <div
+      <EmptyState
         v-if="!profit"
-        class="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground"
-      >
-        Data laba rugi belum tersedia.
-      </div>
+        variant="canvas"
+        :icon="BarChart3"
+        title="Data laba rugi belum tersedia"
+        description="Laba kotor dan bersih akan dihitung setelah ada transaksi pada periode ini."
+      />
       <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-lg border border-border bg-card p-5">
           <p class="text-xs uppercase text-muted-foreground">Pendapatan Bersih</p>
@@ -238,9 +249,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
     <div v-else-if="tab === 'team'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section class="rounded-lg border border-border bg-card p-5 space-y-4">
         <h2 class="font-semibold text-foreground">Kinerja Kasir</h2>
-        <div v-if="cashiers.length === 0" class="text-sm text-muted-foreground">
-          Belum ada data.
-        </div>
+        <EmptyState
+          v-if="cashiers.length === 0"
+          compact
+          :icon="Users"
+          title="Belum ada data kasir"
+          description="Performa masing-masing kasir pada periode ini akan muncul di sini."
+        />
         <table v-else class="w-full text-sm">
           <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
             <tr>
@@ -265,7 +280,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
       <section class="rounded-lg border border-border bg-card p-5 space-y-4">
         <h2 class="font-semibold text-foreground">Kinerja Terminal</h2>
-        <div v-if="devices.length === 0" class="text-sm text-muted-foreground">Belum ada data.</div>
+        <EmptyState
+          v-if="devices.length === 0"
+          compact
+          :icon="Laptop"
+          title="Belum ada data terminal"
+          description="Performa masing-masing terminal kasir pada periode ini akan muncul di sini."
+        />
         <table v-else class="w-full text-sm">
           <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
             <tr>

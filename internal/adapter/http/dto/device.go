@@ -7,8 +7,9 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-// RegisterDeviceRequest registers a POS terminal idempotently by (store, name) (§9.11).
+// RegisterDeviceRequest registers a POS terminal idempotently (§9.11).
 type RegisterDeviceRequest struct {
+	DeviceID   string `json:"deviceId"`
 	Name       string `json:"name"       binding:"required"`
 	Platform   string `json:"platform"`
 	AppVersion string `json:"appVersion"`

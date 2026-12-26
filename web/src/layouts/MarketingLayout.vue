@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Menu, X } from "@lucide/vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import Button from "@/components/ui/Button.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { brand } from "@/config/brand";
+import { useAuthStore } from "@/stores/auth";
+
+const auth = useAuthStore();
+const mounted = ref(false);
+onMounted(() => {
+  mounted.value = true;
+});
+const isLoggedIn = computed(() => mounted.value && auth.isAuthenticated && auth.canAccessConsole);
 
 const mobileMenuOpen = ref(false);
 
@@ -43,18 +51,25 @@ const navLinks = [
 
         <div class="flex items-center gap-2">
           <ThemeToggle />
-          <RouterLink
-            to="/login"
-            class="hidden sm:inline-flex items-center px-3 h-9 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Masuk
-          </RouterLink>
-          <RouterLink to="/signup">
-            <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4">
-              <span class="hidden sm:inline">Coba Gratis 30 Hari</span>
-              <span class="sm:hidden">Coba</span>
-            </Button>
-          </RouterLink>
+          <template v-if="isLoggedIn">
+            <RouterLink :to="auth.defaultAppRoute">
+              <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4"> Buka Console </Button>
+            </RouterLink>
+          </template>
+          <template v-else>
+            <RouterLink
+              to="/login"
+              class="hidden sm:inline-flex items-center px-3 h-9 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Masuk
+            </RouterLink>
+            <RouterLink to="/signup">
+              <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4">
+                <span class="hidden sm:inline">Coba Gratis 30 Hari</span>
+                <span class="sm:hidden">Coba</span>
+              </Button>
+            </RouterLink>
+          </template>
           <button
             type="button"
             class="inline-flex md:hidden h-11 w-11 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -82,11 +97,11 @@ const navLinks = [
           {{ link.label }}
         </RouterLink>
         <RouterLink
-          to="/login"
+          :to="isLoggedIn ? auth.defaultAppRoute : '/login'"
           class="flex h-11 items-center rounded-sm px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           @click="mobileMenuOpen = false"
         >
-          Masuk Owner Console
+          {{ isLoggedIn ? "Buka Console" : "Masuk Owner Console" }}
         </RouterLink>
       </div>
     </header>
@@ -139,7 +154,12 @@ const navLinks = [
                 >
               </li>
               <li>
-                <RouterLink to="/login" class="hover:text-foreground">Owner Console</RouterLink>
+                <RouterLink
+                  :to="isLoggedIn ? auth.defaultAppRoute : '/login'"
+                  class="hover:text-foreground"
+                >
+                  Owner Console
+                </RouterLink>
               </li>
             </ul>
           </div>

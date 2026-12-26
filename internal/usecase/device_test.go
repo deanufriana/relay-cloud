@@ -65,6 +65,17 @@ func (f *fakeDeviceRepo) Upsert(_ context.Context, d domain.Device) (domain.Devi
 func (f *fakeDeviceRepo) Update(_ context.Context, storeID, id uuid.UUID, p repository.DevicePatch) (domain.Device, error) {
 	for k, d := range f.byKey {
 		if d.StoreID == storeID && d.ID == id {
+			if p.Name != nil {
+				newKey := f.key(storeID, *p.Name)
+				if newKey != k {
+					if _, exists := f.byKey[newKey]; exists {
+						return domain.Device{}, domain.ErrDuplicate
+					}
+					delete(f.byKey, k)
+					k = newKey
+				}
+				d.Name = *p.Name
+			}
 			if p.Platform != nil {
 				d.Platform = *p.Platform
 			}
@@ -219,5 +230,81 @@ func TestDeviceServiceRegister(t *testing.T) {
 		if _, err := svc.Register(ctx, actor, tc.in); !errors.Is(err, domain.ErrValidation) {
 			t.Errorf("%s: err = %v, want ErrValidation", tc.name, err)
 		}
+	}
+}
+
+func TestDeviceServiceRegisterWithDeviceID(t *testing.T) {
+	ctx := context.Background()
+	storeID := uuid.NewV7()
+	actor := domain.Actor{StoreID: storeID, UserID: uuid.NewV7(), Role: domain.RoleKasir}
+
+	devs := &fakeDeviceRepo{byKey: map[string]domain.Device{}}
+	tokens := &fakeDeviceTokenRepo{}
+	audits := &fakeAuditRepo{}
+	repos := repository.Repository{Device: devs, Token: tokens, Audit: audits}
+	svc := NewDeviceService(repos, &fakeTxManager{repos: repos}, 365*24*time.Hour)
+
+	// Simulate the ghost row created by POST /auth/login.
+	loginID := uuid.NewV7()
+	devs.byKey[devs.key(storeID, "Device "+loginID.String()[:8])] = domain.Device{
+		ID:       loginID,
+		StoreID:  storeID,
+		Name:     "Device " + loginID.String()[:8],
+		Platform: "web",
+	}
+
+	// Registering with that same deviceId updates the row in place instead of minting a second UUID.
+	regExisting, err := svc.Register(ctx, actor, RegisterDeviceInput{
+		DeviceID:   &loginID,
+		Name:       "Kasir Desktop - ABCD",
+		Platform:   "desktop",
+		AppVersion: "1.2.0",
+	})
+	if err != nil {
+		t.Fatalf("Register existing deviceId error: %v", err)
+	}
+	if regExisting.DeviceID != loginID {
+		t.Errorf("DeviceID = %s, want %s", regExisting.DeviceID, loginID)
+	}
+	if len(devs.byKey) != 1 {
+		t.Fatalf("devices count = %d, want 1 (updated in place)", len(devs.byKey))
+	}
+	got, err := devs.Get(ctx, storeID, loginID)
+	if err != nil {
+		t.Fatalf("Get updated device error: %v", err)
+	}
+	if got.Name != "Kasir Desktop - ABCD" || got.Platform != "desktop" || got.AppVersion != "1.2.0" {
+		t.Errorf("updated device = %+v, want name=Kasir Desktop - ABCD platform=desktop appVersion=1.2.0", got)
+	}
+
+	// Registering with a brand-new deviceId creates it with that ID.
+	newID := uuid.NewV7()
+	regNew, err := svc.Register(ctx, actor, RegisterDeviceInput{
+		DeviceID:   &newID,
+		Name:       "Kasir Desktop - EFGH",
+		Platform:   "desktop",
+		AppVersion: "1.2.0",
+	})
+	if err != nil {
+		t.Fatalf("Register new deviceId error: %v", err)
+	}
+	if regNew.DeviceID != newID {
+		t.Errorf("DeviceID = %s, want %s", regNew.DeviceID, newID)
+	}
+	if _, err := devs.Get(ctx, storeID, newID); err != nil {
+		t.Fatalf("expected device %s to exist: %v", newID, err)
+	}
+
+	// Registering without deviceId still mints a new UUID v7.
+	regMinted, err := svc.Register(ctx, actor, RegisterDeviceInput{
+		Name:       "Kasir Desktop - MINT",
+		Platform:   "desktop",
+		AppVersion: "1.2.0",
+	})
+	if err != nil {
+		t.Fatalf("Register without deviceId error: %v", err)
+	}
+	if regMinted.DeviceID == uuid.Nil() || regMinted.DeviceID == loginID || regMinted.DeviceID == newID {
+		t.Errorf("expected freshly minted DeviceID, got %s", regMinted.DeviceID)
 	}
 }

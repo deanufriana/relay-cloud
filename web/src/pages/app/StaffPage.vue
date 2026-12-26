@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { Building2, KeyRound, Plus, UserX } from "@lucide/vue";
+import { Building2, KeyRound, Plus, Search, Users, UserX } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -241,19 +242,26 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
             </tr>
           </template>
           <tr v-else-if="filteredUsers.length === 0">
-            <td colspan="6" class="px-5 py-10 text-center space-y-3">
-              <p class="text-sm text-muted-foreground">
-                {{
-                  search ? "Tidak ada staf yang cocok dengan pencarian." : "Belum ada data staf."
-                }}
-              </p>
-              <Button v-if="search" variant="outline" size="sm" @click="search = ''">
-                Reset Pencarian
-              </Button>
-              <Button v-else size="sm" @click="addOpen = true">
-                <Plus class="h-3.5 w-3.5" />
-                Tambah Staf Pertama
-              </Button>
+            <td colspan="6" class="p-0">
+              <EmptyState
+                v-if="search"
+                :icon="Search"
+                title="Tidak ada staf yang cocok"
+                description="Coba kata kunci pencarian lain atau reset pencarian."
+              >
+                <Button variant="outline" size="sm" @click="search = ''"> Reset Pencarian </Button>
+              </EmptyState>
+              <EmptyState
+                v-else
+                :icon="Users"
+                title="Belum ada data staf"
+                description="Tambahkan akun kasir atau admin cabang untuk mulai mengelola toko."
+              >
+                <Button size="sm" @click="addOpen = true">
+                  <Plus class="size-3.5" />
+                  Tambah Staf Pertama
+                </Button>
+              </EmptyState>
             </td>
           </tr>
           <tr v-for="user in filteredUsers" :key="user.id">

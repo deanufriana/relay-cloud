@@ -276,6 +276,7 @@ func New(d Deps) *gin.Engine {
 	// license: never blocks sales when expired
 	license := authed.Group("/license", requireStore)
 	license.GET("/status", hs.license.Status)
+	license.GET("/summary", adminOnly, hs.license.Summary)
 	// /activate has no payment check (super-admin only); owners use /redeem.
 	license.POST("/activate", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.Activate)
 	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)

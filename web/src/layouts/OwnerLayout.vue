@@ -10,7 +10,6 @@ import {
   Package,
   ReceiptText,
   Settings,
-  ShoppingCart,
   Store,
   Tags,
   UserCircle,
@@ -47,16 +46,15 @@ const navGroups: NavGroup[] = [
   {
     label: "Operasional",
     items: [
-      { label: "Kasir / POS", to: "/app/pos", icon: ShoppingCart, minRole: "kasir" },
-      { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "kasir" },
-      { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "kasir" },
+      { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "admin" },
+      { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "admin" },
     ],
   },
   {
     label: "Katalog",
     items: [
-      { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "kasir" },
-      { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "kasir" },
+      { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "admin" },
+      { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "admin" },
     ],
   },
   {
@@ -70,7 +68,7 @@ const navGroups: NavGroup[] = [
   },
   {
     label: "Akun",
-    items: [{ label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "kasir" }],
+    items: [{ label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "admin" }],
   },
 ];
 

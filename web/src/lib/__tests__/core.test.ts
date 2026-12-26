@@ -90,7 +90,7 @@ describe("auth stores", () => {
     vi.restoreAllMocks();
   });
 
-  it("allows kasir-only users into web console scoped to kasir role", async () => {
+  it("blocks kasir-only users from web console", async () => {
     const storage = new Map<string, string>();
     vi.stubGlobal("window", {
       localStorage: {
@@ -133,11 +133,12 @@ describe("auth stores", () => {
       const auth = useAuthStore();
       await auth.login("kasir", "password");
       expect(auth.isAuthenticated).toBe(true);
-      expect(auth.canAccessConsole).toBe(true);
-      expect(auth.hasMinRole("kasir")).toBe(true);
+      expect(auth.accessibleStores.length).toBe(0);
+      expect(auth.canAccessConsole).toBe(false);
+      expect(auth.hasMinRole("kasir")).toBe(false);
       expect(auth.hasMinRole("admin")).toBe(false);
       expect(auth.hasMinRole("owner")).toBe(false);
-      expect(auth.defaultAppRoute).toBe("/app/pos");
+      expect(auth.defaultAppRoute).toBe("/app/overview");
       const stored = storage.get("relay.session");
       expect(stored).toBeTruthy();
       expect(JSON.parse(stored ?? "{}")).not.toHaveProperty("refreshToken");

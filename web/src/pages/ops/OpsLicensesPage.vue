@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
-import { Check, Copy, Plus } from "@lucide/vue";
+import { Check, Copy, KeyRound, Plus } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -114,8 +115,18 @@ onMounted(loadKeys);
             </td>
           </tr>
           <tr v-else-if="keys.length === 0">
-            <td colspan="6" class="px-5 py-8 text-center text-muted-foreground">
-              Belum ada license key.
+            <td colspan="6" class="p-0">
+              <EmptyState
+                compact
+                :icon="KeyRound"
+                title="Belum ada license key"
+                description="Buat license key baru untuk aktivasi atau perpanjangan toko."
+              >
+                <Button size="sm" @click="openCreate">
+                  <Plus class="size-3.5" />
+                  Buat License Key
+                </Button>
+              </EmptyState>
             </td>
           </tr>
           <tr v-for="k in keys" :key="k.id">

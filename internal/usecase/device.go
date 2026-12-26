@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 // RegisterDeviceInput describes a POS terminal registering for offline sync (§9.11).
 type RegisterDeviceInput struct {
+	DeviceID   *uuid.UUID
 	Name       string
 	Platform   string
 	AppVersion string
@@ -85,13 +87,44 @@ func (s *DeviceService) Register(ctx context.Context, actor domain.Actor, in Reg
 	var dev domain.Device
 	if err := s.tx.InTx(ctx, func(ctx context.Context, r repository.Repository) error {
 		var err error
-		dev, err = r.Device.Upsert(ctx, domain.Device{
-			ID:         uuid.NewV7(),
-			StoreID:    actor.StoreID,
-			Name:       name,
-			Platform:   platform,
-			AppVersion: appVersion,
-		})
+		if in.DeviceID != nil && *in.DeviceID != uuid.Nil() {
+			_, getErr := r.Device.Get(ctx, actor.StoreID, *in.DeviceID)
+			switch {
+			case getErr == nil:
+				dev, err = r.Device.Update(ctx, actor.StoreID, *in.DeviceID, repository.DevicePatch{
+					Name:       &name,
+					Platform:   &platform,
+					AppVersion: &appVersion,
+				})
+				if errors.Is(err, domain.ErrDuplicate) {
+					dev, err = r.Device.Upsert(ctx, domain.Device{
+						ID:         *in.DeviceID,
+						StoreID:    actor.StoreID,
+						Name:       name,
+						Platform:   platform,
+						AppVersion: appVersion,
+					})
+				}
+			case errors.Is(getErr, domain.ErrNotFound):
+				dev, err = r.Device.Upsert(ctx, domain.Device{
+					ID:         *in.DeviceID,
+					StoreID:    actor.StoreID,
+					Name:       name,
+					Platform:   platform,
+					AppVersion: appVersion,
+				})
+			default:
+				err = getErr
+			}
+		} else {
+			dev, err = r.Device.Upsert(ctx, domain.Device{
+				ID:         uuid.NewV7(),
+				StoreID:    actor.StoreID,
+				Name:       name,
+				Platform:   platform,
+				AppVersion: appVersion,
+			})
+		}
 		if err != nil {
 			return err
 		}

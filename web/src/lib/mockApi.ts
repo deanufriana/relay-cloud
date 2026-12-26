@@ -1960,7 +1960,7 @@ export async function handleMockRequest<T>(
     const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
     return { data: tenantDevices[key] ?? [] } as T;
   }
-  if (method === "GET" && pathOnly === "/license/status") {
+  if (method === "GET" && (pathOnly === "/license/status" || pathOnly === "/license/summary")) {
     const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
     const tenant = tenants.find((t) => t.id === key) ?? tenants[0];
     const view: LicenseStatusDTO = {

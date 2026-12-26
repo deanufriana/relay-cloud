@@ -52,6 +52,15 @@ func (h *LicenseHandler) Status(c *gin.Context) {
 	httpx.OK(c, view)
 }
 
+func (h *LicenseHandler) Summary(c *gin.Context) {
+	summary, err := h.license.Summary(c.Request.Context(), middleware.MustActor(c))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, summary)
+}
+
 type ActivateLicenseRequest struct {
 	Plan        string `json:"plan"`
 	Mode        string `json:"mode"`
@@ -112,10 +121,14 @@ func (h *LicenseHandler) Redeem(c *gin.Context) {
 			domain.FieldError{Field: "key", Message: "a key is required"}))
 		return
 	}
-	deviceID, err := deviceUUID(c, in.DeviceID)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
+	deviceID := uuid.Nil()
+	if cmp.Or(c.GetHeader(httpx.HeaderDeviceID), c.Param("deviceId"), in.DeviceID) != "" {
+		var err error
+		deviceID, err = deviceUUID(c, in.DeviceID)
+		if err != nil {
+			httpx.Fail(c, err)
+			return
+		}
 	}
 	view, err := h.license.RedeemKey(c.Request.Context(), middleware.MustActor(c), in.Key, deviceID)
 	if err != nil {

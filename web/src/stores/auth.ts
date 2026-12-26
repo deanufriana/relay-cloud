@@ -46,10 +46,10 @@ export const useAuthStore = defineStore("auth", () => {
   let refreshPromise: Promise<boolean> | null = null;
 
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
-  const accessibleStores = computed(() => stores.value);
   const manageableStores = computed(() =>
     stores.value.filter((s) => s.role === "owner" || s.role === "admin"),
   );
+  const accessibleStores = computed(() => manageableStores.value);
   const canAccessConsole = computed(() => accessibleStores.value.length > 0);
   const activeStore = computed(() => {
     if (!activeStoreId.value || activeStoreId.value === "all") return null;
@@ -66,9 +66,7 @@ export const useAuthStore = defineStore("auth", () => {
     }
     return best;
   });
-  const defaultAppRoute = computed(() =>
-    activeRole.value === "kasir" ? "/app/pos" : "/app/overview",
-  );
+  const defaultAppRoute = computed(() => "/app/overview");
 
   function hasMinRole(min: Role): boolean {
     return roleAtLeast(activeRole.value, min);
@@ -111,11 +109,11 @@ export const useAuthStore = defineStore("auth", () => {
     if (
       preferredStoreId &&
       ((preferredStoreId === "all" && manageable.length > 1) ||
-        all.some((s) => s.id === preferredStoreId))
+        manageable.some((s) => s.id === preferredStoreId))
     ) {
       activeStoreId.value = preferredStoreId;
-    } else if (all.length === 1) {
-      activeStoreId.value = all[0].id;
+    } else if (manageable.length === 1) {
+      activeStoreId.value = manageable[0].id;
     } else {
       activeStoreId.value = null;
     }

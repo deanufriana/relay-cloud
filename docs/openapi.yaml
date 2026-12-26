@@ -1900,6 +1900,26 @@ paths:
               schema: { $ref: "#/components/schemas/LicenseStatusResponse" }
         "400":
           $ref: "#/components/responses/BadRequest"
+  /license/summary:
+    get:
+      tags: [License]
+      summary: Read-only store licence summary for the web console.
+      description: |
+        Returns the store's live licence plan, mode, state, and seat usage without claiming a
+        terminal seat. Intended for admin/owner web console views.
+      operationId: getLicenseSummary
+      parameters:
+        - $ref: '#/components/parameters/StoreIdHeader'
+      responses:
+        "200":
+          description: The store-level licence summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseSummaryResponse" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /license/activate:
     post:
       tags: [License]
@@ -1916,7 +1936,7 @@ paths:
         - name: X-Device-Id
           in: header
           required: false
-          description: The terminal's id. Can also be provided in the request body.
+          description: The terminal's id. Optional for browser redemptions (no seat is claimed when omitted). Can also be provided in the request body.
           schema: { type: string, format: uuid }
       requestBody:
         required: true
@@ -1967,7 +1987,7 @@ paths:
         - name: X-Device-Id
           in: header
           required: false
-          description: The terminal's id. Can also be provided in the request body.
+          description: The terminal's id. Optional for browser redemptions (no seat is claimed when omitted). Can also be provided in the request body.
           schema: { type: string, format: uuid }
       requestBody:
         required: true
@@ -2681,6 +2701,7 @@ paths:
               type: object
               required: [name]
               properties:
+                deviceId: { type: string, format: uuid }
                 name: { type: string }
                 platform: { type: string, enum: [web, android, ios, desktop] }
                 appVersion: { type: string }
@@ -4480,6 +4501,30 @@ components:
         claim:
           type: string
           description: "`base64url(payload) + \".\" + base64url(ed25519 signature)`."
+    LicenseSummaryResponse:
+      type: object
+      required: [storeId, plan, mode, state, deviceSeats, activeSeats, startsAt]
+      properties:
+        storeId: { type: string, format: uuid }
+        plan: { type: string, enum: [trial, standard] }
+        mode: { type: string, enum: [offline, online] }
+        state: { $ref: "#/components/schemas/LicenseState" }
+        deviceSeats:
+          type: integer
+          description: How many terminals the licence covers. Tills, not users.
+        activeSeats:
+          type: integer
+          description: How many terminals are currently holding one.
+        startsAt: { type: string, format: date-time }
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "NULL means the licence never expires: the perpetual offline tier."
+        graceUntil:
+          type: string
+          format: date-time
+          description: When management features close. Zero-valued when the licence is active.
     ActivateLicenseRequest:
       type: object
       properties:

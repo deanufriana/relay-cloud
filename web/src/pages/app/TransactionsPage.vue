@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { Download, Eye, Printer, Search } from "@lucide/vue";
+import { Download, Eye, Printer, ReceiptText, Search } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -228,8 +229,31 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
             </td>
           </tr>
           <tr v-else-if="transactions.length === 0">
-            <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">
-              Tidak ada transaksi ditemukan.
+            <td colspan="7" class="p-0">
+              <EmptyState
+                v-if="search.trim() || statusFilter"
+                :icon="Search"
+                title="Tidak ada transaksi yang cocok"
+                description="Ubah kata kunci pencarian atau reset filter status untuk melihat transaksi lain."
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  @click="
+                    search = '';
+                    statusFilter = '';
+                    loadTransactions();
+                  "
+                >
+                  Reset Filter
+                </Button>
+              </EmptyState>
+              <EmptyState
+                v-else
+                :icon="ReceiptText"
+                title="Belum ada transaksi"
+                description="Transaksi dari kasir desktop akan muncul di sini setelah tersinkronisasi."
+              />
             </td>
           </tr>
           <tr v-for="t in transactions" :key="t.id" class="hover:bg-muted/30">

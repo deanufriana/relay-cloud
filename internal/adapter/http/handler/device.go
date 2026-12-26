@@ -1,12 +1,16 @@
 package handler
 
 import (
+	"cmp"
 	"net/http"
+	"strings"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
 
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/dto"
 	"gitlab.com/pos-system3031735/server/internal/adapter/http/middleware"
+	"gitlab.com/pos-system3031735/server/internal/domain"
 	"gitlab.com/pos-system3031735/server/internal/platform/httpx"
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
@@ -26,8 +30,19 @@ func (h *DeviceHandler) Register(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
+	var deviceID *uuid.UUID
+	if rawID := cmp.Or(strings.TrimSpace(req.DeviceID), strings.TrimSpace(c.GetHeader(httpx.HeaderDeviceID))); rawID != "" {
+		parsed, err := uuid.Parse(rawID)
+		if err != nil {
+			httpx.Fail(c, domain.NewValidation("invalid deviceId",
+				domain.FieldError{Field: "deviceId", Message: "must be a uuid"}))
+			return
+		}
+		deviceID = &parsed
+	}
 	actor := middleware.MustActor(c)
 	reg, err := h.devices.Register(c.Request.Context(), actor, usecase.RegisterDeviceInput{
+		DeviceID:   deviceID,
 		Name:       req.Name,
 		Platform:   req.Platform,
 		AppVersion: req.AppVersion,

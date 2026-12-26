@@ -17,11 +17,25 @@ import (
 // Key/grant/activate mutations live in license_keys.go; audit/hashing live in license_audit.go.
 type LicenseUsecase interface {
 	Status(ctx context.Context, actor domain.Actor, deviceID uuid.UUID) (LicenseView, error)
+	Summary(ctx context.Context, actor domain.Actor) (LicenseSummary, error)
 	Activate(ctx context.Context, actor domain.Actor, in ActivateLicenseInput) (LicenseView, error)
 	RedeemKey(ctx context.Context, actor domain.Actor, rawKey string, deviceID uuid.UUID) (LicenseView, error)
 	CreateKey(ctx context.Context, actor domain.Actor, in CreateKeyInput) (IssuedKey, error)
 	Grant(ctx context.Context, actor domain.Actor, in GrantInput) (domain.License, error)
 	Revoke(ctx context.Context, actor domain.Actor) error
+}
+
+// LicenseSummary is the read-only store-level licence view for the web console (no seat claimed).
+type LicenseSummary struct {
+	StoreID     uuid.UUID           `json:"storeId"`
+	Plan        domain.Plan         `json:"plan"`
+	Mode        domain.LicenseMode  `json:"mode"`
+	State       domain.LicenseState `json:"state"`
+	DeviceSeats int                 `json:"deviceSeats"`
+	ActiveSeats int                 `json:"activeSeats"`
+	StartsAt    time.Time           `json:"startsAt"`
+	ExpiresAt   *time.Time          `json:"expiresAt"`
+	GraceUntil  time.Time           `json:"graceUntil"`
 }
 
 type LicenseSigner interface {
@@ -133,6 +147,42 @@ func (s *licenseService) Status(
 		return LicenseView{}, err
 	}
 	return view, nil
+}
+
+func (s *licenseService) Summary(
+	ctx context.Context, actor domain.Actor,
+) (LicenseSummary, error) {
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return LicenseSummary{}, err
+	}
+	now := s.now()
+
+	lic, err := s.liveOrTrial(ctx, actor.StoreID, now)
+	if err != nil {
+		return LicenseSummary{}, err
+	}
+	activeSeats, err := s.repos.License.CountSeats(ctx, lic.ID)
+	if err != nil {
+		return LicenseSummary{}, err
+	}
+
+	state := lic.State(now)
+	summary := LicenseSummary{
+		StoreID:     lic.StoreID,
+		Plan:        lic.Plan,
+		Mode:        lic.Mode,
+		State:       state,
+		DeviceSeats: lic.DeviceSeats,
+		ActiveSeats: activeSeats,
+		StartsAt:    lic.StartsAt,
+		ExpiresAt:   lic.ExpiresAt,
+	}
+	if state != domain.LicenseActive {
+		if deadline := lic.GraceDeadline(); deadline != nil {
+			summary.GraceUntil = *deadline
+		}
+	}
+	return summary, nil
 }
 
 func (s *licenseService) liveOrTrial(
