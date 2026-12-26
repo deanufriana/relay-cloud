@@ -39,11 +39,6 @@ export function manifestFromGitHubRelease(release: GitHubReleaseResponse): Updat
     platforms["darwin-aarch64"] = { url: macos.browser_download_url };
   }
 
-  const linux = findAsset([".appimage", ".deb"]);
-  if (linux) {
-    platforms["linux-x86_64"] = { url: linux.browser_download_url };
-  }
-
   return {
     version: release.tag_name.replace(/^v/, ""),
     pub_date: release.published_at,

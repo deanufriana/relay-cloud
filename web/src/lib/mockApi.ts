@@ -28,7 +28,6 @@ export const mockUpdateManifest: UpdateManifest = {
   platforms: {
     "windows-x86_64": { url: "#mock-download-windows" },
     "darwin-aarch64": { url: "#mock-download-macos" },
-    "linux-x86_64": { url: "#mock-download-linux" },
   },
 };
 

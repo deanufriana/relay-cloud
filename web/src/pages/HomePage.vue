@@ -81,7 +81,7 @@ const previewFaq: FaqItem[] = [
         </div>
 
         <p class="mt-6 text-xs font-medium tracking-wide text-muted-foreground">
-          Windows · macOS · Linux · SQLite Lokal · Printer Thermal 58/80mm
+          Windows · macOS · SQLite Lokal · Printer Thermal 58/80mm
         </p>
 
         <div class="mt-10 md:mt-14 mx-auto max-w-7xl">
@@ -267,7 +267,7 @@ TOTAL           85.000</pre>
                 </h3>
                 <p class="text-sm text-muted-foreground">
                   Ringan dan responsif bahkan di perangkat kasir sederhana 1024×600. Tersedia untuk
-                  Windows, macOS, dan Linux.
+                  Windows dan macOS.
                 </p>
               </div>
             </div>

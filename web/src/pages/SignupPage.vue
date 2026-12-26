@@ -89,7 +89,7 @@ async function onSubmit() {
               </li>
               <li class="flex items-start gap-2.5">
                 <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-                <span>Aplikasi desktop kasir Windows, macOS, dan Linux</span>
+                <span>Aplikasi desktop kasir Windows dan macOS</span>
               </li>
               <li class="flex items-start gap-2.5">
                 <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />

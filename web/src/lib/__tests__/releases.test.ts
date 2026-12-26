@@ -29,7 +29,7 @@ describe("manifestFromGitHubRelease", () => {
     expect(manifest.platforms).toEqual({});
   });
 
-  it("prefers dmg over app.tar.gz, exe over msi, and AppImage over deb", () => {
+  it("prefers dmg over app.tar.gz and exe over msi", () => {
     const manifest = manifestFromGitHubRelease({
       tag_name: "v1.0.0",
       assets: [
@@ -49,25 +49,16 @@ describe("manifestFromGitHubRelease", () => {
           name: "RelayPOS_1.0.0_aarch64.dmg",
           browser_download_url: "https://example.com/mac.dmg",
         },
-        {
-          name: "RelayPOS_1.0.0_amd64.deb",
-          browser_download_url: "https://example.com/linux.deb",
-        },
-        {
-          name: "RelayPOS_1.0.0_amd64.AppImage",
-          browser_download_url: "https://example.com/linux.AppImage",
-        },
       ],
     });
 
     expect(manifest.platforms).toEqual({
       "windows-x86_64": { url: "https://example.com/win.exe" },
       "darwin-aarch64": { url: "https://example.com/mac.dmg" },
-      "linux-x86_64": { url: "https://example.com/linux.AppImage" },
     });
   });
 
-  it("falls back to msi, app.tar.gz, and deb when primary installers are absent", () => {
+  it("falls back to msi and app.tar.gz when primary installers are absent", () => {
     const manifest = manifestFromGitHubRelease({
       tag_name: "0.3.0",
       assets: [
@@ -79,10 +70,6 @@ describe("manifestFromGitHubRelease", () => {
           name: "RelayPOS_0.3.0_aarch64.app.tar.gz",
           browser_download_url: "https://example.com/mac.app.tar.gz",
         },
-        {
-          name: "RelayPOS_0.3.0_amd64.deb",
-          browser_download_url: "https://example.com/linux.deb",
-        },
       ],
     });
 
@@ -90,7 +77,6 @@ describe("manifestFromGitHubRelease", () => {
     expect(manifest.platforms).toEqual({
       "windows-x86_64": { url: "https://example.com/win.msi" },
       "darwin-aarch64": { url: "https://example.com/mac.app.tar.gz" },
-      "linux-x86_64": { url: "https://example.com/linux.deb" },
     });
   });
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { Download, Monitor, Laptop, Terminal, AlertCircle } from "@lucide/vue";
+import { Download, Monitor, Laptop, AlertCircle } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
 import { brand } from "@/config/brand";
@@ -58,13 +58,6 @@ const platforms = computed(() => {
       icon: Laptop,
       url: findUrl(["darwin", "macos", "apple"]),
     },
-    {
-      id: "linux",
-      name: "Linux",
-      subtitle: "AppImage / DEB (64-bit)",
-      icon: Terminal,
-      url: findUrl(["linux", "appimage"]),
-    },
   ];
 });
 </script>
@@ -103,7 +96,7 @@ const platforms = computed(() => {
           </p>
         </div>
 
-        <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="mt-10 mx-auto max-w-2xl grid grid-cols-1 gap-4 md:grid-cols-2">
           <div
             v-for="platform in platforms"
             :key="platform.id"

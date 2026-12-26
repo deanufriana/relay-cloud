@@ -9,7 +9,7 @@ const faqItems: FaqItem[] = [
     id: "printer",
     question: "Printer thermal ukuran apa saja yang didukung?",
     answer:
-      "Relay mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan sistem operasi (Windows, macOS, dan Linux) dengan format monospace yang rapi dan mudah dibaca.",
+      "Relay mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan sistem operasi (Windows dan macOS) dengan format monospace yang rapi dan mudah dibaca.",
   },
   {
     id: "barcode",
