@@ -5,11 +5,11 @@ BIN := $(CURDIR)/bin
 SQLC ?= $(shell command -v sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null)
 VP ?= $(shell command -v vp 2>/dev/null || (test -x "$(HOME)/.vite-plus/bin/vp" && echo "$(HOME)/.vite-plus/bin/vp") || echo "./node_modules/.bin/vp")
-# Read from .gitlab-ci.yml rather than defined twice: a local linter on a different
-# version can disagree with CI in both directions, and then "passes locally" means
-# nothing. This is the version the pre-commit gate and `make lint` expect.
-GOLANGCI_LINT_VERSION := $(shell grep -oE 'GOLANGCI_LINT_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1)
-SQLC_VERSION := $(shell grep -oE 'SQLC_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1)
+# Pinned developer tool versions (single source of truth for `make tools`, `make lint`,
+# and `.githooks/pre-commit`). Keep GOLANGCI_LINT_VERSION on v2.x for Go 1.27 + v2 schema,
+# and bump SQLC_VERSION deliberately together with regenerated dbgen.
+GOLANGCI_LINT_VERSION ?= v2.14.0
+SQLC_VERSION ?= v1.31.1
 
 # Precedence: shell export > .env > the ?= defaults below. README documents both
 # `cp .env.example .env` and `export DATABASE_URL=...`, so neither may be ignored.

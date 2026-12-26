@@ -43,7 +43,7 @@ make web-check     # vp check && vp run type-check && vp test --run
 make web-build     # production SSG prerendered build
 ```
 
-CI runs `web_check` in `.gitlab-ci.yml` on changes to `web/**`:
+CI runs `web_check` on changes to `web/**`:
 `vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build`.
 
 ---

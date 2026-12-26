@@ -71,7 +71,7 @@ go test ./internal/usecase/... -short                       # test usecases with
 These fail CI or corrupt money. They are not style preferences.
 
 1. **Editing `db/queries/*.sql` requires committing regenerated `dbgen/`.** Generated output is
-   committed by design (DoD §14.12). `.gitlab-ci.yml` runs `sqlc generate` then
+   committed by design (DoD §14.12). CI runs `sqlc generate` then
    `git diff --exit-code`. Never hand-edit `internal/adapter/postgres/dbgen/` — it says
    `DO NOT EDIT` and golangci-lint skips it, so nothing will catch a manual edit locally.
    Guard: `make verify-sqlc`.
@@ -188,7 +188,7 @@ the hook never rewrites your files, so a rejection leaves your edits intact.
 **A missing golangci-lint is now a hard failure, in the hook and in `make lint`.** Both used to
 print a note and carry on, which is how the CI lint job stayed red through an entire feature
 while every local commit reported "ok". Install the pinned version with `make tools` (it reads
-the version from `.gitlab-ci.yml`, so local and CI cannot drift). If you would rather not have
+the version in `Makefile`, so local and CI cannot drift). If you would rather not have
 the linter locally, do not install the hook: `make hooks` is optional, and CI still enforces it.
 
 Config resolution is **shell export > `.env` > the Makefile `?=` defaults**. The binary
