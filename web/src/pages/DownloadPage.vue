@@ -5,6 +5,7 @@ import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
 import { brand } from "@/config/brand";
 import { isMockMode } from "@/lib/api";
+import { fetchLatestReleaseManifest } from "@/lib/releases";
 import type { UpdateManifest } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
@@ -19,18 +20,16 @@ onMounted(async () => {
     loading.value = false;
     return;
   }
-  try {
-    const res = await fetch(brand.updatesManifestUrl, { headers: { Accept: "application/json" } });
-    if (!res.ok) {
-      unavailable.value = true;
-      return;
-    }
-    manifest.value = (await res.json()) as UpdateManifest;
-  } catch {
+  const result = await fetchLatestReleaseManifest({
+    updatesManifestUrl: brand.updatesManifestUrl,
+    githubReleasesRepo: brand.githubReleasesRepo,
+  });
+  if (!result) {
     unavailable.value = true;
-  } finally {
-    loading.value = false;
+  } else {
+    manifest.value = result;
   }
+  loading.value = false;
 });
 
 const platforms = computed(() => {
@@ -99,8 +98,7 @@ const platforms = computed(() => {
         >
           <AlertCircle class="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
           <p>
-            Manifest rilis otomatis (<span class="font-mono text-xs">/updates/latest.json</span>)
-            belum dikonfigurasi di server ini. Hubungi tim dukungan kami untuk tautan installer
+            Rilis otomatis belum tersedia saat ini. Hubungi tim dukungan kami untuk tautan installer
             terbaru.
           </p>
         </div>
