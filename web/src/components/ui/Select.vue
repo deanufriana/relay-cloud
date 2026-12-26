@@ -47,7 +47,7 @@ function onChange(event: Event) {
         cn(
           'w-full appearance-none truncate rounded-sm text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
           props.variant === 'muted'
-            ? 'border-none bg-muted/60 focus-visible:bg-muted'
+            ? 'border-none bg-muted/40 focus-visible:bg-muted/70'
             : 'border border-border bg-background',
           props.size === 'sm' ? 'h-9 pl-2.5 pr-8' : 'h-10 pl-3 pr-9',
           props.selectClass,

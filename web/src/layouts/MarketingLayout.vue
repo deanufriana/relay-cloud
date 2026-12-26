@@ -190,7 +190,7 @@ const navLinks = [
           class="mt-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground"
         >
           <p>&copy; {{ brand.copyrightYear }} {{ brand.name }}. Hak cipta dilindungi.</p>
-          <p>Offline-First · SQLite Lokal · Multi-Cabang Cloud</p>
+          <p>Tetap Jalan Tanpa Internet · Sinkron Cloud Multi-Cabang</p>
         </div>
       </div>
     </footer>

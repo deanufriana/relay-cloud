@@ -2,7 +2,7 @@ import type { RouteRecordRaw } from "vue-router";
 import HomePage from "@/pages/HomePage.vue";
 import PricingPage from "@/pages/PricingPage.vue";
 import DownloadPage from "@/pages/DownloadPage.vue";
-import SignupPage from "@/pages/SignupPage.vue";
+import LoginPage from "@/pages/LoginPage.vue";
 import HelpPage from "@/pages/HelpPage.vue";
 import NotFoundPage from "@/pages/NotFoundPage.vue";
 
@@ -12,7 +12,7 @@ export const routes: RouteRecordRaw[] = [
     path: "/",
     name: "home",
     component: HomePage,
-    meta: { title: "Kasir Modern Offline-First & Cloud", robots: "index, follow" },
+    meta: { title: "Kasir Modern Tanpa Hambatan", robots: "index, follow" },
   },
   {
     path: "/pricing",
@@ -29,7 +29,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/signup",
     name: "signup",
-    component: SignupPage,
+    component: LoginPage,
     meta: { title: "Coba Gratis 30 Hari", robots: "index, follow" },
   },
   {
@@ -43,8 +43,8 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/login",
     name: "login",
-    component: () => import("@/pages/LoginPage.vue"),
-    meta: { title: "Masuk ke Relay", robots: "noindex, nofollow" },
+    component: LoginPage,
+    meta: { title: "Masuk ke RelayPOS", robots: "noindex, nofollow" },
   },
   {
     path: "/app",

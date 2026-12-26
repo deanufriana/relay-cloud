@@ -30,11 +30,15 @@ const emit = defineEmits<{
 <template>
   <DialogRoot :open="open" @update:open="emit('update:open', $event)">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs" />
+      <DialogOverlay
+        data-slot="dialog-overlay"
+        class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs"
+      />
       <DialogContent
+        data-slot="dialog-content"
         :class="
           cn(
-            'fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl focus:outline-none max-h-[90vh] overflow-y-auto',
+            'fixed bottom-0 left-0 right-0 z-50 w-full max-h-[90dvh] overflow-y-auto rounded-t-xl border border-border bg-card p-6 text-card-foreground shadow-xl focus:outline-none max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:bottom-auto md:left-1/2 md:right-auto md:top-1/2 md:max-h-[calc(100dvh-2rem)] md:w-[calc(100%-2rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl',
             props.class,
           )
         "

@@ -8,6 +8,7 @@ const props = withDefaults(
     placeholder?: string;
     disabled?: boolean;
     required?: boolean;
+    autofocus?: boolean;
     autocomplete?: string;
     id?: string;
     name?: string;
@@ -40,14 +41,15 @@ function onInput(event: Event) {
     :placeholder="placeholder"
     :disabled="disabled"
     :required="required"
+    :autofocus="autofocus"
     :autocomplete="autocomplete"
     :min="min"
     :max="max"
     :class="
       cn(
-        'flex w-full rounded-sm px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        'flex w-full rounded-sm px-3 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
         props.variant === 'muted'
-          ? 'h-11 md:h-10 border-none bg-muted/60 focus-visible:bg-muted'
+          ? 'h-11 md:h-10 border-none bg-muted/40 focus-visible:bg-muted/70'
           : 'h-11 md:h-10 border border-input bg-background',
         props.class,
       )

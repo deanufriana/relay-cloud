@@ -120,7 +120,7 @@ async function onLogout() {
         </RouterLink>
       </div>
 
-      <nav class="flex-1 overflow-y-auto p-3 space-y-4">
+      <nav class="pos-scroll flex-1 overflow-y-auto p-3 space-y-4">
         <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
           <p
             class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"
@@ -192,7 +192,7 @@ async function onLogout() {
             <X class="h-4 w-4" />
           </button>
         </div>
-        <nav class="flex-1 overflow-y-auto p-3 space-y-4">
+        <nav class="pos-scroll flex-1 overflow-y-auto p-3 space-y-4">
           <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
             <p
               class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"

@@ -16,7 +16,7 @@ const pageTitle = computed(() => {
   const title = route.meta.title;
   return typeof title === "string"
     ? `${title} — ${brand.name}`
-    : `${brand.name} — Kasir Modern Offline-First & Cloud`;
+    : `${brand.name} — Kasir Modern Tanpa Hambatan`;
 });
 
 useHead({

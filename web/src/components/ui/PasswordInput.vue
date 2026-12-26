@@ -44,7 +44,7 @@ function onInput(event: Event) {
       :autocomplete="autocomplete"
       :class="
         cn(
-          'flex h-11 md:h-10 w-full rounded-sm border-none bg-muted/60 px-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+          'flex h-11 md:h-10 w-full rounded-sm border-none bg-muted/40 px-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
           props.class,
         )
       "

@@ -1,5 +1,5 @@
 export const brand = {
-  name: "Relay",
+  name: "RelayPOS",
   tagline: "Offline is the Floor, Online is the Superpower.",
   domain: "relay.id",
   opsHost: "ops.relay.id",
