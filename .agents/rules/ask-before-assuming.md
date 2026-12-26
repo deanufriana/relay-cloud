@@ -1,7 +1,7 @@
 # Ask-Before-Assuming Rules
 
 Guidance for when to stop and ask instead of inferring, and when it is safe to
-proceed in **SenjaPOS Server** (Go + PostgreSQL backend).
+proceed in **RelayPOS Cloud (`relay-cloud`)** (Go + PostgreSQL backend).
 
 The core idea: **an unstated assumption is not a neutral default.** It is a
 decision made on the user's behalf, without their knowledge, that is hard to see
@@ -18,7 +18,7 @@ Ask before writing code when any of these conditions are met:
 
 An endpoint or operation documented without request/response schemas or explicit state transitions.
 
-- **Signal:** a feature in `PRD-BACKEND.md` with vague field requirements or missing status codes.
+- **Signal:** a feature in `docs/PRD-BACKEND.md` with vague field requirements or missing status codes.
 - **Do not:** invent database columns, DTO fields, or status codes, then code against them. Every field you guess is technical debt.
 - **Instead:** implement against the fields that _are_ documented, mark absent-tolerant fields, and ask for clarification on the exact requirements.
 
@@ -28,7 +28,7 @@ Enumerations, payment method codes, and state transition constants cannot be gue
 
 - **Signal:** payment types, sync status, invoice prefixes, role permissions, or error reason codes whose domain meaning is not fully specified.
 - **Do not:** invent enum variants or error sentinel strings to fill out a type.
-- **Instead:** check `internal/domain` and `PRD-BACKEND.md` §6, hold existing constants verbatim, and ask before adding new domain codes.
+- **Instead:** check `internal/domain` and `docs/PRD-BACKEND.md` §6, hold existing constants verbatim, and ask before adding new domain codes.
 
 ### 1.3 A wrong value or calculation has a costly failure mode
 
@@ -36,11 +36,11 @@ Some operations route money, modify inventory ledgers, or enforce tenant isolati
 
 - **Signal:** money calculations, tax rates, rounding, stock ledger movements, multi-tenant database queries (`store_id`), authentication/RBAC.
 - **Do not:** infer financial math, allow floats to touch money paths, or write queries that omit `store_id` filtering.
-- **Instead:** consult `internal/pkg/money`, `PRD-BACKEND.md` §6, and `tenant_test.go`. If a financial or isolation rule is ambiguous, ask immediately.
+- **Instead:** consult `internal/pkg/money`, `docs/PRD-BACKEND.md` §6, and `tenant_test.go`. If a financial or isolation rule is ambiguous, ask immediately.
 
 ### 1.4 A deviation from PRD is contemplated or an existing deviation is encountered
 
-- **Signal:** code behavior differs from `PRD-BACKEND.md`, or a new endpoint seems to need a different pattern than the PRD specifies.
+- **Signal:** code behavior differs from `docs/PRD-BACKEND.md`, or a new endpoint seems to need a different pattern than the PRD specifies.
 - **Do not:** "fix" an existing deviation without checking `README.md`'s deviation table. The code wins over the PRD where a deviation is registered in the README.
 - **Instead:** if you believe a new deviation is required or an undocumented discrepancy exists, stop and confirm before altering behavior.
 
@@ -65,7 +65,7 @@ Mock or seed records representing money or inventory.
 Seed files and test fixtures represent past beliefs, not the normative contract.
 
 - **Signal:** typing a struct field or enum value based solely on what `cmd/seed` or a test fixture currently supplies.
-- **Do not:** treat fixtures as ground truth. `PRD-BACKEND.md` and `api/openapi.yaml` are the contracts.
+- **Do not:** treat fixtures as ground truth. `docs/PRD-BACKEND.md` and `docs/openapi.yaml` are the contracts.
 - **Instead:** confirm against the PRD, OpenAPI spec, or ask for clarification.
 
 ---
@@ -74,9 +74,9 @@ Seed files and test fixtures represent past beliefs, not the normative contract.
 
 It is safe to proceed without asking when following established codebase conventions and unambiguous contracts:
 
-- **Following the standard 7-step endpoint addition path** defined in [AGENTS.md](file:///Users/deanufriana/Project/casier/server/AGENTS.md).
+- **Following the standard 8-step endpoint addition path** defined in [AGENTS.md](../../AGENTS.md#adding-an-endpoint).
 - **Writing sqlc queries in `db/queries/*.sql`** and regenerating via `make generate`.
-- **Declaring repository tenant scoping in [tenant_test.go](file:///Users/deanufriana/Project/casier/server/internal/repository/tenant_test.go)** following the established `storeScopeDecl` pattern.
+- **Declaring repository tenant scoping in [tenant_test.go](../../internal/repository/tenant_test.go)** following the established `storeScopeDecl` pattern.
 - **Using the pure `money.Price` pipeline** in `internal/pkg/money` for standard checkout pricing.
 - **Adding unit tests** for business rules and money identities.
 - **Fixing documented typos, linter errors, or compilation issues** that do not alter business logic or financial invariants.
@@ -95,7 +95,7 @@ A concern raised in passing inside a long response gets overlooked. Report gaps 
 
 | Tier | Meaning |
 | :--- | :------ |
-| **Documented** | Appears in `PRD-BACKEND.md`, `README.md`, or `api/openapi.yaml`. |
+| **Documented** | Appears in `docs/PRD-BACKEND.md`, `README.md`, or `docs/openapi.yaml`. |
 | **Inferred** | Logically necessitated by an existing documented pattern or interface. |
 | **Invented** | No spec or code basis; assumed without confirmation. |
 
@@ -113,7 +113,7 @@ If an assumption was agreed upon or strictly necessary to proceed, document it i
 Before declaring work complete or tests passing, execute the verification suite:
 - Run `make test` and inspect output.
 - Run `make lint` and `make verify-sqlc`.
-- Audit changes against DoD §14 in `PRD-BACKEND.md`.
+- Audit changes against DoD §14 in `docs/PRD-BACKEND.md`.
 
 ---
 
@@ -127,6 +127,6 @@ Before reporting a backend task or endpoint complete:
 - [ ] Layering boundaries respected (`internal/architecture/layering_test.go` passes).
 - [ ] SQL queries added to `db/queries/*.sql` and `dbgen/` regenerated and committed.
 - [ ] Route ordering in `router.go` places static routes before parameterized routes.
-- [ ] Endpoint documented in `api/openapi.yaml` and registered in `router.go`.
+- [ ] Endpoint documented in `docs/openapi.yaml` and registered in `router.go`.
 - [ ] Service wired in `internal/app/app.go`.
 - [ ] `make test`, `make lint`, and `make verify-sqlc` pass without errors.

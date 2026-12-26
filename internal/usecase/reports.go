@@ -441,7 +441,7 @@ func (s *reportService) TopProducts(
 	return out, nil
 }
 
-// CashierPerformance is owner-and-above only: it ranks people by money taken, which is a
+// CashierPerformance is admin-and-above only: it ranks people by money taken, which is a
 // management question and not a till's.
 func (s *reportService) CashierPerformance(
 	ctx context.Context, actor domain.Actor, in DateRange,

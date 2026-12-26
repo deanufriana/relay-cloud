@@ -6,7 +6,7 @@ that motivates it, and what it costs. Nothing in this document is implemented un
 
 Status of the coverage work at the time of writing: **82.1% combined**, **83.4% excluding the
 generated `dbgen` package**, up from 67.8%. Ten defects were found on the way and fixed; they are
-listed in §6 so they are not re-introduced.
+listed in §2 so they are not re-introduced.
 
 ---
 
@@ -122,9 +122,8 @@ All fixed and covered. Listed because each was invisible to the suite before the
 
 ## 4. Product gaps — the backend exists, the console does not
 
-Phases C and D built the endpoints; nothing in `apps/web-portal` uses them yet.
-`apps/web-portal/src/lib/navigation.ts` still says *"Reports, licence, devices and audit pages wait
-for their backend endpoints"*. They no longer wait. In value order:
+Phases C and D built the endpoints; nothing in `web/` uses them yet.
+(Historically referenced as `apps/web-portal`; some console pages still wait to be wired.) In value order:
 
 1. **Reports** — `/reports/dashboard` plus sales trend, profit, payment/expense breakdown, top
    products, inventory value/alerts. The dashboard already exists in a basic form; the rest is one
@@ -187,9 +186,9 @@ Ordered by what I would fix first.
 5. **`vp lint`'s oxlint plugin is disabled on this machine** (`vite.config.ts`). CI does run it;
    worth confirming it passes there, because a locally-disabled rule is a rule nobody sees until a
    red pipeline.
-6. **Web has no test job in CI at all** — `.gitlab-ci.yml` only publishes Pages. A `verify` job
-   running `vp run ready` would have caught the empty-`tooling`-package breakage that reached a
-   local run, and costs about ten lines.
+6. **Web CI job (done).** `.gitlab-ci.yml` now includes a `web_check` job running
+   `vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build`
+   on changes to `web/**`.
 
 7. **Local gates and CI disagreed, and the local one won.** `make lint` and the pre-commit hook
    both printed a note and skipped golangci-lint when the binary was absent. The CI lint job had
@@ -202,9 +201,9 @@ Ordered by what I would fix first.
 
 ## 7. Code-shape notes (from the readability pass)
 
-- `usecase/admin.go` (1,208 lines) and `usecase/reports.go` (835) are the two files where a reader
-  loses their place. Split along the existing section headers (types / queries / helpers) when next
-  editing them; not worth churn on its own.
+- `usecase/admin.go` (1,208 lines) is the main large file where a reader loses their place. Split
+  along the existing section headers (types / queries / helpers) when next editing it; not worth
+  churn on its own. (`usecase/reports.go` has already been split with `usecase/reports_multi.go`.)
 - `db/queries/admin_store.sql` duplicates a ~40-line `WHERE` between the list and count queries
   because sqlc cannot share one. Both are exercised by tests; the comment says they must stay in
   step. A DB view would collapse it but adds a schema object for one file.
@@ -216,8 +215,7 @@ Ordered by what I would fix first.
 
 ## 8. Small things worth doing when nearby
 
-- `platform/db` has no tests: `Open` failure, `Close` twice, `InTx` rollback, `retryable` and
-  `jitter` (0% covered).
+- `platform/db` now has unit tests passing under `make test` (expand edge cases if needed).
 - `platform/logger`: `parseLevel`, `With`, `From` (40–67%).
 - `handler/transaction.go` (85%) and `usecase/importexport.go` (86%) are close; a handful of branch
   cases each.

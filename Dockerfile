@@ -31,10 +31,10 @@ FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 
 # The API contract is served at /openapi.yaml, so it ships in the image. It MUST stay at
-# app/api/openapi.yaml: internal/app reads the spec from the relative path "api/openapi.yaml"
+# app/docs/openapi.yaml: internal/app reads the spec from the relative path "docs/openapi.yaml"
 # (see specFile), and WORKDIR is /app.
 #
-COPY --from=builder /src/docs/openapi.yaml /app/api/openapi.yaml
+COPY --from=builder /src/docs/openapi.yaml /app/docs/openapi.yaml
 # 65532 is nonroot in gcr.io/distroless/static-debian12.
 COPY --from=builder --chown=65532:65532 /media /app/data/media
 COPY --from=builder /out/api /app/bin/api

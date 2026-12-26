@@ -1,6 +1,6 @@
 # Code Organization & Architecture Rules
 
-Structural conventions for maintaining clean, predictable, and maintainable backend code in **SenjaPOS Server** (Go 1.27 + PostgreSQL + Gin + sqlc).
+Structural conventions for maintaining clean, predictable, and maintainable backend code in **RelayPOS Cloud (`relay-cloud`)** (Go 1.27 + PostgreSQL + Gin + sqlc).
 
 ---
 
@@ -26,7 +26,7 @@ $$\text{HTTP Handler} \longrightarrow \text{Usecase} \longrightarrow \text{Repos
 7. **`internal/pkg/`**: Specialized domain libraries (`money`, `invoice`, `validation`).
 8. **`internal/app/app.go`**: The single composition root. Wires repositories, usecases, and handlers for both `cmd/api/main.go` and integration tests.
 
-> **Enforcement:** Layering rules are strictly enforced by [layering_test.go](file:///Users/deanufriana/Project/casier/server/internal/architecture/layering_test.go) (`make test`). Any forbidden import fails the build.
+> **Enforcement:** Layering rules are strictly enforced by [layering_test.go](../../internal/architecture/layering_test.go) (`make test`). Any forbidden import fails the build.
 
 ---
 
@@ -35,13 +35,19 @@ $$\text{HTTP Handler} \longrightarrow \text{Usecase} \longrightarrow \text{Repos
 ```
 cmd/
   api/               # Application entrypoint (wires app.Build, starts HTTP server)
+  grantlicense/      # CLI to grant a store licence directly
+  licensekey/        # CLI to generate Ed25519 licence signing keys
   migrate/           # Standalone migration CLI (up, down, version)
   seed/              # Demo data seeder (demo stores, users; never seed fake sales transactions)
-api/
-  openapi.yaml       # OpenAPI 3.0 contract (source of truth for external HTTP API)
+  superadmin/        # CLI to grant/revoke super_admin flag on a user
+docs/
+  openapi.yaml       # OpenAPI 3.x contract (source of truth for external HTTP API)
+  PRD-BACKEND.md     # Normative backend PRD
+  README.md          # Docs index and authority guide
 db/
   migrations/        # golang-migrate SQL migrations (0001_init.up.sql / .down.sql)
   queries/           # sqlc query definitions (*.sql, one file per domain)
+web/                 # RelayPOS web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
 internal/
   adapter/
     http/            # Router setup, handlers, request/response DTOs, middleware
@@ -68,7 +74,7 @@ internal/
 
 - **Context First, Error Last**: Every method signature must start with `ctx context.Context` and end with `error` (or `(Result, error)`).
 - **Tenant Scoping (`store_id`)**: Every store-scoped method must accept `storeID uuid.UUID` as a distinct parameter or within an entity struct, and include `store_id = $1` in the database query.
-- **Update [tenant_test.go](file:///Users/deanufriana/Project/casier/server/internal/repository/tenant_test.go)**: Whenever a repository method is added or altered, declare its scoping in `storeScopeDecl`. `tenant_test.go` verifies declarations via reflection in both directions.
+- **Update [tenant_test.go](../../internal/repository/tenant_test.go)**: Whenever a repository method is added or altered, declare its scoping in `storeScopeDecl`. `tenant_test.go` verifies declarations via reflection in both directions.
 
 ### Usecase Methods (`internal/usecase/`)
 
@@ -100,20 +106,7 @@ internal/
 
 ## 5. Adding an Endpoint Checklist
 
-Follow the 7-step mechanical path from [AGENTS.md](file:///Users/deanufriana/Project/casier/server/AGENTS.md):
-
-1. **SQL Query**: Add query in `db/queries/<domain>.sql` $\rightarrow$ run `make generate` $\rightarrow$ commit generated code in `internal/adapter/postgres/dbgen/`.
-2. **Repository**: Define interface method in `internal/repository/<domain>.go` and implement in `internal/adapter/postgres/<domain>.go`. Update [tenant_test.go](file:///Users/deanufriana/Project/casier/server/internal/repository/tenant_test.go).
-3. **Usecase**: Implement business workflow in `internal/usecase/<domain>.go`. Return domain errors only.
-4. **Handler & DTO**: Add handler in `internal/adapter/http/handler/<domain>.go` and DTOs in `internal/adapter/http/dto/`.
-5. **Contract & Routes**:
-   - Update `api/openapi.yaml`.
-   - Register route in `internal/adapter/http/router.go`.
-   - Respect route ordering (e.g. `/products/export` before `/products/:id`).
-6. **Composition Root**: Wire the usecase and handler in [internal/app/app.go](file:///Users/deanufriana/Project/casier/server/internal/app/app.go).
-7. **Audit & Idempotency**:
-   - Record an audit log for mutations.
-   - Use `Idempotency-Key` for POST/PATCH/DELETE endpoints using route template (e.g. `"POST /transactions/checkout"`).
+Follow the canonical **8-step endpoint checklist** in [AGENTS.md](../../AGENTS.md#adding-an-endpoint) (kept in one place so the checklist cannot drift).
 
 ---
 

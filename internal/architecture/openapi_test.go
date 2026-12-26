@@ -18,14 +18,12 @@ import (
 )
 
 // specPath is the SOURCE of the contract: `docs/openapi.yaml`. The Dockerfile copies it to
-// `app/api/openapi.yaml` inside the image, because `internal/app` reads the served spec from
-// the relative path `api/openapi.yaml`. Reading that path here tested the image layout from
-// the repository, where it does not exist, and the gate silently failed for every route.
+// `app/docs/openapi.yaml` inside the image so local runs and container runs read the same path.
 const specPath = "../../docs/openapi.yaml"
 
 var httpMethods = map[string]bool{"GET": true, "POST": true, "PATCH": true, "PUT": true, "DELETE": true}
 
-// openAPISpec is the slice of api/openapi.yaml these tests need. Extra fields are ignored,
+// openAPISpec is the slice of docs/openapi.yaml these tests need. Extra fields are ignored,
 // so the document can grow without touching this.
 type openAPISpec struct {
 	OpenAPI    string                    `yaml:"openapi"`

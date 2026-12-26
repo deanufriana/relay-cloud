@@ -1,13 +1,15 @@
-# server, SenjaPOS backend
+# RelayPOS Cloud (`relay-cloud`)
 
-Go + PostgreSQL backend for the POS system. The full specification lives in
-[`PRD-BACKEND.md`](PRD-BACKEND.md); the HTTP contract lives in [`api/openapi.yaml`](api/openapi.yaml)
-and is served at `GET /openapi.yaml`.
+Go + PostgreSQL backend (`cmd/`, `internal/`, `db/`) and Vue 3 web portal/landing page (`web/`).
+The full backend specification lives in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md); the HTTP
+contract lives in [`docs/openapi.yaml`](docs/openapi.yaml) and is served at `GET /openapi.yaml`.
+See [`docs/README.md`](docs/README.md) for the index of all docs and their status.
 
 ## Status
 
-Phases 0–2 of §13 are implemented: scaffold, schema, contract, auth + tenancy, and master
-data.
+Phases 0–2 of §13 plus portal-enablement Phases A–D (live signup/trial, Super Admin console API,
+reporting, and terminal registration/listing) are implemented. Phase E (production hardening),
+customers CRUD (§9.6), expenses (§9.8), and cash sessions/Z-report (§6.7) are not built yet.
 
 Open engineering items — coverage strategy, known caveats, security follow-ups, and the console
 pages whose endpoints already exist — are collected in
@@ -35,9 +37,11 @@ pages whose endpoints already exist — are collected in
 | Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
 | Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
 | OpenAPI contract covering every §9 endpoint | done (later endpoints marked `x-implementation: phase-N`) |
-| **Licensing: trial, tiers, per-terminal seats, signed offline claims, activation keys** | done, `GET /license/status` (carries `mode`: `offline`/`online`), owner-only activate/revoke/**redeem**, super-admin `POST /license/keys` minting single-use keys, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
+| **Licensing: trial, tiers, per-terminal seats, signed offline claims, activation keys** | done, `GET /license/status` (carries `mode`: `offline`/`online`), owner-only **redeem**/revoke, super-admin **activate** and `POST /license/keys` minting single-use keys, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |
+| **Reports (Phase D)** | done: dashboard, sales trend, profit, payment/expense breakdown, top products, cashier/device performance, inventory value/alerts, multi-store dashboard/trend |
+| **Sync device registration & listing (§9.11)** | done: `POST /sync/devices/register`, `GET /sync/devices` (full delta sync feed scoped down) |
 | **Customers (§9.6)** | **not built**, 4 endpoints, no phase-2/3 exit criterion |
-| Expenses, Z-report, reports, sync | not started (phases 4–6) |
+| Expenses (§9.8), cash sessions & Z-report (§6.7) | not started (phase 4) |
 | Tenant scope: `X-Store-Id` documented on every store-scoped operation, cross-tenant tests | done (portal Phase A) |
 
 ## Running it
@@ -71,12 +75,16 @@ password `senja1234`.
 ## Layout
 
 ```
-cmd/api        wiring, embedded migrations, graceful shutdown
-cmd/migrate    explicit up/down/version
-cmd/seed       demo data (never transactions: sales must go through checkout)
-api/           openapi.yaml, the contract
-db/migrations  0001_init.up.sql / .down.sql
-db/queries     sqlc queries, one file per domain
+cmd/api          wiring, embedded migrations, graceful shutdown
+cmd/grantlicense CLI to grant a store licence directly
+cmd/licensekey   CLI to generate Ed25519 licence signing keys
+cmd/migrate      explicit up/down/version
+cmd/seed         demo data (never transactions: sales must go through checkout)
+cmd/superadmin   CLI to grant/revoke super_admin flag on a user
+docs/            openapi.yaml (contract), PRDs, design system, backlog, archive/
+db/migrations    0001_init.up.sql / .down.sql through 0009_*
+db/queries       sqlc queries, one file per domain
+web/             RelayPOS web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
 internal/
   adapter/http Gin router, hand-written middleware, DTOs, problem+json
   adapter/postgres sqlc-backed repositories
@@ -106,6 +114,10 @@ Dependencies point one way: `http handler → usecase → repository interface �
 | `make verify` | what CI runs: spec/sqlc staleness, lint, unit and integration |
 | `make cover` | combined coverage summary, generated sqlc code excluded |
 | `make build` | binaries into `./bin` |
+| `make web-dev` | start Relay web dev server (proxies `/api` to `:8080`) |
+| `make web-mock` | start Relay web dev server in mock mode (no DB needed) |
+| `make web-check` | web lint/format check, `vue-tsc` type-check, and unit tests |
+| `make web-build` | production SSG prerendered web build |
 
 ## Rules the code enforces
 
@@ -261,6 +273,10 @@ directions.
   deployment into *closed outright* — including first-run bootstrap. Only a real value
   (`true`, `false`) is an opinion now.
 
+Not done in Phase B, listed rather than skipped silently: identifier-based rate limiting (the IP
+limit on the route already applies), and email verification (there is no mail transport, and the
+contract does not claim one).
+
 ### Phase C — Super Admin tenant and licence management
 
 **`IsSuperAdmin` was dead code.** The column existed, the domain and every usecase branch on the
@@ -308,6 +324,15 @@ fix that and cost a database round trip on every call.
   report no total at all, so a client could not tell "no matches" from "a server that forgot to
   count".
 
+- **Twelve `TestAdmin*` integration cases**: the whole `/admin` surface refused without the claim
+  and refused to an ordinary store owner with a valid token for their own shop; the directory shape,
+  sort order, filters and redaction; licence-state filtering that agrees with the badge; perpetual
+  online refused; revocation requiring a reason and recording actor/old/new; provisioning atomicity
+  with rollback on a duplicate username; attaching an existing owner without duplicating the
+  identity; provisioning idempotency; the last-active-owner guard; device listing without
+  credential material; seat release refusing without confirmation and revoking the terminal's
+  credential; and redacted key history.
+
 Added in Phase A:
 
 - **`TestStoreScopedRoutesRejectForeignIDs`** walks every store-scoped route family with a foreign
@@ -341,9 +366,7 @@ was no handler, no usecase and no query. They are now built, and the arithmetic 
 - **The multi-store aggregate reads only the caller's active OWNER memberships.** A store id in
   the query is a filter on that list, never a way into it, and the endpoint accepts no store id at
   all.
-- **`cashier-performance` and `device-performance` are owner-and-above.** They rank people and
-  tills by money taken. Every other report is open to a kasir: asking what you sold today is a
-  legitimate question.
+- **`profit`, `inventory-value`, `cashier-performance`, and `device-performance` require `admin` or `owner` (`adminOnly`).** The other store reports (`dashboard`, `sales-trend`, `payment-breakdown`, `expense-breakdown`, `top-products`, `inventory-alerts`) are open to `kasir`.
 - **Two inconsistencies the live run caught.** The dashboard was returning `domain.Transaction`
   directly, which published Go field names (`ID`, `StoreID`, `InvoiceNo`) and internal columns no
   other route exposes; it now re-projects through the same DTOs. And the multi-store rollup
@@ -356,30 +379,17 @@ not wired to the new reporting path. No `POST /sync` feed for report updates, an
 representative-size performance test: the queries are bounded single-statement aggregates and the
 store sizes available here are one and two shops, so a performance claim would be unfounded.
 
-Added in Phase C:
+Added in Phase D:
 
 - **Ten `TestReports*`/`TestProfit*`/`TestInventoryAlerts*` cases**: the profit formula against
   real checkouts, voids out of every report, gap-filled timelines, an inverted range refused,
   payment amount and count kept apart, the three alert buckets disjoint and built from real flows
   rather than hand-edited rows, every report route refusing a foreign store, a suspended
-  membership losing its reports, kasir locked out of the two ranking reports but not the rest, and
+  membership losing its reports, kasir locked out of the ranking/financial reports but not the rest, and
   the multi-store aggregate seeing only owned shops.
 - **Domain unit tests** for the formulas themselves: tax is not the shop's money, a refund nets
   what it reversed, a losing period stays negative, an empty period is not a division by zero, the
   gap fill includes quiet days, and "today" follows the store's timezone.
-
-- **Twelve `TestAdmin*` integration cases**: the whole `/admin` surface refused without the claim
-  and refused to an ordinary store owner with a valid token for their own shop; the directory shape,
-  sort order, filters and redaction; licence-state filtering that agrees with the badge; perpetual
-  online refused; revocation requiring a reason and recording actor/old/new; provisioning atomicity
-  with rollback on a duplicate username; attaching an existing owner without duplicating the
-  identity; provisioning idempotency; the last-active-owner guard; device listing without
-  credential material; seat release refusing without confirmation and revoking the terminal's
-  credential; and redacted key history.
-
-Not done in Phase B, listed rather than skipped silently: identifier-based rate limiting (the IP
-limit on the route already applies), and email verification (there is no mail transport, and the
-contract does not claim one).
 
 ## Not built yet
 
@@ -399,4 +409,4 @@ contract does not claim one).
   and cannot be verified server-side, so it is gated on `clientCreatedAt` being present and left
   auditable rather than treated as proof; `MovementOfflineSync` already existed in the stock
   writer and was unreachable, so this needed no new persistence.
-- **Phase 4**: expenses (§9.8), cash sessions and the Z-report (§6.7), reports (§9.10).
+- **Phase 4**: expenses (§9.8), cash sessions and the Z-report (§6.7).

@@ -97,7 +97,7 @@ func (s *reportService) MultiStoreTrend(
 	return view, nil
 }
 
-// DevicePerformance is owner-and-above for the same reason cashier performance is: it says which
+// DevicePerformance is admin-and-above for the same reason cashier performance is: it says which
 // till took how much.
 func (s *reportService) DevicePerformance(
 	ctx context.Context, actor domain.Actor, in DateRange,

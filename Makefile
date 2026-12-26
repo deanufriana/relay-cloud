@@ -9,6 +9,7 @@ VP ?= $(shell command -v vp 2>/dev/null || (test -x "$(HOME)/.vite-plus/bin/vp" 
 # version can disagree with CI in both directions, and then "passes locally" means
 # nothing. This is the version the pre-commit gate and `make lint` expect.
 GOLANGCI_LINT_VERSION := $(shell grep -oE 'GOLANGCI_LINT_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1)
+SQLC_VERSION := $(shell grep -oE 'SQLC_VERSION: *"[^"]+"' .gitlab-ci.yml | grep -oE 'v[0-9.]+' | head -1)
 
 # Precedence: shell export > .env > the ?= defaults below. README documents both
 # `cp .env.example .env` and `export DATABASE_URL=...`, so neither may be ignored.
@@ -40,6 +41,15 @@ endif
 ## help: list the available targets
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## //' | column -t -s ':'
+
+## setup: one-time setup for Go backend and web frontend (deps, tools, hooks, .env)
+setup: tools hooks web-install
+	@if [ ! -f .env ] && [ -f .env.example ]; then \
+		cp .env.example .env; \
+		echo "created .env from .env.example"; \
+	fi
+	go mod download
+	@echo "setup complete. Next: 'make run' (API) and 'make web-dev' (web)."
 
 ## generate: regenerate sqlc code from db/queries + db/migrations
 generate:
@@ -82,11 +92,11 @@ build:
 
 ## test: unit tests only (no database needed)
 test:
-	go test ./... -short
+	go test ./cmd/... ./internal/... ./db/... -short
 
 ## test-integration: repository and HTTP tests against a real Postgres (testcontainers)
 test-integration:
-	go test ./... -tags=integration -count=1 -timeout=20m
+	go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m
 
 ## test-all: unit plus integration
 test-all: test test-integration
@@ -94,7 +104,7 @@ test-all: test test-integration
 ## cover: combined coverage summary (unit + integration, generated code excluded)
 ## Needs TEST_DATABASE_URL, or Docker for testcontainers; see make test-integration.
 cover:
-	go test ./... -tags=integration -count=1 -timeout=20m \
+	go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m \
 		-coverpkg=./internal/... -coverprofile=coverage.out
 	@# sqlc output is not ours to cover, and it drags the number down by ~1.3 points.
 	@awk 'NR==1 || $$0 !~ /\/dbgen\//' coverage.out > coverage.real.out
@@ -102,18 +112,19 @@ cover:
 
 ## lint: go vet plus golangci-lint (fails if the linter is missing; `make tools` installs it)
 lint:
-	go vet ./...
+	go vet ./cmd/... ./internal/... ./db/...
 	@if [ -z "$(GOLANGCI_LINT)" ]; then \
 		echo "golangci-lint is not installed; CI pins $(GOLANGCI_LINT_VERSION)."; \
 		echo "install it with: make tools"; \
 		exit 1; \
 	fi
-	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run ./cmd/... ./internal/... ./db/...
 
 ## tools: install the pinned developer tools (golangci-lint, sqlc)
 tools:
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-	@echo "golangci-lint $(GOLANGCI_LINT_VERSION) installed to $$(go env GOPATH)/bin"
+	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+	@echo "golangci-lint $(GOLANGCI_LINT_VERSION) and sqlc $(SQLC_VERSION) installed to $$(go env GOPATH)/bin"
 
 ## verify: everything CI runs, in the order it runs it
 verify: verify-sqlc lint test-all
@@ -170,6 +181,6 @@ web-build:
 clean:
 	rm -rf $(BIN) coverage.out
 
-.PHONY: help generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
-        test test-integration test-all cover lint fmt hooks tidy docker-up docker-down clean \
+.PHONY: help setup generate verify-sqlc migrate-up migrate-down migrate-status run seed build \
+        test test-integration test-all cover lint tools fmt hooks tidy docker-up docker-down clean \
         license-key web-install web-dev web-mock web-check web-build

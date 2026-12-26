@@ -8,7 +8,7 @@ Status: **server routes and deployment implemented, no release published yet.** 
 enables public `GET`/`HEAD` routes for `latest.json` and the versioned artifacts, and compose
 mounts `./updates` read-only. The endpoint is still the existing API host over plain HTTP (§4),
 no signed release has been published, and the §7 end-to-end checklist has not been run. See
-`docs/OPEN-ITEMS.md` entry **B16**.
+`docs/OPEN-ITEMS.md` entry **B16** in the `relay-pos` repository.
 
 ---
 

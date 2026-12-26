@@ -18,7 +18,7 @@ import (
 	"gitlab.com/pos-system3031735/server/internal/usecase"
 )
 
-const specFile = "api/openapi.yaml"
+const specFile = "docs/openapi.yaml"
 
 func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.Deps, *postgres.DB, error) {
 	dbx := postgres.New(pool)

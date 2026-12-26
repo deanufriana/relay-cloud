@@ -1,17 +1,25 @@
 # AGENTS.md — working guide for coding agents
 
-Go 1.27 + PostgreSQL POS backend. Hexagonal: `http handler → usecase → repository interface → postgres`. Money is integer rupiah. Full spec in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md).
+Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the RelayPOS web portal and landing page (`web/`, Vue 3 + Vite+ + Tailwind v4 + `shadcn-vue`). Backend is hexagonal: `http handler → usecase → repository interface → postgres`. Money is integer rupiah. Full backend spec in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md).
+
+## Canonical naming glossary
+
+- **RelayPOS** is the product brand (legacy code, Go module `gitlab.com/pos-system3031735/server`, DB name `senjapos`, and JWT issuer `senjapos` stay as-is — do not rename unless explicitly asked).
+- **`relay-cloud`** is this monorepo (formerly `server`).
+- **`web/`** is the Vue 3 web portal & landing page (formerly `apps/web-portal`).
+- **`relay-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
 
 ## Read before you change anything
 
 | Read                                             | For                                                                                |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | [`README.md`](README.md)                         | The rules the code enforces, and all 21 documented PRD deviations                  |
+| [`docs/README.md`](docs/README.md)               | Index of every file in `docs/` with authority level and lifecycle status           |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §6  | Business rules — normative. Code comments cite `§N.M`, so match that when you edit |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §14 | Definition of Done, 15 items — the per-endpoint checklist                          |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §15 | Decision log                                                                       |
 | [`docs/openapi.yaml`](docs/openapi.yaml)         | HTTP contract and schema specifications                                            |
-| [`.agents/rules/`](.agents/rules)                | Agent rules: code organization, clean architecture, and ask-before-assuming        |
+| [`.agents/rules/`](.agents/rules)                | Agent rules: code organization, clean architecture, ask-before-assuming, `web/`    |
 
 **The PRD wins over your intuition, and the code wins over the PRD where a deviation is registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
 
@@ -22,6 +30,7 @@ Coding agents must review and strictly follow the workspace rules:
 - [`.agents/rules/code-organization.md`](.agents/rules/code-organization.md): Hexagonal architecture, layer boundaries ([`internal/architecture/layering_test.go`](internal/architecture/layering_test.go)), package layout, single composition root ([`internal/app/app.go`](internal/app/app.go)), and testing conventions.
 - [`.agents/rules/no-backward-compatibility.md`](.agents/rules/no-backward-compatibility.md): No compatibility shims or legacy aliases, strict RFC 7807 `problem+json` contracts, single writers for stock/money, and clean deprecation cleanup.
 - [`.agents/rules/ask-before-assuming.md`](.agents/rules/ask-before-assuming.md): Guidance for when to stop and ask vs when to proceed, PRD deviations, financial invariant handling, and verification checklist.
+- [`.agents/rules/web-frontend.md`](.agents/rules/web-frontend.md): Vue 3 + Vite+ (`vp`) + `shadcn-vue` conventions, API contract rules, and verification checklist for `web/`.
 
 ---
 
@@ -37,6 +46,10 @@ make tools              # install the pinned golangci-lint
 make generate           # regenerate dbgen after editing db/queries/*.sql
 make verify-sqlc        # CI's staleness check
 make run                # start API server locally
+make web-dev            # start Relay web dev server (proxies /api to :8080)
+make web-mock           # start Relay web dev server in mock mode (no DB needed)
+make web-check          # web lint/format, vue-tsc type-check, and unit tests
+make web-build          # production SSG prerendered web build
 ```
 
 `make test` needs no database. `make test-integration` needs Docker, or a `TEST_DATABASE_URL`
@@ -213,3 +226,8 @@ QRIS is _not_ dead code and must not be deleted again: it is modelled as
 
 Schema tables `cash_sessions`, `invoice_counters`, `number_blocks` and `expenses` have no
 queries yet. **This is phase-4/6 work the PRD mandates, not bloat** — leave them alone.
+
+`config.Sync` fields (`SYNC_FEED_GRACE`, `SYNC_CHANGE_LIMIT`, `SYNC_CHANGE_LIMIT_MAX`,
+`INVOICE_BLOCK_SIZE`, `INVOICE_BLOCK_SIZE_MIN`, `INVOICE_BLOCK_SIZE_MAX`) are still defined and
+validated in `internal/config/config.go` with zero production readers (leftover from the
+scoped-down §7 delta sync). Do not wire them up unless implementing delta sync / invoice blocks.

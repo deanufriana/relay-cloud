@@ -2,7 +2,7 @@
 
 ## Core Principle
 
-When improving, refactoring, or updating features, architecture, types, routes, queries, or database tables in **SenjaPOS Server**, **do not introduce or maintain backward-compatibility shims, legacy fallback layers, or defensive heuristic crutches**.
+When improving, refactoring, or updating features, architecture, types, routes, queries, or database tables in **RelayPOS Cloud (`relay-cloud`)**, **do not introduce or maintain backward-compatibility shims, legacy fallback layers, or defensive heuristic crutches**.
 
 Always prefer a **clean break and complete realignment** of all affected code across the repository.
 
@@ -13,7 +13,7 @@ Always prefer a **clean break and complete realignment** of all affected code ac
 ### 1. No Compatibility Shims or Legacy Aliases
 - Do not maintain deprecated query parameters, dual routing paths (e.g. supporting both `/api/v1/old-endpoint` and `/api/v1/new-endpoint`), or alias exports for old patterns.
 - When an interface, DTO, domain struct, or repository signature changes, update all consumers, implementations, and mocks across the codebase directly.
-- Do not leave deprecated struct fields marked with `deprecated` tags or keep duplicate handler parameters to support older clients unless explicitly mandated by a documented API deprecation window in `PRD-BACKEND.md`.
+- Do not leave deprecated struct fields marked with `deprecated` tags or keep duplicate handler parameters to support older clients unless explicitly mandated by a documented API deprecation window in `docs/PRD-BACKEND.md`.
 
 ### 2. No Loose Heuristic Fallbacks or Silent Coercions
 - Do not write defensive regexes, loose string parsers, or silent fallback heuristics to tolerate malformed inputs when an exact typed contract exists.
@@ -24,7 +24,7 @@ Always prefer a **clean break and complete realignment** of all affected code ac
 - Never silently coerce unknown currency formats, tax rates, or dates. Money is integer rupiah, tax is basis points, and `business_date` is resolved to the store's calendar day via `ResolveBusinessDate`.
 
 ### 3. Dedicated Route & OpenAPI Contract Alignment
-- Every HTTP endpoint must have an exact entry in [`api/openapi.yaml`](file:///Users/deanufriana/Project/casier/server/api/openapi.yaml) and matching route registration in [`internal/adapter/http/router.go`](file:///Users/deanufriana/Project/casier/server/internal/adapter/http/router.go).
+- Every HTTP endpoint must have an exact entry in [`docs/openapi.yaml`](../../docs/openapi.yaml) and matching route registration in [`internal/adapter/http/router.go`](../../internal/adapter/http/router.go).
 - Maintain route ordering strictly: static and export paths must precede parameterized paths (e.g., `/products/export` before `/products/:id`; `/transactions/checkout` and `/transactions/export` before `/transactions/:id`).
 - Idempotency key endpoint templates must use canonical route templates (`"POST /transactions/checkout"`), never paths with concrete IDs.
 
