@@ -34,9 +34,6 @@ func TestLoadAcceptsMinimalValidEnv(t *testing.T) {
 	if cfg.Auth.BcryptCost != 12 {
 		t.Errorf("bcrypt cost = %d, want 12 (§11.2)", cfg.Auth.BcryptCost)
 	}
-	if cfg.Sync.BlockSize != 1000 {
-		t.Errorf("invoice block size = %d, want 1000 (§7.3)", cfg.Sync.BlockSize)
-	}
 	if cfg.Sync.CredentialTTL != 8760*time.Hour {
 		t.Errorf("offline credential TTL = %s, want 8760h (§7.8)", cfg.Sync.CredentialTTL)
 	}
@@ -74,9 +71,6 @@ func TestValidateRejectsWeakJWTSecret(t *testing.T) {
 	cfg.Auth.AccessTTL = 24 * time.Hour
 	cfg.Auth.RefreshTTL = 720 * time.Hour
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
-	cfg.Sync.FeedGrace = 60 * time.Second
-	cfg.Sync.BlockSizeMin = 100
-	cfg.Sync.BlockSizeMax = 5000
 
 	err := cfg.Validate()
 	if err == nil {
@@ -104,16 +98,6 @@ func TestValidateRejectsRefreshLongerThanCredential(t *testing.T) {
 
 	if err := cfg.Validate(); err == nil {
 		t.Error("refresh TTL must be shorter than the device credential TTL")
-	}
-}
-
-// §7.4.1
-func TestValidateRejectsZeroSyncGrace(t *testing.T) {
-	cfg := validConfig()
-	cfg.Sync.FeedGrace = 0
-
-	if err := cfg.Validate(); err == nil {
-		t.Error("SYNC_FEED_GRACE must be at least a second")
 	}
 }
 
@@ -158,12 +142,6 @@ func validConfig() Config {
 	cfg.Auth.AccessTTL = 24 * time.Hour
 	cfg.Auth.RefreshTTL = 720 * time.Hour
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
-	cfg.Sync.FeedGrace = 60 * time.Second
-	cfg.Sync.BlockSize = 1000
-	cfg.Sync.BlockSizeMin = 100
-	cfg.Sync.BlockSizeMax = 5000
-	cfg.Sync.ChangeLimit = 500
-	cfg.Sync.ChangeLimitMax = 1000
 	cfg.Storage.Driver = "local"
 	return cfg
 }

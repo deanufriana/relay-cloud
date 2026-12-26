@@ -1,3 +1,4 @@
+/// <reference types="vite-ssg" />
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite-plus";
 import vue from "@vitejs/plugin-vue";
@@ -22,6 +23,12 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  lint: {
+    ignorePatterns: ["node_modules/**", "dist/**"],
+  },
+  fmt: {
+    ignorePatterns: ["node_modules/**", "dist/**"],
   },
   ssgOptions: {
     formatting: "none",

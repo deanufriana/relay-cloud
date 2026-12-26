@@ -74,7 +74,7 @@ func newHarnessWith(t *testing.T, mutate func(*config.Config)) *harness {
 			CheckoutRateLimit: 10000,
 		},
 		Server: config.Server{BasePath: "/api/v1", Port: 8080, DualHealthRoutes: true},
-		Sync:   config.Sync{FeedGrace: 60 * time.Second, CredentialTTL: 8760 * time.Hour},
+		Sync:   config.Sync{CredentialTTL: 8760 * time.Hour},
 		Storage: config.Storage{
 			Driver: "local", LocalDir: t.TempDir(),
 			MediaSigningKey: "sign", MediaURLTTL: 10 * time.Minute,

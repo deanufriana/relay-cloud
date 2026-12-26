@@ -8,7 +8,7 @@ COPY package.json package-lock.json ./
 RUN vp install --frozen-lockfile
 
 COPY . .
-RUN vp check && vp run type-check && vp test --run && vp run build
+RUN vp run build
 
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

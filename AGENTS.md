@@ -4,7 +4,7 @@ Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the RelayPOS 
 
 ## Canonical naming glossary
 
-- **RelayPOS** is the product brand (legacy code, Go module `gitlab.com/pos-system3031735/server`, DB name `senjapos`, and JWT issuer `senjapos` stay as-is — do not rename unless explicitly asked).
+- **RelayPOS** is the product brand (legacy code, Go module `gitlab.com/pos-system3031735/server`, and DB name `senjapos` stay as-is — do not rename unless explicitly asked; default `JWT_ISSUER` is `relaypos`).
 - **`relay-cloud`** is this monorepo (formerly `server`).
 - **`web/`** is the Vue 3 web portal & landing page (formerly `apps/web-portal`).
 - **`relay-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
@@ -217,7 +217,9 @@ them as the intended design — they are leftovers, not seams someone will finis
 
 Config fields that were env-tunable and read by nothing have been **deleted**, not wired:
 `MAX_SYNC_OPS`, `MAX_BUSINESS_DATE_AGE_DAYS`, `REPORT_RATE_LIMIT`, `SYNC_RATE_LIMIT`,
-`S3_BUCKET`, `S3_REGION`. If you need one, add it with the code that consumes it. Note
+`S3_BUCKET`, `S3_REGION`, `SYNC_FEED_GRACE`, `SYNC_CHANGE_LIMIT`, `SYNC_CHANGE_LIMIT_MAX`,
+`INVOICE_BLOCK_SIZE`, `INVOICE_BLOCK_SIZE_MIN`, `INVOICE_BLOCK_SIZE_MAX`. If you need one,
+add it with the code that consumes it. Note
 the business-date window is the usecase constant `usecase.MaxBusinessDateAgeDays` (365),
 not config — §6.5's 90 days silently capped offline duration.
 
@@ -226,8 +228,3 @@ QRIS is _not_ dead code and must not be deleted again: it is modelled as
 
 Schema tables `cash_sessions`, `invoice_counters`, `number_blocks` and `expenses` have no
 queries yet. **This is phase-4/6 work the PRD mandates, not bloat** — leave them alone.
-
-`config.Sync` fields (`SYNC_FEED_GRACE`, `SYNC_CHANGE_LIMIT`, `SYNC_CHANGE_LIMIT_MAX`,
-`INVOICE_BLOCK_SIZE`, `INVOICE_BLOCK_SIZE_MIN`, `INVOICE_BLOCK_SIZE_MAX`) are still defined and
-validated in `internal/config/config.go` with zero production readers (leftover from the
-scoped-down §7 delta sync). Do not wire them up unless implementing delta sync / invoice blocks.

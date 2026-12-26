@@ -1,24 +1,25 @@
-# Local development stack (PRD §3). `docker compose up` brings up Postgres 16 and the API.
+# Local development stack (PRD §3). `docker compose up` brings up Postgres 18 and the API.
 #
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-pos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-senjapos}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       # Deterministic collation so ORDER BY matches what the reports assume.
       POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
     ports:
       - 5432:5432
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PG 18+ stores data under /var/lib/postgresql/<major>/docker.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-pos} -d ${POSTGRES_DB:-senjapos}",
+          "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}",
         ]
       interval: 3s
       timeout: 3s
@@ -36,8 +37,11 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_VERSION: ${APP_VERSION:-dev}
       PORT: ${PORT:-8080}
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
-      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-32-chars}
+      DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-relaypos}
+      LICENSE_SIGNING_KEY: ${LICENSE_SIGNING_KEY:-}
+      LICENSE_REQUIRED: ${LICENSE_REQUIRED:-}
       MIGRATE_ON_BOOT: "true"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
@@ -52,7 +56,7 @@ services:
       # container only reads them. Empty disables the /updates routes.
       UPDATE_DIR: ${UPDATE_DIR-/app/data/updates}
     ports:
-      - "${PORT}:${PORT}"
+      - "${PORT:-8080}:${PORT:-8080}"
     volumes:
       - media:/app/data/media
       # Read-only on purpose: the API serves releases, it never writes them.

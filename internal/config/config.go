@@ -69,7 +69,7 @@ type Database struct {
 type Auth struct {
 	// HS256 (§11.2).
 	JWTSecret  string        `env:"JWT_SECRET" envRequired:"true"`
-	Issuer     string        `env:"JWT_ISSUER" envDefault:"senjapos"`
+	Issuer     string        `env:"JWT_ISSUER" envDefault:"relaypos"`
 	AccessTTL  time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"24h"`
 	RefreshTTL time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
 	ResetTTL   time.Duration `env:"RESET_TOKEN_TTL" envDefault:"30m"`
@@ -99,14 +99,7 @@ type Limits struct {
 }
 
 type Sync struct {
-	// §7.4.1 grace window so late-committing lower server_seq rows are not skipped.
-	FeedGrace      time.Duration `env:"SYNC_FEED_GRACE" envDefault:"60s"`
-	ChangeLimit    int           `env:"SYNC_CHANGE_LIMIT" envDefault:"500"`
-	ChangeLimitMax int           `env:"SYNC_CHANGE_LIMIT_MAX" envDefault:"1000"`
-	BlockSize      int           `env:"INVOICE_BLOCK_SIZE" envDefault:"1000"` // §7.3
-	BlockSizeMin   int           `env:"INVOICE_BLOCK_SIZE_MIN" envDefault:"100"`
-	BlockSizeMax   int           `env:"INVOICE_BLOCK_SIZE_MAX" envDefault:"5000"`
-	CredentialTTL  time.Duration `env:"OFFLINE_CREDENTIAL_TTL" envDefault:"8760h"` // 365d (§7.8)
+	CredentialTTL time.Duration `env:"OFFLINE_CREDENTIAL_TTL" envDefault:"8760h"` // 365d (§7.8)
 }
 
 type CORS struct {
@@ -158,15 +151,6 @@ func (c *Config) Validate() error {
 		c.Auth.AllowRegistration = false
 		c.Auth.AllowRegistrationWhenNoStores = true
 	}
-	if c.Sync.FeedGrace < time.Second {
-		problems = append(problems, "SYNC_FEED_GRACE must be >= 1s to be a real cursor-safety lag")
-	}
-	if c.Sync.BlockSizeMin > c.Sync.BlockSize || c.Sync.BlockSize > c.Sync.BlockSizeMax {
-		problems = append(problems, "INVOICE_BLOCK_SIZE must lie within its min/max bounds")
-	}
-	if c.ChangeLimitMax() < c.Sync.ChangeLimit {
-		problems = append(problems, "SYNC_CHANGE_LIMIT must not exceed SYNC_CHANGE_LIMIT_MAX")
-	}
 	switch c.Storage.Driver { // §5.4: local only in v1
 	case "local":
 	case "s3":
@@ -189,8 +173,6 @@ func (c *Config) Validate() error {
 	}
 	return nil
 }
-
-func (c *Config) ChangeLimitMax() int { return c.Sync.ChangeLimitMax }
 
 // registrationConfigured treats empty string as unset (common with compose/containers).
 func (a Auth) registrationConfigured() bool {
