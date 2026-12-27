@@ -120,13 +120,7 @@ const platforms = computed(() => {
                 Unduh {{ platform.name }}
               </Button>
             </a>
-            <a
-              v-else
-              :href="brand.supportWhatsapp"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="block"
-            >
+            <a v-else :href="`mailto:${brand.supportEmail}`" class="block">
               <Button variant="outline" class="w-full" :disabled="loading">
                 {{ loading ? "Memeriksa rilis..." : "Minta Installer" }}
               </Button>

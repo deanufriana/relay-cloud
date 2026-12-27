@@ -98,7 +98,7 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
           <KeyRound class="h-4 w-4" />
           Redeem Kode Lisensi
         </Button>
-        <a :href="brand.supportWhatsapp" target="_blank" rel="noopener noreferrer">
+        <a :href="`mailto:${brand.supportEmail}`">
           <Button variant="outline">Ajukan Upgrade Paket</Button>
         </a>
       </div>

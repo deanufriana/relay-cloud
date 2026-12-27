@@ -64,13 +64,8 @@ const faqItems: FaqItem[] = [
           <p class="text-sm text-muted-foreground">
             Tim kami siap membantu konsultasi hardware, paket Beli Putus, maupun migrasi cabang.
           </p>
-          <a
-            :href="brand.supportWhatsapp"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-block"
-          >
-            <Button variant="outline">Hubungi via WhatsApp</Button>
+          <a :href="`mailto:${brand.supportEmail}`" class="inline-block">
+            <Button variant="outline">Hubungi via Email ({{ brand.supportEmail }})</Button>
           </a>
         </div>
       </div>

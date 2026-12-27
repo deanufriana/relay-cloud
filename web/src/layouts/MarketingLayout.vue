@@ -168,16 +168,6 @@ const navLinks = [
             <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">Dukungan</h3>
             <ul class="space-y-2 text-sm text-muted-foreground">
               <li>
-                <a
-                  :href="brand.supportWhatsapp"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="hover:text-foreground"
-                >
-                  WhatsApp Sales
-                </a>
-              </li>
-              <li>
                 <a :href="`mailto:${brand.supportEmail}`" class="hover:text-foreground">
                   {{ brand.supportEmail }}
                 </a>

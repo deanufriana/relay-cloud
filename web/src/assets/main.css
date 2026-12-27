@@ -51,6 +51,12 @@
   --primary-soft: oklch(0.26 0.055 258);
 }
 
+/* Keep brand-blue buttons intact while making primary-colored text/icons white in dark mode */
+.dark .text-primary,
+.dark .hover\:text-primary:hover {
+  color: var(--foreground);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
