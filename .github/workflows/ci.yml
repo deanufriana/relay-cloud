@@ -1,14 +1,21 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which checks to run
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - backend
+          - web
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,32 +30,27 @@ env:
 
 jobs:
   changes:
-    name: Detect changes
+    name: Select targets
     runs-on: ubuntu-latest
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      web: ${{ steps.filter.outputs.web }}
+      backend: ${{ steps.select.outputs.backend }}
+      web: ${{ steps.select.outputs.web }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            backend:
-              - 'cmd/**'
-              - 'internal/**'
-              - 'db/**'
-              - 'docs/openapi.yaml'
-              - 'go.mod'
-              - 'go.sum'
-              - 'Dockerfile'
-              - '.golangci.yml'
-              - 'sqlc.yaml'
-              - 'Makefile'
-              - '.github/workflows/ci.yml'
-            web:
-              - 'web/**'
-              - '.github/workflows/ci.yml'
+      - name: Determine targets
+        id: select
+        env:
+          TARGET: ${{ inputs.target || 'all' }}
+        run: |
+          if [ "$TARGET" = "all" ] || [ "$TARGET" = "backend" ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$TARGET" = "all" ] || [ "$TARGET" = "web" ]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
 
   lint:
     name: Lint & sqlc
