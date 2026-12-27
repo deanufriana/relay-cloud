@@ -21,6 +21,7 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError, isMockMode, resolveMediaUrl } from "@/lib/api";
+import { compressImageFile } from "@/lib/compressImage";
 import { brand } from "@/config/brand";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/utils";
 import type {
@@ -246,8 +247,9 @@ async function uploadImage(product: ProductDTO, event: Event) {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
+  const compressed = await compressImageFile(file);
   const fd = new FormData();
-  fd.append("image", file);
+  fd.append("file", compressed);
   try {
     await auth.api(`/products/${product.id}/image`, { method: "POST", body: fd });
     toast.success("Gambar produk diperbarui.");

@@ -3,11 +3,17 @@ package handler
 import (
 	"bytes"
 	"cmp"
+	"image"
+	_ "image/gif"
+	"image/jpeg"
+	_ "image/png"
 	"io"
 	"path"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 
 	"relay-cloud/internal/adapter/http/dto"
 	"relay-cloud/internal/adapter/http/middleware"
@@ -15,6 +21,12 @@ import (
 	"relay-cloud/internal/platform/httpx"
 	"relay-cloud/internal/platform/storage"
 	"relay-cloud/internal/usecase"
+)
+
+const (
+	maxProductImageDim    = 800
+	maxProductImagePixels = 25_000_000
+	productJPEGQuality    = 85
 )
 
 // ImageHandler serves product image uploads (deviation from §9; see README).
@@ -82,6 +94,8 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		return
 	}
 
+	data, ext = compressImage(data, ext)
+
 	// Key derives from product id, never client filename.
 	key := path.Join(h.prefix, id.String()+ext)
 	if err := h.store.Put(ctx, key, bytes.NewReader(data)); err != nil {
@@ -127,6 +141,62 @@ func signProductImages(items []dto.ProductResponse, urlFor func(string) string) 
 		items[i].ImageURL = resolveImageURL(items[i].ImageURL, urlFor)
 	}
 	return items
+}
+
+// compressImage downscales images larger than maxProductImageDim and re-encodes
+// as JPEG. If decoding fails (e.g. a truncated stream) or if the original is
+// already within bounds and smaller, the original bytes and extension are kept.
+func compressImage(data []byte, ext string) ([]byte, string) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return data, ext
+	}
+	// Reject decompression bombs before allocating the full pixel buffer.
+	if int64(cfg.Width)*int64(cfg.Height) > maxProductImagePixels {
+		return data, ext
+	}
+
+	dstW, dstH := fitWithin(cfg.Width, cfg.Height, maxProductImageDim)
+	resized := dstW != cfg.Width || dstH != cfg.Height
+
+	// Never re-encode already-sized lossy formats (avoids double compression from client uploads).
+	if !resized && (ext == ".webp" || ext == ".jpg") {
+		return data, ext
+	}
+
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return data, ext
+	}
+	bounds := src.Bounds()
+
+	// Composite onto white so transparent PNG/WebP backgrounds do not turn black in JPEG.
+	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	if resized {
+		draw.CatmullRom.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+	} else {
+		draw.Draw(dst, dst.Bounds(), src, bounds.Min, draw.Over)
+	}
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: productJPEGQuality}); err != nil {
+		return data, ext
+	}
+	if !resized && buf.Len() >= len(data) {
+		return data, ext
+	}
+	return buf.Bytes(), ".jpg"
+}
+
+func fitWithin(w, h, maxDim int) (int, int) {
+	if w <= maxDim && h <= maxDim {
+		return w, h
+	}
+	if w >= h {
+		return maxDim, max(1, (h*maxDim+w/2)/w)
+	}
+	return max(1, (w*maxDim+h/2)/h), maxDim
 }
 
 // DetectImageExtension sniffs magic bytes; SVG is excluded to prevent script hosting.

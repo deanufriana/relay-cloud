@@ -1,6 +1,13 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/binary"
+	"hash/crc32"
+	"image"
+	"image/color" //nolint:misspell // Go standard library package name
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -102,4 +109,98 @@ func TestResolveImageURL(t *testing.T) {
 		require.Equal(t, tc.want, resolveImageURL(tc.raw, signer))
 	}
 	require.Equal(t, "products/abc.jpg", resolveImageURL("products/abc.jpg", nil))
+}
+
+func TestFitWithin(t *testing.T) {
+	tests := []struct {
+		w, h, maxDim int
+		wantW, wantH int
+	}{
+		{200, 150, 512, 200, 150},
+		{512, 512, 512, 512, 512},
+		{1024, 512, 512, 512, 256},
+		{512, 1024, 512, 256, 512},
+		{1000, 1, 512, 512, 1},
+	}
+	for _, tc := range tests {
+		gotW, gotH := fitWithin(tc.w, tc.h, tc.maxDim)
+		require.Equal(t, tc.wantW, gotW)
+		require.Equal(t, tc.wantH, gotH)
+	}
+}
+
+func TestCompressImageResizesLargePNGToJPEG(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 1600, 1200))
+	for y := range 1200 {
+		for x := range 1600 {
+			n := (x*73 + y*151 + x*y) % 256
+			src.Set(x, y, color.RGBA{R: uint8(n), G: uint8((n + x) % 256), B: uint8((n + y) % 256), A: 255}) //nolint:misspell // stdlib identifier
+		}
+	}
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, src))
+
+	out, ext := compressImage(buf.Bytes(), ".png")
+	require.Equal(t, ".jpg", ext)
+	require.Less(t, len(out), buf.Len())
+
+	decoded, format, err := image.Decode(bytes.NewReader(out))
+	require.NoError(t, err)
+	require.Equal(t, "jpeg", format)
+	require.Equal(t, 800, decoded.Bounds().Dx())
+	require.Equal(t, 600, decoded.Bounds().Dy())
+}
+
+func TestCompressImageSkipsAlreadySizedJPEG(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	var buf bytes.Buffer
+	require.NoError(t, jpeg.Encode(&buf, src, &jpeg.Options{Quality: 95}))
+
+	out, ext := compressImage(buf.Bytes(), ".jpg")
+	require.Equal(t, ".jpg", ext)
+	require.Equal(t, buf.Bytes(), out, "must not re-encode already-sized JPEG")
+}
+
+func TestCompressImageSkipsDecompressionBomb(t *testing.T) {
+	// Build a minimal PNG signature + IHDR claiming 20000x20000 pixels (1.6 GB RGBA).
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:4], 20000)
+	binary.BigEndian.PutUint32(ihdr[4:8], 20000)
+	ihdr[8] = 8 // bit depth
+	ihdr[9] = 6 // RGBA
+
+	var buf bytes.Buffer
+	buf.WriteString("\x89PNG\r\n\x1a\n")
+	_ = binary.Write(&buf, binary.BigEndian, uint32(len(ihdr)))
+	buf.WriteString("IHDR")
+	buf.Write(ihdr)
+	_ = binary.Write(&buf, binary.BigEndian, crc32.ChecksumIEEE(append([]byte("IHDR"), ihdr...)))
+
+	out, ext := compressImage(buf.Bytes(), ".png")
+	require.Equal(t, ".png", ext)
+	require.Equal(t, buf.Bytes(), out, "must reject oversized pixel count via DecodeConfig without allocating")
+}
+
+func TestCompressImageFallsBackOnTruncatedHeader(t *testing.T) {
+	raw := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x00}, 32)...)
+	out, ext := compressImage(raw, ".png")
+	require.Equal(t, ".png", ext)
+	require.Equal(t, raw, out)
+}
+
+func TestCompressImageFlattensTransparencyToWhite(t *testing.T) {
+	// Fully transparent 1000x1000 PNG should decode as near-white after JPEG encoding.
+	src := image.NewNRGBA(image.Rect(0, 0, 1000, 1000))
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, src))
+
+	out, ext := compressImage(buf.Bytes(), ".png")
+	require.Equal(t, ".jpg", ext)
+
+	decoded, _, err := image.Decode(bytes.NewReader(out))
+	require.NoError(t, err)
+	r, g, b, _ := decoded.At(0, 0).RGBA()
+	require.Greater(t, r>>8, uint32(250))
+	require.Greater(t, g>>8, uint32(250))
+	require.Greater(t, b>>8, uint32(250))
 }
