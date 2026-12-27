@@ -1,4 +1,4 @@
-# RelayPOS Cloud (`relay-cloud`)
+# Tunaique Cloud (`tunaique-cloud`)
 
 Go + PostgreSQL backend (`cmd/`, `internal/`, `db/`) and Vue 3 web portal/landing page (`web/`).
 The full backend specification lives in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md); the HTTP
@@ -23,7 +23,7 @@ export/test gaps — are collected in
 | Stores, store profile, invoice-template guards | done |
 | Users and store memberships, RBAC | done |
 | Health, readiness, metrics, signed media | done |
-| Desktop updater: public `latest.json` + immutable versioned artifacts | desktop releases use GitHub Releases (`relay-pos-releases`); optional Go `UPDATE_DIR` static route remains off by default |
+| Desktop updater: public `latest.json` + immutable versioned artifacts | desktop releases use GitHub Releases (`tunaique-releases`); optional Go `UPDATE_DIR` static route remains off by default |
 | Categories and units CRUD (§9.4) | done |
 | Products CRUD, low stock, delete, stock ledger (§9.5) | done |
 | Stock adjust through the ledger, with idempotency (§9.5) | done |
@@ -85,7 +85,7 @@ cmd/superadmin   CLI to grant/revoke super_admin flag on a user
 docs/            openapi.yaml (contract), PRDs, design system, backlog
 db/migrations    0001_init.up.sql / .down.sql through 0009_*
 db/queries       sqlc queries, one file per domain
-web/             RelayPOS web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
+web/             Tunaique web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
 internal/
   adapter/http Gin router, hand-written middleware, DTOs, problem+json
   adapter/postgres sqlc-backed repositories
@@ -115,8 +115,8 @@ Dependencies point one way: `http handler → usecase → repository interface �
 | `make verify` | runs `verify-sqlc`, `lint`, and `test-all` (unit + integration); CI also runs `gofmt -l`, `govulncheck`, and `web_check` (`make web-check` + `make web-build`) |
 | `make cover` | combined coverage summary, generated sqlc code excluded |
 | `make build` | binaries into `./bin` |
-| `make web-dev` | start Relay web dev server (proxies `/api` to `:8080`) |
-| `make web-mock` | start Relay web dev server in mock mode (no DB needed) |
+| `make web-dev` | start Tunaique web dev server (proxies `/api` to `:8080`) |
+| `make web-mock` | start Tunaique web dev server in mock mode (no DB needed) |
 | `make web-check` | web lint/format check, `vue-tsc` type-check, and unit tests |
 | `make web-build` | production SSG prerendered web build |
 
@@ -209,8 +209,8 @@ Two more PRD gaps worth naming, resolved rather than ignored:
 ## Portal enablement
 
 Phases A (contract and tenant scope), B (live signup and trial), C (Super Admin tenant and licence
-management), D (reporting), and Phase E browser-safe refresh cookies (`HttpOnly` `relay_refresh` +
-double-submit `relay_csrf` / `X-CSRF-Token`) are implemented. Remaining hardening items (mail
+management), D (reporting), and Phase E browser-safe refresh cookies (`HttpOnly` `tunaique_refresh` +
+double-submit `tunaique_csrf` / `X-CSRF-Token`) are implemented. Remaining hardening items (mail
 provider for `/auth/forgot-password` and rollout feature flags) are tracked in
 [`docs/plan/ENGINEERING-BACKLOG.md`](docs/plan/ENGINEERING-BACKLOG.md).
 

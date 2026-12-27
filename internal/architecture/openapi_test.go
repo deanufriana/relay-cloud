@@ -11,10 +11,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	httpapi "relay-cloud/internal/adapter/http"
-	"relay-cloud/internal/adapter/http/handler"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/httpx"
+	httpapi "tunaique-cloud/internal/adapter/http"
+	"tunaique-cloud/internal/adapter/http/handler"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/httpx"
 )
 
 // specPath is the SOURCE of the contract: `docs/openapi.yaml`. The Dockerfile copies it to

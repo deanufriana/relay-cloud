@@ -18,16 +18,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 
-	"relay-cloud/internal/adapter/http/dto"
-	"relay-cloud/internal/adapter/http/middleware"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/dto"
+	"tunaique-cloud/internal/adapter/http/middleware"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/usecase"
 )
 
 const (
-	CookieRefreshToken = "relay_refresh"
-	CookieCSRFToken    = "relay_csrf"
+	CookieRefreshToken = "tunaique_refresh"
+	CookieCSRFToken    = "tunaique_csrf"
 	HeaderCSRFToken    = "X-CSRF-Token"
 )
 

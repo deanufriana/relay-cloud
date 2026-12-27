@@ -7,7 +7,7 @@ const isDark = useDark({
   attribute: "class",
   valueDark: "dark",
   valueLight: "",
-  storageKey: "relay.theme",
+  storageKey: "tunaique.theme",
 });
 const toggleDark = useToggle(isDark);
 

@@ -1,6 +1,6 @@
 # Web Frontend Rules (`web/`)
 
-Conventions for working on the **RelayPOS Web** portal and landing page inside `web/` of `relay-cloud`.
+Conventions for working on the **Tunaique Web** portal and landing page inside `web/` of `tunaique-cloud`.
 
 ---
 

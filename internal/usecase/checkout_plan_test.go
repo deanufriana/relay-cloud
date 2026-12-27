@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/money"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/repository"
 )
 
 // The §6.1 pricing step, exercised without a database. Every case here is a decision that

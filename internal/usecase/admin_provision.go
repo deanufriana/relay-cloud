@@ -8,10 +8,10 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/pkg/validation"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/pkg/validation"
+	"tunaique-cloud/internal/repository"
 )
 
 // ProvisionTenant creates a tenant for an assisted or offline sale (BR-003).

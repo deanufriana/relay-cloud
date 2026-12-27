@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // TxnRepo is the sales ledger (§6.1, §6.2).

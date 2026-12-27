@@ -16,13 +16,13 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/adapter/postgres"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/db"
-	"relay-cloud/internal/platform/logger"
-	"relay-cloud/internal/repository"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/postgres"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/db"
+	"tunaique-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/repository"
+	"tunaique-cloud/internal/usecase"
 )
 
 const demoPassword = "senja1234"

@@ -9,8 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInput) (*AuthResult, error) {

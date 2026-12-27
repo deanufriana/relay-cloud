@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/usecase"
 )
 
 type stubAuth struct {

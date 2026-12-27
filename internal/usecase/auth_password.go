@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/validation"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/validation"
+	"tunaique-cloud/internal/repository"
 )
 
 // ForgotPassword returns 501 because v1 has no SMTP transport (§3).

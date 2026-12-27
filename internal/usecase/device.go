@@ -9,8 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // RegisterDeviceInput describes a POS terminal registering for offline sync (§9.11).

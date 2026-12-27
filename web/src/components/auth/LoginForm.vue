@@ -42,10 +42,10 @@ watch(showPicker, (val) => {
 });
 
 const mockAccounts = [
-  { email: "owner@relay.id", label: "owner · 2 cabang" },
-  { email: "single@relay.id", label: "owner · 1 cabang" },
-  { email: "siti@relay.id", label: "admin · 1 cabang" },
-  { email: "kasir@relay.id", label: "kasir · ditolak (khusus desktop)" },
+  { email: "owner@tunaique.app", label: "owner · 2 cabang" },
+  { email: "single@tunaique.app", label: "owner · 1 cabang" },
+  { email: "siti@tunaique.app", label: "admin · 1 cabang" },
+  { email: "kasir@tunaique.app", label: "kasir · ditolak (khusus desktop)" },
 ] as const;
 
 function redirectTarget() {
@@ -71,7 +71,7 @@ async function onSubmit() {
       const hasKasirOnly = auth.stores.length > 0;
       await auth.logout();
       error.value = hasKasirOnly
-        ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop RelayPOS."
+        ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop Tunaique."
         : "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
       return;
     }

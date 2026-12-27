@@ -5,8 +5,8 @@ import (
 	"strings"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // StockUsecase handles non-sale stock mutations via StockRepo.ApplyStockChange (§9.5).

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // ValidatePassword is the only validator in this package that returns a

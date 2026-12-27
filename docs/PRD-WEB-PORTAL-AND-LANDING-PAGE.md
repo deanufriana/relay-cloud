@@ -60,7 +60,7 @@ Currently, `casier-app` focuses on being the operational cashier application (De
 ### 3.1 Module 1: Public Marketing Website
 
 #### Purpose
-Introduce RelayPOS, clearly explain Perpetual Offline vs. Online Subscription plans, serve desktop installer downloads, and convert prospective merchants into trial stores.
+Introduce Tunaique, clearly explain Perpetual Offline vs. Online Subscription plans, serve desktop installer downloads, and convert prospective merchants into trial stores.
 
 #### Key Routes & Features
 1. **Hero & Showcase (`/`)**:
@@ -92,7 +92,7 @@ Introduce RelayPOS, clearly explain Perpetual Offline vs. Online Subscription pl
 ### 3.2 Module 2: Super Admin Console (`/internal/ops/*`)
 
 #### Purpose
-Enable internal RelayPOS vendor operations to manage tenants, licenses, seat quotas, and sync health without direct database access or CLI scripts.
+Enable internal Tunaique vendor operations to manage tenants, licenses, seat quotas, and sync health without direct database access or CLI scripts.
 
 #### Key Features
 1. **Tenant & Store Management** (`GET/POST/PATCH /admin/stores*`):
@@ -108,7 +108,7 @@ Enable internal RelayPOS vendor operations to manage tenants, licenses, seat quo
 
 #### Security & Phased Auth
 The Go backend (`internal/adapter/http/router.go`) authenticates `/admin/*` via Bearer JWTs carrying the `isSuperAdmin` claim. There are no `HttpOnly` cookie session or TOTP/MFA endpoints yet:
-- **Phase 1 (Launch)**: Isolated Pinia memory-only token store (never `localStorage`), lazy-loaded async Vite chunk, generic `404` for unauthenticated `/internal/ops/*` visits, plus edge MFA/Zero-Trust protection (Cloudflare Access / Tailscale / IP allowlist) on `ops.relaypos.id`.
+- **Phase 1 (Launch)**: Isolated Pinia memory-only token store (never `localStorage`), lazy-loaded async Vite chunk, generic `404` for unauthenticated `/internal/ops/*` visits, plus edge MFA/Zero-Trust protection (Cloudflare Access / Tailscale / IP allowlist) on `ops.tunaique.app`.
 - **Phase 2 (Hardening)**: Backend TOTP/MFA endpoints and dedicated `HttpOnly; Secure; SameSite=Strict` session cookies (or BFF).
 
 ---

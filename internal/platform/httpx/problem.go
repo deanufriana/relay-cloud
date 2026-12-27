@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // Problem is the RFC 9457 body of §8.2. `code` is the stable machine-readable contract

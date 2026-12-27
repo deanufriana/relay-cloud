@@ -20,8 +20,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/db"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/db"
 )
 
 // testDBURL is shared by every test in the package: one container, one pool.

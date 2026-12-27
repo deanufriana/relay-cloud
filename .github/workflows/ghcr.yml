@@ -31,11 +31,11 @@ jobs:
           - name: api
             context: .
             dockerfile: ./Dockerfile
-            image: ghcr.io/${{ github.repository_owner }}/relay-cloud-api
+            image: ghcr.io/${{ github.repository_owner }}/tunaique-cloud-api
           - name: web
             context: ./web
             dockerfile: ./web/Dockerfile
-            image: ghcr.io/${{ github.repository_owner }}/relay-cloud-web
+            image: ghcr.io/${{ github.repository_owner }}/tunaique-cloud-web
     steps:
       - uses: actions/checkout@v4
 

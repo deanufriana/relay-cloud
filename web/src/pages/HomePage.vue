@@ -27,27 +27,27 @@ const vsCloudRows = [
   {
     situation: "Internet toko putus saat ramai",
     other: "Transaksi tertunda / error",
-    relay: "Tetap melayani tanpa jeda",
+    tunaique: "Tetap melayani tanpa jeda",
   },
   {
     situation: "Telat perpanjang langganan",
     other: "Kasir langsung dikunci",
-    relay: "Tetap jalan di mode lokal",
+    tunaique: "Tetap jalan di mode lokal",
   },
   {
     situation: "Punya 1 toko, tak mau biaya bulanan",
     other: "Wajib langganan tiap bulan",
-    relay: "Tersedia Beli Putus sekali bayar",
+    tunaique: "Tersedia Beli Putus sekali bayar",
   },
   {
     situation: "Kasir lihat harga modal (HPP)",
     other: "Sering bocor / perlu paket mahal",
-    relay: "Otomatis tersembunyi per role",
+    tunaique: "Otomatis tersembunyi per role",
   },
   {
     situation: "Ingin ambil data sendiri",
     other: "Terbatas / dikunci di cloud",
-    relay: "Backup & ekspor JSON/CSV kapan saja",
+    tunaique: "Backup & ekspor JSON/CSV kapan saja",
   },
 ] as const;
 
@@ -386,14 +386,14 @@ TOTAL           85.000</pre>
       </div>
     </section>
 
-    <!-- Comparison: RelayPOS vs Kasir Cloud Biasa -->
+    <!-- Comparison: Tunaique vs Kasir Cloud Biasa -->
     <section class="border-t border-border bg-surface-subtle py-16 md:py-24">
       <div class="mx-auto max-w-5xl px-4 md:px-6 space-y-8">
         <div class="max-w-2xl">
           <h2
             class="text-balance text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-foreground md:text-4xl"
           >
-            RelayPOS vs. Kasir Cloud Biasa
+            Tunaique vs. Kasir Cloud Biasa
           </h2>
           <p class="mt-2 text-muted-foreground">
             Dirancang untuk situasi nyata di toko—bukan hanya saat koneksi internet sempurna.
@@ -417,7 +417,7 @@ TOTAL           85.000</pre>
                 <th
                   class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-primary dark:text-foreground"
                 >
-                  RelayPOS
+                  Tunaique
                 </th>
               </tr>
             </thead>
@@ -438,7 +438,7 @@ TOTAL           85.000</pre>
                       class="size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
                       aria-hidden="true"
                     />
-                    {{ row.relay }}
+                    {{ row.tunaique }}
                   </span>
                 </td>
               </tr>
@@ -592,7 +592,7 @@ TOTAL           85.000</pre>
           <h2
             class="text-balance text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-3xl"
           >
-            Siap pakai RelayPOS di toko Anda?
+            Siap pakai Tunaique di toko Anda?
           </h2>
           <p class="mx-auto max-w-xl text-sm md:text-base text-muted-foreground">
             Coba gratis selama 30 hari penuh di perangkat kasir Anda sendiri. Tanpa kartu kredit,

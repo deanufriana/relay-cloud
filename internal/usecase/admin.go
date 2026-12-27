@@ -6,9 +6,9 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/repository"
 )
 
 // Super Admin surface (BR-002, BR-003, BR-005, BR-006); every write is audited.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // MultiStoreDashboard aggregates across the shops the caller is an ACTIVE OWNER of. Owner, not

@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 func newCtx(t *testing.T, method, path string) (*gin.Context, *httptest.ResponseRecorder) {

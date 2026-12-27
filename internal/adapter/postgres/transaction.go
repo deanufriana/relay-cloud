@@ -10,11 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"relay-cloud/internal/adapter/postgres/dbgen"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/platform/db"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/adapter/postgres/dbgen"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/platform/db"
+	"tunaique-cloud/internal/repository"
 )
 
 type txnRepo struct {

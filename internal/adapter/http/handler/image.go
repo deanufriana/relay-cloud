@@ -15,12 +15,12 @@ import (
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"relay-cloud/internal/adapter/http/dto"
-	"relay-cloud/internal/adapter/http/middleware"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/platform/storage"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/dto"
+	"tunaique-cloud/internal/adapter/http/middleware"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/platform/storage"
+	"tunaique-cloud/internal/usecase"
 )
 
 const (

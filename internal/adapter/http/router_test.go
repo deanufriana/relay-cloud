@@ -9,10 +9,10 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/usecase"
 )
 
 type stubRouterAuth struct {

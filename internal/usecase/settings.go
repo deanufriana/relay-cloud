@@ -7,10 +7,10 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/pkg/money"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/repository"
 )
 
 // SettingsUsecase is GET /settings and PATCH /settings (§9.9).

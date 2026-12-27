@@ -14,13 +14,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/adapter/http/handler"
-	"relay-cloud/internal/adapter/http/middleware"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/platform/logger"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/handler"
+	"tunaique-cloud/internal/adapter/http/middleware"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/usecase"
 )
 
 // APIv1BasePath is the URL prefix for the v1 HTTP API.

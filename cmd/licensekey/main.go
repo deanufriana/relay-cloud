@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"relay-cloud/internal/platform/license"
+	"tunaique-cloud/internal/platform/license"
 )
 
 func main() {

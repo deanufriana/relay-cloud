@@ -139,7 +139,7 @@ describe("auth stores", () => {
       expect(auth.hasMinRole("admin")).toBe(false);
       expect(auth.hasMinRole("owner")).toBe(false);
       expect(auth.defaultAppRoute).toBe("/app/overview");
-      const stored = storage.get("relay.session");
+      const stored = storage.get("tunaique.session");
       expect(stored).toBeTruthy();
       expect(JSON.parse(stored ?? "{}")).not.toHaveProperty("refreshToken");
     } finally {
@@ -148,7 +148,7 @@ describe("auth stores", () => {
   });
 
   it("refreshes via HttpOnly cookie with credentials include and X-CSRF-Token", async () => {
-    vi.stubGlobal("document", { cookie: "relay_csrf=test-csrf-token" });
+    vi.stubGlobal("document", { cookie: "tunaique_csrf=test-csrf-token" });
     try {
       const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
         new Response(

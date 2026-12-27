@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"relay-cloud/internal/adapter/http/handler"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/adapter/http/handler"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/httpx"
 )
 
 // updaterRouter builds the real router with UPDATE_DIR set. The updater routes are public,

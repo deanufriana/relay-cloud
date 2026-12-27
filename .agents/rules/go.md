@@ -1,5 +1,5 @@
 ---
-description: Go 1.27 modernization, error handling, structured logging, and testing conventions for the RelayPOS (relay-cloud) backend.
+description: Go 1.27 modernization, error handling, structured logging, and testing conventions for the Tunaique (tunaique-cloud) backend.
 ---
 
 # Go Backend Standards (Go 1.27)

@@ -12,10 +12,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"relay-cloud/internal/adapter/http/dto"
-	"relay-cloud/internal/adapter/http/handler"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/dto"
+	"tunaique-cloud/internal/adapter/http/handler"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/usecase"
 )
 
 type mockProductUsecase struct {

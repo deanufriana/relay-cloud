@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // storeScopeDecl declares where each repo method gets its storeID (§4.1.2).

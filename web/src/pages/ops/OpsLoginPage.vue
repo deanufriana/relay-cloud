@@ -82,7 +82,7 @@ async function onSubmit() {
           v-if="isMockMode"
           class="rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-[11px] text-muted-foreground font-mono"
         >
-          Mock: admin@relay.id (password bebas)
+          Mock: admin@tunaique.app (password bebas)
         </div>
       </form>
     </div>

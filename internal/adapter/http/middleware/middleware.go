@@ -15,10 +15,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/platform/logger"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/usecase"
 )
 
 func RequestID() gin.HandlerFunc {

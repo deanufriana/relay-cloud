@@ -22,7 +22,7 @@ const previewBranches = [
 
 const heading = computed(() => {
   if (mode.value === "signup") return "Coba Gratis 30 Hari";
-  return showingPicker.value ? "Pilih Toko" : "Masuk ke RelayPOS";
+  return showingPicker.value ? "Pilih Toko" : "Masuk ke Tunaique";
 });
 
 const subtitle = computed(() => {

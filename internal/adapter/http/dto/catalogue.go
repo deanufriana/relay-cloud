@@ -3,7 +3,7 @@ package dto
 import (
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 type CategoryRequest struct {

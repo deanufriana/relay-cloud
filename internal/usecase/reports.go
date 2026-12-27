@@ -5,8 +5,8 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // Reporting (§9.10, BR-007).

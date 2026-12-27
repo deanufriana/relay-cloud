@@ -10,8 +10,8 @@ import (
 	"strings"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 func newActivationKey() (raw, hash string, err error) {

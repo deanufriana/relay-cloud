@@ -175,7 +175,7 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
               compact
               :icon="Laptop"
               title="Belum ada terminal terdaftar"
-              description="Masuk melalui aplikasi desktop RelayPOS untuk mendaftarkan terminal kasir cabang ini."
+              description="Masuk melalui aplikasi desktop Tunaique untuk mendaftarkan terminal kasir cabang ini."
             />
             <ul v-else class="space-y-1.5">
               <li

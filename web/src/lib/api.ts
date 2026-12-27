@@ -123,7 +123,7 @@ export async function rawRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (isMutation && !headers.has("X-CSRF-Token")) {
-    const csrf = readCookie("relay_csrf");
+    const csrf = readCookie("tunaique_csrf");
     if (csrf) {
       headers.set("X-CSRF-Token", csrf);
     }

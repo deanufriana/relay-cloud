@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"relay-cloud/internal/adapter/postgres"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/db"
-	"relay-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/adapter/postgres"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/db"
+	"tunaique-cloud/internal/platform/logger"
 )
 
 func main() {

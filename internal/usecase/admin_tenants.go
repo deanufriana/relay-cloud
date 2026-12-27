@@ -9,9 +9,9 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/money"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/repository"
 )
 
 func (s *adminService) ListTenants(

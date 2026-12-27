@@ -1,6 +1,6 @@
 # Code Organization & Architecture Rules
 
-Structural conventions for maintaining clean, predictable, and maintainable backend code in **RelayPOS Cloud (`relay-cloud`)** (Go 1.27 + PostgreSQL + Gin + sqlc).
+Structural conventions for maintaining clean, predictable, and maintainable backend code in **Tunaique Cloud (`tunaique-cloud`)** (Go 1.27 + PostgreSQL + Gin + sqlc).
 
 ---
 
@@ -47,7 +47,7 @@ docs/
 db/
   migrations/        # golang-migrate SQL migrations (0001_init.up.sql / .down.sql)
   queries/           # sqlc query definitions (*.sql, one file per domain)
-web/                 # RelayPOS web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
+web/                 # Tunaique web portal & landing page (Vue 3 + Vite+ + shadcn-vue)
 internal/
   adapter/
     http/            # Router setup, handlers, request/response DTOs, middleware

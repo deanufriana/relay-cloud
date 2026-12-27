@@ -8,10 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/adapter/http/middleware"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/middleware"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/usecase"
 )
 
 // LicenseHandler serves licence endpoints. GET /license/status is open to every store member.

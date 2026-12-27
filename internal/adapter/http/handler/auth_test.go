@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/usecase"
 )
 
 type stubAuthUsecase struct {

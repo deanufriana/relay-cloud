@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // CategoryRepo is the full CRUD for categories (§9.4).

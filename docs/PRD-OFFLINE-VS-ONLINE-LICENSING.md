@@ -1,12 +1,12 @@
 # Product Guide & Specification: Offline (Perpetual) vs. Online (Subscription) Licensing
 
-This document outlines the comparison, merchant benefits, current system support in **RelayPOS**, and the upgrade path from **Offline (Perpetual / *Beli Putus*)** to **Online (Monthly/Annual Subscription)**.
+This document outlines the comparison, merchant benefits, current system support in **Tunaique**, and the upgrade path from **Offline (Perpetual / *Beli Putus*)** to **Online (Monthly/Annual Subscription)**.
 
 ---
 
 ## 1. Executive Summary & Value Proposition
 
-RelayPOS is designed around a single principle: **"Offline is the Floor, Online is the Superpower."**
+Tunaique is designed around a single principle: **"Offline is the Floor, Online is the Superpower."**
 
 - **Offline (Perpetual / *Beli Putus*)**: Built for single-store shops and SMBs that want predictable one-time pricing, operate without reliable internet, and prefer 100% local data ownership.
 - **Online (Monthly/Annual Subscription)**: Built for growing businesses that need multi-branch/multi-terminal access, real-time cloud synchronization, remote owner analytics, and automatic cloud backups protecting against hardware loss.
@@ -27,13 +27,13 @@ RelayPOS is designed around a single principle: **"Offline is the Floor, Online 
 
 ---
 
-## 3. Current Support Status in RelayPOS
+## 3. Current Support Status in Tunaique
 
 > [!NOTE]
 > **Does the current system already support this tier split and upgrade flow?**
 > **Yes.** Both the core architecture and the desktop POS UI already support it.
 
-RelayPOS implements clean tier separation:
+Tunaique implements clean tier separation:
 
 1. **Perpetual Offline Mode (`mode: "offline"`, Perpetual)**:
    - Server and client recognize perpetual licenses with `expiresAt: null`.
@@ -57,7 +57,7 @@ Merchants commonly start on a single perpetual offline register and upgrade to O
 
 ### A. System Upgrade Flow
 1. **Merchant Requests Upgrade**:
-   - Merchant contacts RelayPOS sales/support to activate an online subscription.
+   - Merchant contacts Tunaique sales/support to activate an online subscription.
    - A vendor `super_admin` updates the store license (`mode: "online"`, billing duration, and `deviceSeats` quota).
 2. **POS Client Detects the Upgrade**:
    - Merchant clicks **"Periksa Lisensi"** in Settings, or logs back in.

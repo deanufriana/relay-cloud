@@ -10,11 +10,11 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/pkg/money"
-	"relay-cloud/internal/pkg/validation"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/pkg/validation"
+	"tunaique-cloud/internal/repository"
 )
 
 // Password management lives in auth_password.go; token/seeding/audit helpers live in auth_helpers.go.

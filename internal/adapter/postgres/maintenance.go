@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"relay-cloud/internal/adapter/postgres/dbgen"
+	"tunaique-cloud/internal/adapter/postgres/dbgen"
 )
 
 type Maintenance struct {

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/logger"
 )
 
 type Pool = pgxpool.Pool

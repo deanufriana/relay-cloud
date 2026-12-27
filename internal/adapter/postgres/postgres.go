@@ -6,9 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"relay-cloud/internal/adapter/postgres/dbgen"
-	"relay-cloud/internal/platform/db"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/adapter/postgres/dbgen"
+	"tunaique-cloud/internal/platform/db"
+	"tunaique-cloud/internal/repository"
 )
 
 // Aliases keep the mappers in convert.go readable.

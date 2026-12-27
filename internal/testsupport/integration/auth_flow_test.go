@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"relay-cloud/internal/config"
+	"tunaique-cloud/internal/config"
 )
 
 // Authentication flows beyond the two tests the suite already had. The rules that matter are

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // MinPasswordLength is §11.2.

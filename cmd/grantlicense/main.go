@@ -12,12 +12,12 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/adapter/postgres"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/db"
-	"relay-cloud/internal/platform/logger"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/postgres"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/db"
+	"tunaique-cloud/internal/platform/logger"
+	"tunaique-cloud/internal/usecase"
 )
 
 func main() {

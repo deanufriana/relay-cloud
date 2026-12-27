@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/db"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/db"
 )
 
 func main() {

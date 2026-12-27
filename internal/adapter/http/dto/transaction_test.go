@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"relay-cloud/internal/adapter/http/dto"
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/adapter/http/dto"
+	"tunaique-cloud/internal/domain"
 )
 
 func TestTransactionFrom_ItemsSold(t *testing.T) {

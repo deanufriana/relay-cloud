@@ -9,10 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"relay-cloud/internal/adapter/http/dto"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/adapter/http/dto"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/usecase"
 )
 
 // AdminHandler serves the Super Admin surface (BR-002, BR-003, BR-005, BR-006).

@@ -15,13 +15,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	httpapi "relay-cloud/internal/adapter/http"
-	"relay-cloud/internal/adapter/postgres"
-	"relay-cloud/internal/app"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/platform/logger"
+	httpapi "tunaique-cloud/internal/adapter/http"
+	"tunaique-cloud/internal/adapter/postgres"
+	"tunaique-cloud/internal/app"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/platform/logger"
 )
 
 const testPassword = "senja1234"

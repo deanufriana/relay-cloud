@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 type fakeSettingsStoreRepo struct {

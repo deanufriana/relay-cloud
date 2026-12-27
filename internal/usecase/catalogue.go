@@ -6,8 +6,8 @@ import (
 	"strings"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // CatalogueUsecase covers categories and units (§9.4).

@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
 )
 
 // StoreFrom maps a domain store to the API projection.

@@ -9,7 +9,7 @@ const faqItems: FaqItem[] = [
     id: "printer",
     question: "Printer thermal ukuran apa saja yang didukung?",
     answer:
-      "Relay mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan sistem operasi (Windows dan macOS) dengan format monospace yang rapi dan mudah dibaca.",
+      "Tunaique mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan sistem operasi (Windows dan macOS) dengan format monospace yang rapi dan mudah dibaca.",
   },
   {
     id: "barcode",
@@ -27,7 +27,7 @@ const faqItems: FaqItem[] = [
     id: "offline-floor",
     question: "Apakah kasir terkunci jika masa aktif langganan Online habis?",
     answer:
-      'Tidak. Relay menerapkan prinsip "Offline is the Floor". Jika langganan habis, aplikasi otomatis turun ke mode Offline Floor: kasir tetap dapat melayani penjualan lokal, sementara fitur sinkronisasi dan laporan cloud dijeda hingga perpanjangan.',
+      'Tidak. Tunaique menerapkan prinsip "Offline is the Floor". Jika langganan habis, aplikasi otomatis turun ke mode Offline Floor: kasir tetap dapat melayani penjualan lokal, sementara fitur sinkronisasi dan laporan cloud dijeda hingga perpanjangan.',
   },
   {
     id: "hpp-privacy",

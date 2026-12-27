@@ -38,7 +38,7 @@ const daysAheadIso = (days: number) => new Date(Date.now() + days * 86400_000).t
 const ownerUser: AuthUser = {
   id: "01900000-0000-7000-8000-000000000001",
   username: "owner",
-  email: "owner@relay.id",
+  email: "owner@tunaique.app",
   fullName: "Budi Santoso",
   phone: "081234567890",
   isSuperAdmin: false,
@@ -49,7 +49,7 @@ const ownerUser: AuthUser = {
 const superAdminUser: AuthUser = {
   id: "01900000-0000-7000-8000-000000000099",
   username: "superadmin",
-  email: "admin@relay.id",
+  email: "admin@tunaique.app",
   fullName: "Ops Internal",
   isSuperAdmin: true,
   status: "active",
@@ -99,7 +99,7 @@ const staffList: UserDTO[] = [
   {
     id: "01900000-0000-7000-8000-000000000002",
     username: "siti.admin",
-    email: "siti@relay.id",
+    email: "siti@tunaique.app",
     fullName: "Siti Rahma",
     role: "admin",
     status: "active",
@@ -115,7 +115,7 @@ const staffList: UserDTO[] = [
   {
     id: "01900000-0000-7000-8000-000000000003",
     username: "andi.kasir",
-    email: "andi@relay.id",
+    email: "andi@tunaique.app",
     fullName: "Andi Wijaya",
     role: "kasir",
     status: "active",
@@ -626,7 +626,7 @@ const tenants: TenantSummary[] = [
     owner: {
       userId: ownerUser.id,
       username: "owner",
-      email: "owner@relay.id",
+      email: "owner@tunaique.app",
       fullName: "Budi Santoso",
       status: "active",
       role: "owner",
@@ -661,7 +661,7 @@ const tenants: TenantSummary[] = [
     owner: {
       userId: ownerUser.id,
       username: "owner",
-      email: "owner@relay.id",
+      email: "owner@tunaique.app",
       fullName: "Budi Santoso",
       status: "active",
       role: "owner",
@@ -780,7 +780,7 @@ const auditLogs: Record<string, AuditEntry[]> = {
   "01900000-0000-7000-8000-000000000101": [
     {
       id: "aud-1",
-      actorEmail: "admin@relay.id",
+      actorEmail: "admin@tunaique.app",
       action: "license.updated",
       entityType: "license",
       before: { mode: "online", deviceSeats: 3 },
@@ -790,7 +790,7 @@ const auditLogs: Record<string, AuditEntry[]> = {
     },
     {
       id: "aud-2",
-      actorEmail: "admin@relay.id",
+      actorEmail: "admin@tunaique.app",
       action: "tenant.created",
       entityType: "store",
       after: { name: "Kopi Nusantara Pusat" },
@@ -846,7 +846,7 @@ export async function handleMockRequest<T>(
     const newUser: AuthUser = {
       id: `user-${Date.now()}`,
       username: reg.owner?.username || "owner_baru",
-      email: reg.owner?.email || "baru@relay.id",
+      email: reg.owner?.email || "baru@tunaique.app",
       fullName: reg.owner?.fullName || "Owner Baru",
       isSuperAdmin: false,
       status: "active",
@@ -901,7 +901,7 @@ export async function handleMockRequest<T>(
     const handle = String(body.username || body.email || "")
       .toLowerCase()
       .trim();
-    if (handle === "admin@relay.id" || handle === "superadmin") {
+    if (handle === "admin@tunaique.app" || handle === "superadmin") {
       return {
         accessToken: "mock-superadmin-token",
         refreshToken: "mock-superadmin-refresh",
@@ -912,7 +912,7 @@ export async function handleMockRequest<T>(
         nextStep: "open_console",
       } satisfies AuthResult as T;
     }
-    if (handle === "siti@relay.id" || handle === "siti.admin" || handle === "admin") {
+    if (handle === "siti@tunaique.app" || handle === "siti.admin" || handle === "admin") {
       return {
         accessToken: "mock-admin-token",
         refreshToken: "mock-admin-refresh",
@@ -921,7 +921,7 @@ export async function handleMockRequest<T>(
         user: {
           id: "01900000-0000-7000-8000-000000000002",
           username: "siti.admin",
-          email: "siti@relay.id",
+          email: "siti@tunaique.app",
           fullName: "Siti Rahma",
           phone: "081298765432",
           isSuperAdmin: false,
@@ -932,7 +932,7 @@ export async function handleMockRequest<T>(
         nextStep: "open_console",
       } satisfies AuthResult as T;
     }
-    if (handle === "kasir@relay.id" || handle === "kasir" || handle === "andi.kasir") {
+    if (handle === "kasir@tunaique.app" || handle === "kasir" || handle === "andi.kasir") {
       return {
         accessToken: "mock-kasir-token",
         refreshToken: "mock-kasir-refresh",
@@ -941,7 +941,7 @@ export async function handleMockRequest<T>(
         user: {
           id: "01900000-0000-7000-8000-000000000003",
           username: "andi.kasir",
-          email: "kasir@relay.id",
+          email: "kasir@tunaique.app",
           fullName: "Andi Wijaya",
           phone: "081200001111",
           isSuperAdmin: false,
@@ -952,13 +952,13 @@ export async function handleMockRequest<T>(
         nextStep: "open_console",
       } satisfies AuthResult as T;
     }
-    if (handle === "single@relay.id" || handle === "single") {
+    if (handle === "single@tunaique.app" || handle === "single") {
       return {
         accessToken: "mock-owner-token",
         refreshToken: "mock-owner-refresh",
         expiresIn: 43200,
         refreshExpiresIn: 604800,
-        user: { ...ownerUser, email: "single@relay.id" },
+        user: { ...ownerUser, email: "single@tunaique.app" },
         stores: [ownerStores[0]],
         nextStep: "open_console",
       } satisfies AuthResult as T;
@@ -1000,7 +1000,7 @@ export async function handleMockRequest<T>(
         ? {
             id: "01900000-0000-7000-8000-000000000003",
             username: staffList[2]?.username ?? "andi.kasir",
-            email: staffList[2]?.email ?? "kasir@relay.id",
+            email: staffList[2]?.email ?? "kasir@tunaique.app",
             fullName: staffList[2]?.fullName ?? "Andi Wijaya",
             phone: staffList[2]?.phone ?? "081200001111",
             isSuperAdmin: false,
@@ -1010,7 +1010,7 @@ export async function handleMockRequest<T>(
           ? {
               id: "01900000-0000-7000-8000-000000000002",
               username: staffList[1]?.username ?? "siti.admin",
-              email: staffList[1]?.email ?? "siti@relay.id",
+              email: staffList[1]?.email ?? "siti@tunaique.app",
               fullName: staffList[1]?.fullName ?? "Siti Rahma",
               phone: staffList[1]?.phone ?? "081298765432",
               isSuperAdmin: false,
@@ -1262,7 +1262,7 @@ export async function handleMockRequest<T>(
       id: `user-${Date.now()}`,
       fullName: String(body.fullName || "Staf Baru"),
       username: String(body.username || "staf"),
-      email: String(body.email || "staf@relay.id"),
+      email: String(body.email || "staf@tunaique.app"),
       role: (body.role as UserDTO["role"]) || "kasir",
       status: "active",
       memberships: [

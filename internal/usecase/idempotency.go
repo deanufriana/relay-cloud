@@ -11,9 +11,9 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/repository"
 )
 
 // IdempotencyGuard enforces HTTP Idempotency-Key (§8.5.1), separate from sync op_id (§8.5.2).

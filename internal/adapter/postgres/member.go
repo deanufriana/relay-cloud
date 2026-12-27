@@ -5,9 +5,9 @@ import (
 	"errors"
 	"uuid"
 
-	"relay-cloud/internal/adapter/postgres/dbgen"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/adapter/postgres/dbgen"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 type memberRepo struct {

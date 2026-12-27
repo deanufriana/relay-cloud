@@ -9,10 +9,10 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/invoice"
-	"relay-cloud/internal/pkg/money"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
+	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/repository"
 )
 
 // StoreUsecase covers §9.2 plus the invoice-template guards of §6.6.

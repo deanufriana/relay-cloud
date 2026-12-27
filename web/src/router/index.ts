@@ -39,12 +39,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "Bantuan & FAQ", robots: "index, follow" },
   },
 
-  // Relay Web Console (admin, owner)
+  // Tunaique Web Console (admin, owner)
   {
     path: "/login",
     name: "login",
     component: LoginPage,
-    meta: { title: "Masuk ke RelayPOS", robots: "noindex, nofollow" },
+    meta: { title: "Masuk ke Tunaique", robots: "noindex, nofollow" },
   },
   {
     path: "/app",

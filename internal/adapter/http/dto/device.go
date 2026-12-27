@@ -3,8 +3,8 @@ package dto
 import (
 	"time"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/usecase"
 )
 
 // RegisterDeviceRequest registers a POS terminal idempotently (§9.11).

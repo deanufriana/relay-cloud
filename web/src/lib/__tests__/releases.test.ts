@@ -13,11 +13,11 @@ describe("manifestFromGitHubRelease", () => {
           browser_download_url: "https://example.com/latest.json",
         },
         {
-          name: "RelayPOS_0.2.3_x64-setup.exe.sig",
+          name: "Tunaique_0.2.3_x64-setup.exe.sig",
           browser_download_url: "https://example.com/win.exe.sig",
         },
         {
-          name: "RelayPOS_0.2.3_aarch64.app.tar.gz.sig",
+          name: "Tunaique_0.2.3_aarch64.app.tar.gz.sig",
           browser_download_url: "https://example.com/mac.app.tar.gz.sig",
         },
       ],
@@ -34,19 +34,19 @@ describe("manifestFromGitHubRelease", () => {
       tag_name: "v1.0.0",
       assets: [
         {
-          name: "RelayPOS_1.0.0_x64_en-US.msi",
+          name: "Tunaique_1.0.0_x64_en-US.msi",
           browser_download_url: "https://example.com/win.msi",
         },
         {
-          name: "RelayPOS_1.0.0_x64-setup.exe",
+          name: "Tunaique_1.0.0_x64-setup.exe",
           browser_download_url: "https://example.com/win.exe",
         },
         {
-          name: "RelayPOS_1.0.0_aarch64.app.tar.gz",
+          name: "Tunaique_1.0.0_aarch64.app.tar.gz",
           browser_download_url: "https://example.com/mac.app.tar.gz",
         },
         {
-          name: "RelayPOS_1.0.0_aarch64.dmg",
+          name: "Tunaique_1.0.0_aarch64.dmg",
           browser_download_url: "https://example.com/mac.dmg",
         },
       ],
@@ -63,11 +63,11 @@ describe("manifestFromGitHubRelease", () => {
       tag_name: "0.3.0",
       assets: [
         {
-          name: "RelayPOS_0.3.0_x64_en-US.msi",
+          name: "Tunaique_0.3.0_x64_en-US.msi",
           browser_download_url: "https://example.com/win.msi",
         },
         {
-          name: "RelayPOS_0.3.0_aarch64.app.tar.gz",
+          name: "Tunaique_0.3.0_aarch64.app.tar.gz",
           browser_download_url: "https://example.com/mac.app.tar.gz",
         },
       ],

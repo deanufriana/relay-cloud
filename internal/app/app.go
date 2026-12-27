@@ -8,14 +8,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	httpapi "relay-cloud/internal/adapter/http"
-	"relay-cloud/internal/adapter/http/handler"
-	"relay-cloud/internal/adapter/postgres"
-	"relay-cloud/internal/config"
-	"relay-cloud/internal/platform/httpx"
-	"relay-cloud/internal/platform/license"
-	"relay-cloud/internal/platform/storage"
-	"relay-cloud/internal/usecase"
+	httpapi "tunaique-cloud/internal/adapter/http"
+	"tunaique-cloud/internal/adapter/http/handler"
+	"tunaique-cloud/internal/adapter/postgres"
+	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/platform/httpx"
+	"tunaique-cloud/internal/platform/license"
+	"tunaique-cloud/internal/platform/storage"
+	"tunaique-cloud/internal/usecase"
 )
 
 const specFile = "docs/openapi.yaml"

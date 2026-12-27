@@ -27,7 +27,7 @@ services:
       retries: 20
 
   api:
-    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/relay-cloud-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/tunaique-cloud-api:${IMAGE_TAG:-latest}
     build:
       context: .
       args:
@@ -47,7 +47,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      JWT_ISSUER: ${JWT_ISSUER:-relaypos}
+      JWT_ISSUER: ${JWT_ISSUER:-tunaique}
       LICENSE_SIGNING_KEY: ${LICENSE_SIGNING_KEY:-}
       LICENSE_REQUIRED: ${LICENSE_REQUIRED:-}
       MIGRATE_ON_BOOT: "true"
@@ -76,7 +76,7 @@ services:
       retries: 5
 
   web:
-    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/relay-cloud-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?GHCR_OWNER is required}/tunaique-cloud-web:${IMAGE_TAG:-latest}
     build:
       context: ./web
     depends_on:

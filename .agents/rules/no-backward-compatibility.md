@@ -2,7 +2,7 @@
 
 ## Core Principle
 
-When improving, refactoring, or updating features, architecture, types, routes, queries, or database tables in **RelayPOS Cloud (`relay-cloud`)**, **do not introduce or maintain backward-compatibility shims, legacy fallback layers, or defensive heuristic crutches**.
+When improving, refactoring, or updating features, architecture, types, routes, queries, or database tables in **Tunaique Cloud (`tunaique-cloud`)**, **do not introduce or maintain backward-compatibility shims, legacy fallback layers, or defensive heuristic crutches**.
 
 Always prefer a **clean break and complete realignment** of all affected code across the repository.
 

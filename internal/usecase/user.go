@@ -7,9 +7,9 @@ import (
 	"strings"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/validation"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/validation"
+	"tunaique-cloud/internal/repository"
 )
 
 // UserUsecase covers §9.3: users, their profiles and their store memberships.

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"relay-cloud/internal/config"
+	"tunaique-cloud/internal/config"
 )
 
 // registerBody builds a valid public-signup body with unique handles.

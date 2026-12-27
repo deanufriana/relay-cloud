@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 type Repository struct {

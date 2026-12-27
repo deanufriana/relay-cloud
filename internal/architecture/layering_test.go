@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const modulePath = "relay-cloud"
+const modulePath = "tunaique-cloud"
 
 var forbidden = map[string][]string{
 	"internal/domain":     {modulePath + "/internal/adapter"},

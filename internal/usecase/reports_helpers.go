@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
+	"tunaique-cloud/internal/domain"
 )
 
 // store loads the store the report is about, so a report can never be built for a store the

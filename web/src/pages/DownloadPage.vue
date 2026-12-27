@@ -68,7 +68,7 @@ const platforms = computed(() => {
       <div class="mx-auto max-w-4xl px-4 md:px-6">
         <div class="text-center max-w-2xl mx-auto">
           <h1 class="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
-            Unduh Relay Desktop
+            Unduh Tunaique Desktop
           </h1>
           <p class="mt-3 text-muted-foreground">
             Aplikasi kasir native berkecepatan tinggi dengan SQLite lokal, pintasan keyboard, dan

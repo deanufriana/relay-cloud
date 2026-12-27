@@ -100,7 +100,7 @@ func (d Database) DSN() string {
 type Auth struct {
 	// HS256 (§11.2).
 	JWTSecret  string        `env:"JWT_SECRET" envRequired:"true"`
-	Issuer     string        `env:"JWT_ISSUER" envDefault:"relaypos"`
+	Issuer     string        `env:"JWT_ISSUER" envDefault:"tunaique"`
 	AccessTTL  time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"24h"`
 	RefreshTTL time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
 	ResetTTL   time.Duration `env:"RESET_TOKEN_TTL" envDefault:"30m"`

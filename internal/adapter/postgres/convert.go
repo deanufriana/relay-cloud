@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"relay-cloud/internal/adapter/postgres/dbgen"
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/adapter/postgres/dbgen"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
 )
 
 // toDBErr translates driver errors into domain sentinels. This is the ONLY place that

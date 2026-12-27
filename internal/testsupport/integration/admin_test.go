@@ -9,8 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // The Super Admin surface (PRD-BACKEND-PORTAL-ENABLEMENT BR-002, BR-003, BR-005, BR-006).

@@ -1,7 +1,7 @@
 # Ask-Before-Assuming Rules
 
 Guidance for when to stop and ask instead of inferring, and when it is safe to
-proceed in **RelayPOS Cloud (`relay-cloud`)** (Go + PostgreSQL backend).
+proceed in **Tunaique Cloud (`tunaique-cloud`)** (Go + PostgreSQL backend).
 
 The core idea: **an unstated assumption is not a neutral default.** It is a
 decision made on the user's behalf, without their knowledge, that is hard to see

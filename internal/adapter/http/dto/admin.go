@@ -4,8 +4,8 @@ import (
 	"time"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/usecase"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/usecase"
 )
 
 // Super Admin request bodies (BR-002, BR-003, BR-005, BR-006).

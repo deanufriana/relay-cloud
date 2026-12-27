@@ -3,8 +3,8 @@ package dto
 import (
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
 )
 
 type CheckoutItemRequest struct {

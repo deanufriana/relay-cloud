@@ -1,6 +1,6 @@
-# RelayPOS Web Marketing, Owner Console & Hidden Super Admin Design System
+# Tunaique Web Marketing, Owner Console & Hidden Super Admin Design System
 
-This document defines the visual identity, layout architecture, component standards, and security-aware UX specification for the **RelayPOS** web ecosystem: the public marketing website, the Owner Web Console, and the hidden Super Admin Console.
+This document defines the visual identity, layout architecture, component standards, and security-aware UX specification for the **Tunaique** web ecosystem: the public marketing website, the Owner Web Console, and the hidden Super Admin Console.
 
 It extends—without modifying—the desktop POS specification in `DESIGN.md` (in `casier-app`). Both products share one OKLCH brand palette, one typographic voice, and one semantic status vocabulary, while adapting density, elevation, and motion to their distinct jobs.
 
@@ -8,7 +8,7 @@ It extends—without modifying—the desktop POS specification in `DESIGN.md` (i
 
 ## 1. Product Ecosystem & Surface Architecture
 
-Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.relaypos.id` vs `relaypos.id`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for the 5 public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
+Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.tunaique.app` vs `tunaique.app`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for the 5 public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
 
 The platform splits into three surfaces with strict visibility boundaries:
 
@@ -23,23 +23,23 @@ The platform splits into three surfaces with strict visibility boundaries:
 | /pricing   Pricing       | /app/*     Dashboard     | /internal/ops/*        |
 | /download  Downloads     |            Staff, HPP,   |   Tenants, Licenses,   |
 | /signup    30-Day Trial  |            Products,     |   Seat Engine, Audit   |
-| /help      FAQ & Guides  |            Branches      | (or ops.relaypos.id)   |
+| /help      FAQ & Guides  |            Branches      | (or ops.tunaique.app)   |
 +--------------------------+--------------------------+------------------------+
 ```
 
 ### Route Map & Visibility Matrix
 
-| Surface                    | Route / Host                               | Indexing                       | Navigation Link Placement                                                                                                  | Roles Allowed                                            |
-| :------------------------- | :----------------------------------------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
-| Marketing Landing          | `/`                                        | `index, follow`                | Public navbar & footer                                                                                                     | Anonymous / All                                          |
-| Pricing & Mode Comparison  | `/pricing` (or `#pricing`)                 | `index, follow`                | Public navbar (`Harga`)                                                                                                    | Anonymous / All                                          |
-| Desktop Downloads          | `/download`                                | `index, follow`                | Public navbar (`Unduh`) — consumes `GET /updates/latest.json` and `GET /updates/files/:name` with graceful static fallback | Anonymous / All                                          |
-| Self-Serve Onboarding      | `/signup`                                  | `index, follow`                | Primary navbar & hero CTA                                                                                                  | Anonymous / All                                          |
-| FAQ & Help Center          | `/help`                                    | `index, follow`                | Public navbar (`Bantuan`) & footer                                                                                         | Anonymous / All                                          |
-| Owner Login & Store Picker | `/login`                                   | `noindex, nofollow`            | Subtle navbar link (`Masuk`)                                                                                               | `owner`, `admin`                                         |
-| Owner Web Console          | `/app/*`                                   | `noindex, nofollow`            | Post-login only                                                                                                            | `owner`, `admin` (`super_admin` in read-only Audit Mode) |
-| Hidden Super Admin Login   | `/internal/ops/login` or `ops.relaypos.id` | `noindex, nofollow, noarchive` | **None** — zero links anywhere                                                                                             | `super_admin` only                                       |
-| Hidden Super Admin Console | `/internal/ops/*` or `ops.relaypos.id/*`   | `noindex, nofollow, noarchive` | **None** — post-login only                                                                                                 | `super_admin` only                                       |
+| Surface                    | Route / Host                                | Indexing                       | Navigation Link Placement                                                                                                  | Roles Allowed                                            |
+| :------------------------- | :------------------------------------------ | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| Marketing Landing          | `/`                                         | `index, follow`                | Public navbar & footer                                                                                                     | Anonymous / All                                          |
+| Pricing & Mode Comparison  | `/pricing` (or `#pricing`)                  | `index, follow`                | Public navbar (`Harga`)                                                                                                    | Anonymous / All                                          |
+| Desktop Downloads          | `/download`                                 | `index, follow`                | Public navbar (`Unduh`) — consumes `GET /updates/latest.json` and `GET /updates/files/:name` with graceful static fallback | Anonymous / All                                          |
+| Self-Serve Onboarding      | `/signup`                                   | `index, follow`                | Primary navbar & hero CTA                                                                                                  | Anonymous / All                                          |
+| FAQ & Help Center          | `/help`                                     | `index, follow`                | Public navbar (`Bantuan`) & footer                                                                                         | Anonymous / All                                          |
+| Owner Login & Store Picker | `/login`                                    | `noindex, nofollow`            | Subtle navbar link (`Masuk`)                                                                                               | `owner`, `admin`                                         |
+| Owner Web Console          | `/app/*`                                    | `noindex, nofollow`            | Post-login only                                                                                                            | `owner`, `admin` (`super_admin` in read-only Audit Mode) |
+| Hidden Super Admin Login   | `/internal/ops/login` or `ops.tunaique.app` | `noindex, nofollow, noarchive` | **None** — zero links anywhere                                                                                             | `super_admin` only                                       |
+| Hidden Super Admin Console | `/internal/ops/*` or `ops.tunaique.app/*`   | `noindex, nofollow, noarchive` | **None** — post-login only                                                                                                 | `super_admin` only                                       |
 
 > [!IMPORTANT]
 > The marketing site and Owner Console must never link to, hint at, or leak route paths for the Super Admin Console in menus, footers, `sitemap.xml`, or client-side navigation configs. See §7 for full stealth and server-side security rules.
@@ -61,7 +61,7 @@ The marketing site should feel **noticeably more modern and editorial** than the
 
 - **Editorial Typography Contrast**: Large, tight-tracked display headlines (`-0.03em`) paired with calm `16px–18px` body copy and crisp `font-mono tabular-nums` figures.
 - **Layered Surfaces & Hairline Depth**: Alternate pure white (`--background`) and whisper-quiet tinted sections (`--surface-subtle`), separated by crisp `1px` borders (`--border`) and restrained soft shadows on product preview frames—never heavy blurred drop shadows.
-- **Authentic Embedded Previews**: Showcase the real 3-column RelayPOS till (`Catalog / Cart / Tender`), thermal receipt preview, and four-state sync strip inside crisp desktop/browser frames instead of abstract vector illustrations.
+- **Authentic Embedded Previews**: Showcase the real 3-column Tunaique till (`Catalog / Cart / Tender`), thermal receipt preview, and four-state sync strip inside crisp desktop/browser frames instead of abstract vector illustrations.
 - **Strict Anti-Slop Discipline**: No neon mesh blobs, no pulsating `animate-ping` glow rings, no generic purple/indigo SaaS gradients, and no floating stock photography cards. One brand blue (`oklch(0.5 0.19 258)`), sharp geometry, real copy.
 
 ---
@@ -162,7 +162,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 
 ```text
 +------------------------------------------------------------------------------+
-| [Logo] RelayPOS      Fitur   Harga   Unduh   Bantuan     [Theme] Masuk [Coba]|
+| [Logo] Tunaique      Fitur   Harga   Unduh   Bantuan     [Theme] Masuk [Coba]|
 +------------------------------------------------------------------------------+
 |                                                                              |
 |        Kasir Modern yang Tetap Jalan Tanpa Internet.                         |
@@ -171,7 +171,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 |        Windows · macOS · Linux · Printer Thermal 58/80mm                     |
 |                                                                              |
 |   +----------------------------------------------------------------------+   |
-|   |  ● ● ●   RelayPOS v0.1.0                                [Tersinkron] |   |
+|   |  ● ● ●   Tunaique v0.1.0                                [Tersinkron] |   |
 |   |  +----------------------+-------------------+---------------------+  |   |
 |   |  | Catalog & Barcode    | Active Cart       | Tender & Keypad     |  |   |
 |   |  | [K] Es Kopi  25.000  | Es Kopi x2 50.000 | TOTAL:  Rp 89.000   |  |   |
@@ -191,7 +191,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 +------------------------------------------------------------------------------+
 |  [FAQ]         Accordion: Hardware · Offline→Online · Security               |
 +------------------------------------------------------------------------------+
-|  [Footer]      Product · Resources · Legal · © RelayPOS (NO admin link)      |
+|  [Footer]      Product · Resources · Legal · © Tunaique (NO admin link)      |
 +------------------------------------------------------------------------------+
 ```
 
@@ -200,7 +200,7 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 #### 5.1 Sticky Minimal Navbar
 
 - Height `h-16`, `backdrop-blur-md bg-background/85 border-b border-border/60` on scroll.
-- Left: RelayPOS logo mark (`public/logo.png`) + `RelayPOS` wordmark.
+- Left: Tunaique logo mark (`public/logo.png`) + `Tunaique` wordmark.
 - Center: 4 single-word links (`Fitur`, `Harga`, `Unduh`, `Bantuan`).
 - Right: `ThemeToggle`, subtle text link `Masuk` (routes to Owner `/login`), and one primary blue button `Coba Gratis 30 Hari` (routes to `/signup`).
 - **Mobile (`< md`)**: Logo + `Coba` button + menu drawer trigger. Every tap target `>= 44px`.
@@ -289,7 +289,7 @@ Designed for store owners and branch managers checking revenue, managing staff, 
 ```text
 +------------------------------------------------------------------------------+
 | [Sidebar 240px]  | [Top Bar: h-14, border-b]                                 |
-| RelayPOS         | [Store Switcher: Semua Cabang v]  [7 hari v]  [Theme] [U] |
+| Tunaique         | [Store Switcher: Semua Cabang v]  [7 hari v]  [Theme] [U] |
 | ---------------- +-----------------------------------------------------------+
 | Overview         | Main Content Area (max-w-7xl, px-4 md:px-6 lg:px-8 py-6)  |
 | Staff & Roles    |                                                           |
@@ -323,7 +323,7 @@ Designed for store owners and branch managers checking revenue, managing staff, 
 
 ## 7. Module 3: Hidden Super Admin Console (Architecture, Security & UX)
 
-The Super Admin Console is strictly for internal RelayPOS vendor operations: provisioning tenants, managing licenses/seats, handling emergency terminal revocations, and auditing sync health.
+The Super Admin Console is strictly for internal Tunaique vendor operations: provisioning tenants, managing licenses/seats, handling emergency terminal revocations, and auditing sync health.
 
 ### 7.1 Stealth & Discoverability Rules
 
@@ -333,7 +333,7 @@ The Super Admin Console is strictly for internal RelayPOS vendor operations: pro
   - Include `<meta name="robots" content="noindex, nofollow, noarchive">` on every HTML shell serving the console.
   - Send HTTP response header `X-Robots-Tag: noindex, nofollow, noarchive` from the server/reverse proxy.
 - **Recommended Deployment Topology**:
-  - **Preferred**: Host on a separate internal origin/subdomain (e.g., `ops.relaypos.id`) with its own build bundle so Super Admin UI code and route names never ship to public browsers.
+  - **Preferred**: Host on a separate internal origin/subdomain (e.g., `ops.tunaique.app`) with its own build bundle so Super Admin UI code and route names never ship to public browsers.
   - **Acceptable Alternative**: Mount under `/internal/ops/*` behind strict reverse-proxy rules, where **unauthenticated requests to protected routes return a generic public `404 Not Found`** rather than redirecting to a discoverable login URL.
 
 ### 7.2 Security Posture (Obscurity ≠ Security)
@@ -346,7 +346,7 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 - **Phase 1 (Launch)**:
   1. **Server-Side RBAC Verification**: Every API endpoint under `/admin/*` validates `isSuperAdmin` on the server from a verified JWT. Never rely on client-side route guards alone.
   2. **Isolated Memory-Only Token Store**: Keep `super_admin` access tokens strictly in an isolated Pinia memory-only store (never `localStorage`, never shared with Owner Console state), delivered in a lazy-loaded async Vite chunk.
-  3. **Edge Protection**: Place `ops.relaypos.id` or `/internal/ops/*` behind VPN, IP allowlist, or Zero-Trust access proxy with MFA (e.g., Cloudflare Access / Tailscale) in production.
+  3. **Edge Protection**: Place `ops.tunaique.app` or `/internal/ops/*` behind VPN, IP allowlist, or Zero-Trust access proxy with MFA (e.g., Cloudflare Access / Tailscale) in production.
   4. **Immutable Audit Logging**: Log every login attempt, license mutation, mode switch, seat change, and terminal deactivation with actor ID, timestamp, IP, and before/after diff.
 - **Phase 2 (Hardening)**:
   1. **Backend MFA/TOTP & Hardened Auth**: Add TOTP/MFA endpoints, strict IP/account rate limiting, and no self-registration or password-hint flows.
@@ -369,7 +369,7 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 
 #### Tenants & Stores Directory
 
-- Searchable, filterable data table of every tenant/store registered in RelayPOS.
+- Searchable, filterable data table of every tenant/store registered in Tunaique.
 - Columns: `Nama Toko`, `Owner`, `Mode` (`Offline` / `Online`), `Status Lisensi` (exact semantic pills: `Active` in `emerald-700`, `Perpetual` in `foreground`, `Grace Period` / `Offline Floor` in `amber-500`, `Expired` / `Revoked` in `destructive`), `Seats` (`2/3`), `Sinkron Terakhir`, and quick actions (`Kelola Lisensi`, `Tautkan Owner`, `Audit Mode`).
 - Primary header action: **`Buat Toko Manual`** modal for offline or enterprise clients (creates store + optionally provisions a new Owner account).
 
@@ -431,7 +431,7 @@ The current Go backend authenticates via Bearer JWTs (`isSuperAdmin` claim) with
 | Configurable pricing data rather than invented numbers                              | Avoids publishing unconfirmed prices while finalizing exact Beli Putus vs Langganan figures with sales/product.                                           |
 | Reserve `emerald-700`, `amber-500`, `foreground`, `destructive` strictly for status | Preserves the exact four-state semantic vocabulary from `StatusStrip.tsx` so status pills never get confused with marketing decoration.                   |
 | Zero links to Super Admin + `404` for unauthenticated ops routes                    | Keeps internal tooling out of public navigation, search indexes, and casual discovery without pretending obscurity replaces auth.                         |
-| Separate ops origin (`ops.relaypos.id`) or isolated `/internal/ops/*` bundle        | Prevents internal route paths, admin UI code, and ops terminology from shipping in the public marketing JS bundle.                                        |
+| Separate ops origin (`ops.tunaique.app`) or isolated `/internal/ops/*` bundle       | Prevents internal route paths, admin UI code, and ops terminology from shipping in the public marketing JS bundle.                                        |
 | Type-to-confirm on `Deactivate Terminal`                                            | Revoking a live cashier terminal halts a store's cloud sync; a friction gate prevents expensive accidental clicks.                                        |
 | Persistent `INTERNAL · SUPER ADMIN` top bar                                         | Eliminates visual ambiguity when vendor operators hold both internal and customer-facing browser sessions.                                                |
 | Audit Mode masks tenant financials & HPP                                            | Directly enforces the RBAC privacy boundary documented in `PRD-WEB-PORTAL-AND-LANDING-PAGE.md` §4.                                                        |

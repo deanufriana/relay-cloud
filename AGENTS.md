@@ -1,13 +1,13 @@
 # AGENTS.md — working guide for coding agents
 
-Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the RelayPOS web portal and landing page (`web/`, Vue 3 + Vite+ + Tailwind v4 + `shadcn-vue`). Backend is hexagonal: `http handler → usecase → repository interface → postgres`. Money is integer rupiah. Full backend spec in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md).
+Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the Tunaique web portal and landing page (`web/`, Vue 3 + Vite+ + Tailwind v4 + `shadcn-vue`). Backend is hexagonal: `http handler → usecase → repository interface → postgres`. Money is integer rupiah. Full backend spec in [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md).
 
 ## Canonical naming glossary
 
-- **RelayPOS** is the product brand (Go module is `relay-cloud`; legacy DB name `senjapos` stays as-is unless explicitly asked; default `JWT_ISSUER` is `relaypos`).
-- **`relay-cloud`** is this monorepo (formerly `server`).
+- **Tunaique** is the product brand (Go module is `tunaique-cloud`; legacy DB name `senjapos` stays as-is unless explicitly asked; default `JWT_ISSUER` is `tunaique`).
+- **`tunaique-cloud`** is this monorepo (formerly `server`).
 - **`web/`** is the Vue 3 web portal & landing page (formerly `apps/web-portal`).
-- **`relay-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
+- **`tunaique-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
 
 ## Read before you change anything
 
@@ -46,8 +46,8 @@ make tools              # install the pinned golangci-lint
 make generate           # regenerate dbgen after editing db/queries/*.sql
 make verify-sqlc        # CI's staleness check
 make run                # start API server locally
-make web-dev            # start Relay web dev server (proxies /api to :8080)
-make web-mock           # start Relay web dev server in mock mode (no DB needed)
+make web-dev            # start Tunaique web dev server (proxies /api to :8080)
+make web-mock           # start Tunaique web dev server in mock mode (no DB needed)
 make web-check          # web lint/format, vue-tsc type-check, and unit tests
 make web-build          # production SSG prerendered web build
 ```

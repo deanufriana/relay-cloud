@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app/
 Disallow: /internal/
 
-Sitemap: https://relay.id/sitemap.xml
+Sitemap: https://tunaique.app/sitemap.xml

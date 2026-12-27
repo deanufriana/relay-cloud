@@ -6,8 +6,8 @@ import (
 	"strings"
 	"uuid"
 
-	"relay-cloud/internal/domain"
-	"relay-cloud/internal/repository"
+	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/repository"
 )
 
 // ProductUsecase covers §9.5 apart from stock movement, which lives on StockUsecase.
