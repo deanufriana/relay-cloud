@@ -27,7 +27,7 @@ export/test gaps — are collected in
 | Categories and units CRUD (§9.4) | done |
 | Products CRUD, low stock, delete, stock ledger (§9.5) | done |
 | Stock adjust through the ledger, with idempotency (§9.5) | done |
-| XLSX/CSV export and per-row import report (§10.1, §10.2) | done |
+| XLSX export and per-row import report (§10.1, §10.2) | done |
 | Product image upload with magic-byte validation | done (deviation) |
 | Checkout: §6.1 money pipeline, one transaction, locked products (§6.1) | done |
 | `GET`/`PATCH /settings`, the tax and printer setup screen (§9.9) | done |
@@ -35,7 +35,7 @@ export/test gaps — are collected in
 | Business-date resolution with store-timezone bucketing and clamping (§6.5) | done |
 | Offline invoice number blocks: allocate & commit with tail reclaim (§7.3) | done |
 | Void and partial/full refund, both posting to today (§6.2) | done |
-| Transaction list with keyset pagination and XLSX/CSV export (§8.4, §9.7) | done |
+| Transaction list with keyset pagination and XLSX export (§8.4, §9.7) | done |
 | Receipt as JSON and printable HTML; PDF deferred (§9.7) | done (deviation) |
 | OpenAPI contract covering every §9 endpoint | done (later endpoints marked `x-implementation: phase-N`) |
 | **Licensing: trial, tiers, per-terminal seats, signed offline claims, activation keys** | done, `GET /license/status` (carries `mode`: `offline`/`online`), owner-only **redeem**/revoke, super-admin **activate** and `POST /license/keys` minting single-use keys, Ed25519 claim the app verifies with no network. **Never blocks a sale**: it closes management features |

@@ -5,6 +5,7 @@ import App from "./App.vue";
 import { routes } from "./router";
 import { useAuthStore } from "./stores/auth";
 import { useOpsAuthStore } from "./stores/opsAuth";
+import { initAnalytics } from "./lib/analytics";
 import type { Role } from "./lib/types";
 
 export const createApp = ViteSSG(
@@ -22,6 +23,8 @@ export const createApp = ViteSSG(
     app.use(pinia);
 
     if (isClient) {
+      initAnalytics(router);
+
       router.beforeEach((to) => {
         if (to.matched.some((r) => r.meta.requiresOpsAuth)) {
           const opsAuth = useOpsAuthStore(pinia);

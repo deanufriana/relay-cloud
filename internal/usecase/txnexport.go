@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"tunaique-cloud/internal/domain"
@@ -45,14 +44,14 @@ var TxnExportColumns = []string{
 // useless to read; a store that needs more should use the reports endpoints, which aggregate.
 const txnExportRowLimit = 20_000
 
-// ExportTxnBytes renders the filtered sales ledger as XLSX or CSV.
+// ExportTxnBytes renders the filtered sales ledger as XLSX.
 //
 // One row per LINE ITEM, not per transaction, with the header money repeated on every line.
 // A single flat row per sale would have to either lose the items or put them in a joined blob,
 // and the first makes reconciliation impossible while the second cannot be summed in a
 // spreadsheet.
 func (s *txnService) ExportTxnBytes(
-	ctx context.Context, actor domain.Actor, f domain.TxnFilter, format ExportFormat,
+	ctx context.Context, actor domain.Actor, f domain.TxnFilter,
 ) ([]byte, string, error) {
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return nil, "", err
@@ -96,16 +95,11 @@ func (s *txnService) ExportTxnBytes(
 		f.CursorID = &cursorID
 	}
 
-	switch format {
-	case FormatCSV:
-		return txnsToCSV(rows), "text/csv; charset=utf-8", nil
-	default:
-		data, err := txnsToXLSX(rows)
-		if err != nil {
-			return nil, "", err
-		}
-		return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
+	data, err := txnsToXLSX(rows)
+	if err != nil {
+		return nil, "", err
 	}
+	return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
 }
 
 // exportRow is one line of the sheet, already flattened.
@@ -169,32 +163,6 @@ func exportRowsFor(txn domain.Transaction) []exportRow {
 		out = append(out, row)
 	}
 	return out
-}
-
-func txnsToCSV(rows []exportRow) []byte {
-	body := make([][]string, 0, len(rows))
-	for _, r := range rows {
-		body = append(body, []string{
-			r.Invoice,
-			r.Date,
-			r.Time,
-			r.Cashier,
-			r.Customer,
-			r.Product,
-			strconv.Itoa(r.Qty),
-			strconv.FormatInt(r.Price, 10),
-			strconv.FormatInt(r.Subtotal, 10),
-			strconv.FormatInt(r.Discount, 10),
-			strconv.FormatInt(r.Tax, 10),
-			strconv.FormatInt(r.Total, 10),
-			strconv.FormatInt(r.Paid, 10),
-			strconv.FormatInt(r.Change, 10),
-			r.Method,
-			r.Status,
-			r.Note,
-		})
-	}
-	return writeCSV(TxnExportColumns, body)
 }
 
 func txnsToXLSX(rows []exportRow) ([]byte, error) {

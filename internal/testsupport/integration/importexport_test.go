@@ -7,7 +7,7 @@ import (
 	"encoding/json/v2"
 	"mime/multipart"
 	"net/http"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
@@ -50,8 +50,8 @@ func newImportEnv(t *testing.T) *importEnv {
 	return e
 }
 
-// export fetches a file and returns its bytes plus the content type.
-func (e *importEnv) export(t *testing.T, path string) (string, []byte) {
+// export fetches a file and returns its raw bytes.
+func (e *importEnv) export(t *testing.T, path string) []byte {
 	t.Helper()
 	status, data, err := e.h.doRawErr(http.MethodGet, "/api/v1"+path, e.token, nil)
 	if err != nil {
@@ -60,11 +60,16 @@ func (e *importEnv) export(t *testing.T, path string) (string, []byte) {
 	if status != http.StatusOK {
 		t.Fatalf("export %s = %d: %s", path, status, data)
 	}
-	return string(data), data
+	return data
 }
 
-// importFile posts a CSV body with an Idempotency-Key, as the console does.
-func (e *importEnv) importCSV(t *testing.T, filename string, content string) (int, map[string]any) {
+// importBytes posts a spreadsheet body with an Idempotency-Key, as the console does.
+func (e *importEnv) importBytes(t *testing.T, filename string, content []byte) (int, map[string]any) {
+	t.Helper()
+	return e.importBytesAs(t, e.token, filename, content)
+}
+
+func (e *importEnv) importBytesAs(t *testing.T, token, filename string, content []byte) (int, map[string]any) {
 	t.Helper()
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
@@ -72,7 +77,7 @@ func (e *importEnv) importCSV(t *testing.T, filename string, content string) (in
 	if err != nil {
 		t.Fatalf("multipart: %v", err)
 	}
-	if _, err := part.Write([]byte(content)); err != nil {
+	if _, err := part.Write(content); err != nil {
 		t.Fatalf("multipart write: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -84,7 +89,7 @@ func (e *importEnv) importCSV(t *testing.T, filename string, content string) (in
 		t.Fatalf("request: %v", err)
 	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+e.token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-Store-Id", e.storeID)
 	req.Header.Set("Idempotency-Key", uuidString())
 
@@ -100,26 +105,49 @@ func (e *importEnv) importCSV(t *testing.T, filename string, content string) (in
 	return resp.StatusCode, out
 }
 
-// A CSV round trip: what the export writes, the import reads back, with the same names and
+func (e *importEnv) importXLSX(t *testing.T, filename string, rows [][]any) (int, map[string]any) {
+	t.Helper()
+	return e.importBytes(t, filename, buildImportXLSX(t, rows))
+}
+
+// An XLSX round trip: what the export writes, the import reads back, with the same names and
 // prices. This is the test that fails the day someone renames a header.
-func TestImportExportCSVRoundTrip(t *testing.T) {
+func TestImportExportXLSXRoundTrip(t *testing.T) {
 	e := newImportEnv(t)
 
-	_, data := e.export(t, "/products/export?format=csv")
-	text := string(data)
-	header := strings.Split(strings.SplitN(text, "\n", 2)[0], ",")
-	for _, column := range []string{"Kode Barang", "Nama Barang", "Harga Jual", "Kategori", "Satuan"} {
-		if !strings.Contains(strings.Join(header, ","), column) {
-			t.Errorf("exported header is missing %q: %v", column, header)
+	data := e.export(t, "/products/export")
+	file, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("exported file is not a spreadsheet: %v", err)
+	}
+	defer func() { _ = file.Close() }()
+	rows, err := file.GetRows(file.GetSheetName(0))
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("exported sheet is empty: %v", err)
+	}
+	wantHeader := []string{"No", "Kode Barang", "Nama Barang", "Kategori", "Satuan",
+		"Harga Beli", "Harga Jual", "Stok", "Minimum Stok", "Status", "Barcode", "Deskripsi"}
+	if !slices.Equal(rows[0], wantHeader) {
+		t.Errorf("exported header = %v, want %v", rows[0], wantHeader)
+	}
+	var foundKopi, foundRoti bool
+	for _, row := range rows[1:] {
+		for _, cell := range row {
+			if cell == "Kopi Susu" {
+				foundKopi = true
+			}
+			if cell == "Roti Bakar" {
+				foundRoti = true
+			}
 		}
 	}
-	if !strings.Contains(text, "Kopi Susu") || !strings.Contains(text, "Roti Bakar") {
-		t.Errorf("export is missing the seeded products: %s", text)
+	if !foundKopi || !foundRoti {
+		t.Errorf("export is missing the seeded products: %v", rows)
 	}
 
 	// Importing the file we just exported must not create duplicates: every code already exists,
 	// so every row is a row error and nothing is inserted.
-	status, report := e.importCSV(t, "export.csv", text)
+	status, report := e.importBytes(t, "export.xlsx", data)
 	if status != http.StatusOK {
 		t.Fatalf("re-import = %d: %v", status, report)
 	}
@@ -136,12 +164,11 @@ func TestImportCreatesProductsAndTheirCatalogue(t *testing.T) {
 	e := newImportEnv(t)
 
 	handle := suffix()[:5]
-	content := strings.Join([]string{
-		"Kode Barang,Nama Barang,Kategori,Satuan,Harga Beli,Harga Jual,Stok,Minimum Stok,Status,Barcode,Deskripsi",
-		"IMP" + handle + ",Teh Manis,Minuman,Gelas,3000,8000,20,5,Aktif,12345,Manis sekali",
-	}, "\n") + "\n"
+	rows := [][]any{
+		{"", "IMP" + handle, "Teh Manis", "Minuman", "Gelas", 3000, 8000, 20, 5, "Aktif", "12345", "Manis sekali"},
+	}
 
-	status, report := e.importCSV(t, "products.csv", content)
+	status, report := e.importXLSX(t, "products.xlsx", rows)
 	if status != http.StatusOK {
 		t.Fatalf("import = %d: %v", status, report)
 	}
@@ -151,11 +178,11 @@ func TestImportCreatesProductsAndTheirCatalogue(t *testing.T) {
 
 	// The product exists with the values from the file.
 	_, list := e.h.doInStore(http.MethodGet, "/api/v1/products?search=Teh%20Manis", e.token, e.storeID, nil)
-	rows, _ := list["data"].([]any)
-	if len(rows) != 1 {
+	rowsOut, _ := list["data"].([]any)
+	if len(rowsOut) != 1 {
 		t.Fatalf("imported product not found: %v", list)
 	}
-	row := rows[0].(map[string]any)
+	row := rowsOut[0].(map[string]any)
 	if row["sellPrice"].(float64) != 8000 || row["stock"].(float64) != 20 {
 		t.Errorf("imported product = %v, want the file's price and stock", row)
 	}
@@ -169,18 +196,15 @@ func TestImportCreatesProductsAndTheirCatalogue(t *testing.T) {
 func TestImportReportsRowErrorsWithoutStopping(t *testing.T) {
 	e := newImportEnv(t)
 	handle := suffix()[:5]
-	header := "Kode Barang,Nama Barang,Kategori,Satuan,Harga Beli,Harga Jual,Stok,Minimum Stok,Status,Barcode,Deskripsi"
-	content := strings.Join([]string{
-		header,
-		"OK" + handle + ",Barang Baik,,,1000,2000,5,1,Aktif,,",
-		"",       // blank row: ignored
-		",,,,,,", // blank name: row error
-		"PRICE" + handle + ",Harga Negatif,,,1000,-5,5,1,Aktif,,",   // negative price
-		"STOCK" + handle + ",Stok Negatif,,,1000,2000,-5,1,Aktif,,", // negative stock
-		"OK" + handle + ",Kode Duplikat,,,1000,2000,5,1,Aktif,,",    // duplicate code in file
-	}, "\n") + "\n"
+	rows := [][]any{
+		{"", "OK" + handle, "Barang Baik", "", "", 1000, 2000, 5, 1, "Aktif", "", ""},
+		{"", "", "", "", "", 1000, 2000, 5, 1, "Aktif", "", ""},
+		{"", "PRICE" + handle, "Harga Negatif", "", "", 1000, -5, 5, 1, "Aktif", "", ""},
+		{"", "STOCK" + handle, "Stok Negatif", "", "", 1000, 2000, -5, 1, "Aktif", "", ""},
+		{"", "OK" + handle, "Kode Duplikat", "", "", 1000, 2000, 5, 1, "Aktif", "", ""},
+	}
 
-	status, report := e.importCSV(t, "mixed.csv", content)
+	status, report := e.importXLSX(t, "mixed.xlsx", rows)
 	if status != http.StatusOK {
 		t.Fatalf("import = %d: %v", status, report)
 	}
@@ -207,13 +231,18 @@ func TestImportReportsRowErrorsWithoutStopping(t *testing.T) {
 func TestImportRejectsUnusableFiles(t *testing.T) {
 	e := newImportEnv(t)
 
-	status, body := e.importCSV(t, "products.txt", "not,a,spreadsheet")
+	status, body := e.importBytes(t, "products.csv",
+		[]byte("Kode Barang,Nama Barang,Harga Jual\nX"+suffix()[:4]+",Nope,1000\n"))
+	if status != http.StatusUnsupportedMediaType {
+		t.Errorf("a .csv upload = %d, want 415: %v", status, body)
+	}
+
+	status, body = e.importBytes(t, "products.txt", []byte("not,a,spreadsheet"))
 	if status != http.StatusUnsupportedMediaType {
 		t.Errorf("a .txt upload = %d, want 415: %v", status, body)
 	}
 
-	status, body = e.importCSV(t, "header-only.csv",
-		"Kode Barang,Nama Barang,Kategori,Satuan,Harga Beli,Harga Jual,Stok,Minimum Stok,Status,Barcode,Deskripsi\n")
+	status, body = e.importBytes(t, "header-only.xlsx", buildImportXLSX(t, nil))
 	if status != http.StatusOK {
 		t.Fatalf("header-only file = %d: %v", status, body)
 	}
@@ -221,7 +250,7 @@ func TestImportRejectsUnusableFiles(t *testing.T) {
 		t.Errorf("a header-only file inserted %v products", inserted)
 	}
 
-	status, body = e.importCSV(t, "broken.xlsx", "this is not a zip")
+	status, body = e.importBytes(t, "broken.xlsx", []byte("this is not a zip"))
 	if status != http.StatusBadRequest {
 		t.Errorf("a corrupt xlsx = %d, want 400: %v", status, body)
 	}
@@ -262,52 +291,30 @@ func TestImportTemplateHasTheContractHeader(t *testing.T) {
 	}
 }
 
-// XLSX must be a real spreadsheet, not CSV bytes with an .xlsx name. The default format is xlsx,
-// so a caller that names none still gets something Excel opens.
+// XLSX must be a real spreadsheet, not CSV bytes with an .xlsx name.
 func TestExportXLSXIsASpreadsheet(t *testing.T) {
 	e := newImportEnv(t)
-	// format is required; the console always sends one.
-	for _, path := range []string{"/products/export?format=xlsx"} {
-		_, data := e.export(t, path)
-		// A zip archive starts with PK; excelize writes one.
-		if len(data) < 2 || data[0] != 'P' || data[1] != 'K' {
-			t.Errorf("%s is not a zip archive: % x", path, data[:min(4, len(data))])
-		}
+	data := e.export(t, "/products/export")
+	// A zip archive starts with PK; excelize writes one.
+	if len(data) < 2 || data[0] != 'P' || data[1] != 'K' {
+		t.Errorf("/products/export is not a zip archive: % x", data[:min(4, len(data))])
 	}
 }
 
-// An unknown format is a 400 naming the field: an export that silently changed format would be
-// a spreadsheet an operator cannot open. Reading the catalogue is not privileged; writing is.
-func TestExportValidatesFormatAndPermissions(t *testing.T) {
+// Reading the catalogue is not privileged; writing it requires an admin.
+func TestExportPermissions(t *testing.T) {
 	e := newImportEnv(t)
-	status, body, err := e.h.doRawErr(http.MethodGet, "/api/v1/products/export?format=banana", e.token, nil)
-	if err != nil {
-		t.Fatalf("export: %v", err)
-	}
-	if status != http.StatusBadRequest {
-		t.Errorf("unknown format = %d, want 400: %s", status, body)
-	}
-
 	kasir := kasirOf(t, e.h, e.token, e.storeID)
 	// A kasir may export the catalogue.
-	if status, _, _ := e.h.doRawErr(http.MethodGet, "/api/v1/products/export?format=csv", kasir, nil); status != http.StatusOK {
+	if status, _, _ := e.h.doRawErr(http.MethodGet, "/api/v1/products/export", kasir, nil); status != http.StatusOK {
 		t.Errorf("kasir export = %d, want 200", status)
 	}
 	// …but not import it: that writes the catalogue.
-	status, imported := e.importCSVAs(t, kasir, "x.csv",
-		"Kode Barang,Nama Barang,Harga Jual\nZ"+suffix()[:4]+",Nope,1000\n")
+	rows := [][]any{{"", "Z" + suffix()[:4], "Nope", "", "", 0, 1000, 0, 0, "Aktif", "", ""}}
+	status, imported := e.importBytesAs(t, kasir, "x.xlsx", buildImportXLSX(t, rows))
 	if status != http.StatusForbidden {
 		t.Errorf("kasir import = %d, want 403: %v", status, imported)
 	}
-}
-
-// importCSVAs is importCSV with a different caller's token.
-func (e *importEnv) importCSVAs(t *testing.T, token, filename, content string) (int, map[string]any) {
-	t.Helper()
-	saved := e.token
-	e.token = token
-	defer func() { e.token = saved }()
-	return e.importCSV(t, filename, content)
 }
 
 // decodeJSON reads a response body into out.

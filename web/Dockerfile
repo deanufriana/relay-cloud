@@ -8,6 +8,8 @@ COPY package.json package-lock.json ./
 RUN vp install --frozen-lockfile
 
 COPY . .
+# Public GA4 ID baked into the build; empty disables analytics.
+ARG VITE_GA_MEASUREMENT_ID=
 RUN vp run build
 
 FROM nginx:alpine

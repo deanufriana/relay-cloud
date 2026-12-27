@@ -1186,7 +1186,7 @@ paths:
   /products/export:
     get:
       tags: [Products]
-      summary: Export the filtered catalogue as XLSX or CSV.
+      summary: Export the filtered catalogue as XLSX.
       description: |
         Columns are fixed by §10.1 so the existing UI can read the file back: `No`,
         `Kode Barang`, `Nama Barang`, `Kategori`, `Satuan`, `Harga Beli`, `Harga Jual`,
@@ -1195,10 +1195,6 @@ paths:
       x-implementation: done
       parameters:
         - $ref: '#/components/parameters/StoreIdHeader'
-        - name: format
-          in: query
-          required: true
-          schema: { type: string, enum: [xlsx, csv] }
         - name: search
           in: query
           description: Trigram match on name and code; an exact barcode match wins.
@@ -1223,8 +1219,6 @@ paths:
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
-            text/csv:
-              schema: { type: string }
 
   /products/import:
     post:
@@ -1566,10 +1560,6 @@ paths:
       x-implementation: complete
       parameters:
         - $ref: '#/components/parameters/StoreIdHeader'
-        - name: format
-          in: query
-          required: true
-          schema: { type: string, enum: [xlsx, csv] }
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - name: status
@@ -1594,8 +1584,6 @@ paths:
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
-            text/csv:
-              schema: { type: string }
 
   # -------------------------------------------------------- expenses (§9.8)
   /expenses:
@@ -1741,11 +1729,6 @@ paths:
       tags: [Expenses]
       summary: Export the filtered expense list.
       x-implementation: phase-4
-      parameters:
-        - name: format
-          in: query
-          required: true
-          schema: { type: string, enum: [xlsx, csv] }
       responses:
         "200":
           description: File download.
@@ -2663,25 +2646,19 @@ paths:
   /reports/export:
     get:
       tags: [Reports]
-      summary: Export a report as XLSX or CSV.
+      summary: Export a report as XLSX.
       x-implementation: done
       parameters:
         - name: type
           in: query
           required: true
           schema: { type: string, enum: [profit, sales, expenses, inventory] }
-        - name: format
-          in: query
-          required: true
-          schema: { type: string, enum: [xlsx, csv] }
       responses:
         "200":
           description: File download.
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
-            text/csv:
-              schema: { type: string }
 
   # ------------------------------------------------------------ sync (§9.11)
   /sync/devices/register:

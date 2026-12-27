@@ -9,3 +9,12 @@ export const brand = {
   githubReleasesRepo: import.meta.env.VITE_GITHUB_RELEASES_REPO ?? "deanufriana/tunaique-releases",
   copyrightYear: new Date().getFullYear(),
 } as const;
+
+export const defaultDescription =
+  "Tunaique adalah aplikasi kasir offline-first untuk Windows & macOS. Tetap jalan tanpa internet, dukung printer thermal 58/80mm, dan sinkron multi-cabang.";
+
+export function formatPageTitle(metaTitle: unknown): string {
+  return typeof metaTitle === "string"
+    ? `${metaTitle} — ${brand.name}`
+    : `${brand.name} — Kasir Modern Tanpa Hambatan`;
+}

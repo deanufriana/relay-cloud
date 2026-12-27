@@ -1,10 +1,12 @@
 package usecase
 
 import (
+	"bytes"
 	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
 )
 
 // Slugs must be readable by the Indonesian shopkeeper who typed the name, and stable: a
@@ -170,57 +172,47 @@ func TestStatusLabels(t *testing.T) {
 	require.Equal(t, "Nonaktif", statusLabel(false))
 }
 
-// writeCSV must produce RFC 4180 quoting: a comma, a quote and a real newline all force
-// the field to be quoted, and an embedded quote is doubled.
-func TestWriteCSVQuotesLikeRFC4180(t *testing.T) {
-	out := writeCSV(
-		[]string{"a", "b", "c", "d"},
-		[][]string{{"simple", "has,comma", `has"quote`, "line\nbreak"}},
-	)
-	// Strip the UTF-8 BOM Excel needs before comparing the body.
-	require.Equal(t,
-		"a,b,c,d\nsimple,\"has,comma\",\"has\"\"quote\",\"line\nbreak\"\n",
-		string(out[3:]),
-	)
-}
-
-// A product name containing a comma used to shift every following column, because the
-// reader split each line on "," instead of honouring quotes. That silently mis-imported
-// the category, unit, prices and stock of any such product.
-func TestParseProductCSVSurvivesQuotedComma(t *testing.T) {
-	const doc = `No,Kode Barang,Nama Barang,Kategori,Satuan,Harga Beli,Harga Jual,Stok,Minimum Stok,Status,Barcode,Deskripsi
-1,BRG-001,"Ocha, 500ml",Minuman,Botol,4000,8000,24,5,Aktif,899123,"Isi 500 ml, dingin"
-`
-	rows, err := parseProductCSV([]byte(doc))
-	require.NoError(t, err)
-	require.Len(t, rows, 1)
-	require.Equal(t, "Ocha, 500ml", rows[0].name)
-	require.Equal(t, "Minuman", rows[0].category)
-	require.Equal(t, "Botol", rows[0].unit)
-	require.Equal(t, int64(8000), rows[0].sellPrice)
-	require.Equal(t, 24, rows[0].stock)
-	require.Equal(t, "Isi 500 ml, dingin", rows[0].description)
-}
-
-// A row missing trailing columns imports as empty fields rather than failing the file,
-// which is how the hand-rolled reader behaved and how operators' spreadsheets are.
-func TestParseProductCSVToleratesShortRow(t *testing.T) {
-	const doc = `No,Nama Barang,Kategori,Harga Jual
-1,Ocha,Minuman,8000
-2,Kopi
-`
-	rows, err := parseProductCSV([]byte(doc))
-	require.NoError(t, err)
-	require.Len(t, rows, 2)
-	require.Equal(t, "Kopi", rows[1].name)
-	require.Equal(t, "", rows[1].category)
-	require.Equal(t, int64(0), rows[1].sellPrice)
-}
-
 // Header matching must tolerate the ways a spreadsheet mangles a header.
 func TestNormaliseHeader(t *testing.T) {
 	require.Equal(t, "kode barang", normaliseHeader("Kode Barang"))
 	require.Equal(t, "kode barang", normaliseHeader("  KODE_BARANG "))
 	require.Equal(t, "minimum stok", normaliseHeader("Minimum-Stok"))
 	require.Equal(t, "harga beli", normaliseHeader("Harga  Beli"))
+}
+
+func TestParseProductSheetXLSX(t *testing.T) {
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	sheet := f.GetSheetName(0)
+	sheetRows := [][]any{
+		{"No", "Kode Barang", "Nama Barang", "Kategori", "Satuan", "Harga Beli", "Harga Jual", "Stok", "Minimum Stok", "Status", "Barcode", "Deskripsi"},
+		{1, "BRG-001", "Ocha, 500ml", "Minuman", "Botol", "Rp 4.000", "8.000", 24, 5, "Nonaktif", "899123", "Isi 500 ml, dingin"},
+		{2, "", "Kopi"}, // short row: missing trailing columns default to empty/zero
+	}
+	for r, row := range sheetRows {
+		for c, v := range row {
+			cell, err := excelize.CoordinatesToCellName(c+1, r+1)
+			require.NoError(t, err)
+			require.NoError(t, f.SetCellValue(sheet, cell, v))
+		}
+	}
+	var buf bytes.Buffer
+	require.NoError(t, f.Write(&buf))
+
+	rows, err := parseProductSheet(buf.Bytes(), "products.xlsx")
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+
+	require.Equal(t, "Ocha, 500ml", rows[0].name)
+	require.Equal(t, "Minuman", rows[0].category)
+	require.Equal(t, int64(4000), rows[0].buyPrice)
+	require.Equal(t, int64(8000), rows[0].sellPrice)
+	require.Equal(t, 24, rows[0].stock)
+	require.False(t, rows[0].isActive)
+	require.Equal(t, "Isi 500 ml, dingin", rows[0].description)
+
+	require.Equal(t, "Kopi", rows[1].name)
+	require.Equal(t, "", rows[1].category)
+	require.Equal(t, int64(0), rows[1].sellPrice)
+	require.True(t, rows[1].isActive)
 }

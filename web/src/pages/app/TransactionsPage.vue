@@ -141,15 +141,14 @@ async function submitRefund() {
   }
 }
 
-async function exportCsv() {
+async function exportExcel() {
   try {
-    const csv = await auth.api<string>("/transactions/export");
+    const blob = await auth.api<Blob>("/transactions/export", { responseType: "blob" });
     if (typeof window === "undefined") return;
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `transaksi-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `transaksi-${new Date().toISOString().slice(0, 10)}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Data transaksi berhasil diekspor.");
@@ -170,9 +169,9 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           Lihat detail penjualan, cetak ulang struk, atau kelola void dan refund.
         </p>
       </div>
-      <Button v-if="isAdmin" variant="outline" class="gap-1.5" @click="exportCsv">
+      <Button v-if="isAdmin" variant="outline" class="gap-1.5" @click="exportExcel">
         <Download class="h-4 w-4" />
-        Export CSV
+        Export Excel
       </Button>
     </div>
 

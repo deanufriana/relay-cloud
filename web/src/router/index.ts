@@ -1,4 +1,5 @@
 import type { RouteRecordRaw } from "vue-router";
+import { defaultDescription } from "@/config/brand";
 import HomePage from "@/pages/HomePage.vue";
 import PricingPage from "@/pages/PricingPage.vue";
 import DownloadPage from "@/pages/DownloadPage.vue";
@@ -12,31 +13,55 @@ export const routes: RouteRecordRaw[] = [
     path: "/",
     name: "home",
     component: HomePage,
-    meta: { title: "Kasir Modern Tanpa Hambatan", robots: "index, follow" },
+    meta: {
+      title: "Kasir Modern Tanpa Hambatan",
+      description: defaultDescription,
+      robots: "index, follow",
+    },
   },
   {
     path: "/pricing",
     name: "pricing",
     component: PricingPage,
-    meta: { title: "Harga & Paket", robots: "index, follow" },
+    meta: {
+      title: "Harga & Paket",
+      description:
+        "Bandingkan paket Tunaique Beli Putus Offline dan langganan Cloud Multi-Cabang. Harga transparan, uji coba gratis 30 hari, tanpa kartu kredit.",
+      robots: "index, follow",
+    },
   },
   {
     path: "/download",
     name: "download",
     component: DownloadPage,
-    meta: { title: "Unduh Aplikasi Kasir", robots: "index, follow" },
+    meta: {
+      title: "Unduh Aplikasi Kasir",
+      description:
+        "Unduh aplikasi kasir Tunaique untuk Windows dan macOS. Coba gratis 30 hari, tetap jalan offline, mendukung printer thermal dan barcode scanner USB.",
+      robots: "index, follow",
+    },
   },
   {
     path: "/signup",
     name: "signup",
     component: LoginPage,
-    meta: { title: "Coba Gratis 30 Hari", robots: "index, follow" },
+    meta: {
+      title: "Coba Gratis 30 Hari",
+      description:
+        "Coba Tunaique gratis 30 hari. Daftar akun owner untuk mengelola toko, stok, laporan, dan cabang dari web console.",
+      robots: "index, follow",
+    },
   },
   {
     path: "/help",
     name: "help",
     component: HelpPage,
-    meta: { title: "Bantuan & FAQ", robots: "index, follow" },
+    meta: {
+      title: "Bantuan & FAQ",
+      description:
+        "Pertanyaan umum seputar Tunaique: dukungan printer thermal 58/80mm, barcode scanner USB, upgrade Offline ke Online, dan keamanan data toko.",
+      robots: "index, follow",
+    },
   },
 
   // Tunaique Web Console (admin, owner)

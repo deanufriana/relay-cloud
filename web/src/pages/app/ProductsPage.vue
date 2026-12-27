@@ -22,7 +22,6 @@ import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError, isMockMode, resolveMediaUrl } from "@/lib/api";
 import { compressImageFile } from "@/lib/compressImage";
-import { brand } from "@/config/brand";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/utils";
 import type {
   CategoryDTO,
@@ -276,8 +275,9 @@ async function confirmDelete() {
 
 async function downloadImportTemplate() {
   try {
-    const csv = await auth.api<string>("/products/import-template");
-    triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8;" }), "products-template.csv");
+    const blob = await auth.api<Blob>("/products/import-template", { responseType: "blob" });
+    triggerDownload(blob, "template-import-barang.xlsx");
+    toast.success("Template Excel berhasil diunduh.");
   } catch (err) {
     toast.error(err instanceof ApiError ? err.message : "Gagal mengunduh template.");
   }
@@ -290,7 +290,7 @@ function onImportFileChange(event: Event) {
 
 async function submitImport() {
   if (!importFile.value && !isMockMode) {
-    importError.value = "Pilih file CSV/XLSX terlebih dahulu.";
+    importError.value = "Pilih file Excel (.xlsx) terlebih dahulu.";
     return;
   }
   importBusy.value = true;
@@ -342,48 +342,12 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 async function exportCatalog() {
-  if (isMockMode) {
-    const header = "Code,Barcode,Name,Category,SellPrice,BuyPrice,Stock\n";
-    const rows = products.value
-      .map((p) =>
-        [
-          p.code ?? "",
-          p.barcode ?? "",
-          `"${p.name.replace(/"/g, '""')}"`,
-          p.categoryName ?? "",
-          p.sellPrice,
-          p.buyPrice ?? "",
-          p.stock,
-        ].join(","),
-      )
-      .join("\n");
-    triggerDownload(
-      new Blob([header + rows], { type: "text/csv;charset=utf-8;" }),
-      "products-export.csv",
-    );
-    toast.success("Katalog CSV berhasil diunduh.");
-    return;
-  }
-
-  const storeId = auth.activeStore?.id ?? auth.accessibleStores[0]?.id;
-  const doFetch = () =>
-    fetch(`${brand.apiBase}/products/export`, {
-      headers: {
-        Authorization: `Bearer ${auth.accessToken ?? ""}`,
-        ...(storeId ? { "X-Store-Id": storeId } : {}),
-      },
-    });
-
   try {
-    let res = await doFetch();
-    if (res.status === 401 && (await auth.refresh())) {
-      res = await doFetch();
-    }
-    if (!res.ok) throw new Error("Gagal mengekspor katalog.");
-    triggerDownload(await res.blob(), "products-export.xlsx");
+    const blob = await auth.api<Blob>("/products/export", { responseType: "blob" });
+    triggerDownload(blob, "barang.xlsx");
     toast.success("Katalog Excel berhasil diunduh.");
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "Gagal mengekspor katalog.";
+    error.value = err instanceof ApiError ? err.message : "Gagal mengekspor katalog.";
   }
 }
 
@@ -803,16 +767,16 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <Dialog v-model:open="importOpen" title="Impor Produk Massal">
       <div class="space-y-4 text-sm">
         <p class="text-xs text-muted-foreground">
-          Unggah file CSV/XLSX sesuai format template untuk menambah atau memperbarui banyak produk
-          sekaligus.
+          Unggah file Excel (.xlsx) sesuai format template untuk menambah atau memperbarui banyak
+          produk sekaligus.
         </p>
         <Button variant="outline" size="sm" @click="downloadImportTemplate">
           <Download class="h-3.5 w-3.5" />
-          Unduh Template CSV
+          Unduh Template Excel
         </Button>
         <input
           type="file"
-          accept=".csv,.xlsx"
+          accept=".xlsx"
           class="block w-full text-xs"
           @change="onImportFileChange"
         />

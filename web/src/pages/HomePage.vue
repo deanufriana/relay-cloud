@@ -47,7 +47,7 @@ const vsCloudRows = [
   {
     situation: "Ingin ambil data sendiri",
     other: "Terbatas / dikunci di cloud",
-    tunaique: "Backup & ekspor JSON/CSV kapan saja",
+    tunaique: "Backup & ekspor JSON/Excel kapan saja",
   },
 ] as const;
 
@@ -340,7 +340,7 @@ TOTAL           85.000</pre>
               <DatabaseBackup class="h-5 w-5 text-primary" />
               <h3 class="text-base font-semibold text-foreground">Data 100% Milik Anda</h3>
               <p class="text-sm text-muted-foreground">
-                Ekspor katalog, riwayat, dan backup toko ke file JSON/CSV kapan saja—aman di mode
+                Ekspor katalog, riwayat, dan backup toko ke file Excel/JSON kapan saja—aman di mode
                 offline maupun online.
               </p>
             </div>

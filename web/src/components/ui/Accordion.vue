@@ -23,6 +23,7 @@ defineProps<{
   <AccordionRoot
     type="single"
     collapsible
+    :unmount-on-hide="false"
     class="divide-y divide-border rounded-xl border border-border bg-card"
   >
     <AccordionItem v-for="item in items" :key="item.id" :value="item.id" class="px-5">

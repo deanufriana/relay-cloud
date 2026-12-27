@@ -21,7 +21,7 @@ type TxnUsecase interface {
 	Get(ctx context.Context, actor domain.Actor, id uuid.UUID) (domain.Transaction, error)
 	List(ctx context.Context, actor domain.Actor, f domain.TxnFilter) (domain.Page[domain.Transaction], error)
 	// ExportTxnBytes renders the filtered ledger as a downloadable sheet (§9.7).
-	ExportTxnBytes(ctx context.Context, actor domain.Actor, f domain.TxnFilter, format ExportFormat) ([]byte, string, error)
+	ExportTxnBytes(ctx context.Context, actor domain.Actor, f domain.TxnFilter) ([]byte, string, error)
 	Receipt(ctx context.Context, actor domain.Actor, id uuid.UUID) (domain.Transaction, error)
 	Void(ctx context.Context, actor domain.Actor, id uuid.UUID, reason string) (domain.Transaction, error)
 	Refund(ctx context.Context, actor domain.Actor, in domain.RefundInput) (domain.Transaction, error)

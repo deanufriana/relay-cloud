@@ -227,24 +227,17 @@ func txnFilterFrom(c *gin.Context) (domain.TxnFilter, error) {
 func (h *TxnHandler) Export(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	format := usecase.ExportFormat(c.Query("format"))
-	if format != usecase.FormatXLSX && format != usecase.FormatCSV {
-		httpx.Fail(c, domain.NewValidation("unsupported export format",
-			domain.FieldError{Field: "format", Message: "must be xlsx or csv"}))
-		return
-	}
-
 	f, err := txnFilterFrom(c)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	data, contentType, err := h.txn.ExportTxnBytes(ctx, middleware.MustActor(c), f, format)
+	data, contentType, err := h.txn.ExportTxnBytes(ctx, middleware.MustActor(c), f)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	download(c, contentType, "transaksi."+string(format), data)
+	download(c, contentType, "transaksi.xlsx", data)
 }
 
 func (h *TxnHandler) Void(c *gin.Context) {

@@ -444,7 +444,7 @@ func TestProductExportImportRoundTrip(t *testing.T) {
 	})
 
 	// Export as XLSX and check the header row matches §10.1 exactly.
-	status, xlsx := e.h.doRaw(http.MethodGet, "/api/v1/products/export?format=xlsx", e.token, nil)
+	status, xlsx := e.h.doRaw(http.MethodGet, "/api/v1/products/export", e.token, nil)
 	if status != http.StatusOK {
 		t.Fatalf("export xlsx = %d", status)
 	}
@@ -522,8 +522,16 @@ func TestProductExportImportRoundTrip(t *testing.T) {
 	if imported["stock"].(float64) != 6 {
 		t.Errorf("imported stock = %v, want 6", imported["stock"])
 	}
-	if imported["isActive"] != false && imported["name"] == "Kopi Instan" {
-		t.Errorf("Nonaktif was not honoured: %v", imported)
+	status, inactiveList := e.h.do(http.MethodGet, "/api/v1/products?search=Kopi%20Instan", e.token, nil)
+	if status != http.StatusOK {
+		t.Fatalf("search inactive = %d: %v", status, inactiveList)
+	}
+	inactiveData, _ := inactiveList["data"].([]any)
+	if len(inactiveData) != 1 {
+		t.Fatalf("imported inactive product not found: %v", inactiveList)
+	}
+	if inactive, _ := inactiveData[0].(map[string]any); inactive["isActive"] != false {
+		t.Errorf("Nonaktif was not honoured: %v", inactive)
 	}
 }
 

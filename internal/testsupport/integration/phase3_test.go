@@ -3,11 +3,14 @@
 package integration
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/xuri/excelize/v2"
 )
 
 // Phase 3 exit criteria (§13): "Formula table-driven tests pass; stock invariant holds".
@@ -841,14 +844,14 @@ func TestTransactionExportRequiresAdmin(t *testing.T) {
 		t.Fatalf("kasir checkout = %d: %v", status, txn)
 	}
 
-	status, resp := e.h.do(http.MethodGet, "/api/v1/transactions/export?format=xlsx", kasir, nil)
+	status, resp := e.h.do(http.MethodGet, "/api/v1/transactions/export", kasir, nil)
 	if status != http.StatusForbidden {
 		t.Errorf("kasir export = %d, want 403: %v", status, resp)
 	}
 }
 
 // "export" must not be swallowed by the /transactions/:id route.
-func TestTransactionExportServesBothFormats(t *testing.T) {
+func TestTransactionExportServesXLSX(t *testing.T) {
 	e := newTxnEnv(t)
 	p := e.createProduct(t, "Kopi", map[string]any{"sellPrice": 15000, "openingStock": 10})
 	id := productID(t, p)
@@ -856,33 +859,31 @@ func TestTransactionExportServesBothFormats(t *testing.T) {
 		t.Fatalf("checkout = %d: %v", status, txn)
 	}
 
-	status, xlsx, err := e.h.doRawErr(http.MethodGet, "/api/v1/transactions/export?format=xlsx", e.token, nil)
+	status, xlsx, err := e.h.doRawErr(http.MethodGet, "/api/v1/transactions/export", e.token, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// XLSX is a zip container, so it starts with PK.
 	if status != http.StatusOK || len(xlsx) < 4 || string(xlsx[:2]) != "PK" {
-		t.Errorf("xlsx export = %d, %d bytes, first two %q", status, len(xlsx), xlsx[:min(2, len(xlsx))])
+		t.Fatalf("xlsx export = %d, %d bytes, first two %q", status, len(xlsx), xlsx[:min(2, len(xlsx))])
 	}
-
-	status, csv, err := e.h.doRawErr(http.MethodGet, "/api/v1/transactions/export?format=csv", e.token, nil)
+	f, err := excelize.OpenReader(bytes.NewReader(xlsx))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("exported file is not a spreadsheet: %v", err)
 	}
-	// A BOM, then the header row, then one row per line item.
-	if status != http.StatusOK || len(csv) == 0 || csv[0] != 0xEF {
-		t.Errorf("csv export = %d, %d bytes, first byte %v", status, len(csv), csv[:min(1, len(csv))])
+	defer func() { _ = f.Close() }()
+	rows, err := f.GetRows(f.GetSheetName(0))
+	if err != nil || len(rows) == 0 {
+		t.Fatalf("exported sheet is empty: %v", err)
 	}
-	body := string(csv)
-	for _, want := range []string{"No. Invoice", "Total", "Kopi"} {
+	body := strings.Join(rows[0], ",")
+	for _, want := range []string{"No. Invoice", "Total"} {
 		if !containsFold(body, want) {
-			t.Errorf("csv export is missing the column %q", want)
+			t.Errorf("export is missing the column %q", want)
 		}
 	}
-
-	// An unknown format is a 400 rather than a silent xlsx.
-	if status, _ := e.h.do(http.MethodGet, "/api/v1/transactions/export?format=pdf", e.token, nil); status != http.StatusBadRequest {
-		t.Errorf("pdf export = %d, want 400", status)
+	if len(rows) < 2 || len(rows[1]) <= 5 || rows[1][5] != "Kopi" {
+		t.Errorf("export is missing the sold product row: %v", rows)
 	}
 }
 

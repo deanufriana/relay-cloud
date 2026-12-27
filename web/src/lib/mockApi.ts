@@ -21,6 +21,17 @@ import type {
   UserDTO,
 } from "@/lib/types";
 
+// A tiny valid XLSX (headers + one sample product row) so mock downloads open in Excel.
+const MOCK_XLSX_BASE64 =
+  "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";
+
+function mockXlsxBlob(): Blob {
+  const bytes = Uint8Array.from(atob(MOCK_XLSX_BASE64), (c) => c.charCodeAt(0));
+  return new Blob([bytes], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+}
+
 export const mockUpdateManifest: UpdateManifest = {
   version: "0.1.0",
   pub_date: new Date().toISOString(),
@@ -1441,8 +1452,11 @@ export async function handleMockRequest<T>(
     }
     return found as T;
   }
-  if (method === "GET" && pathOnly === "/products/import-template") {
-    return "code,barcode,name,categoryName,unitName,sellPrice,buyPrice,openingStock,minStock\nKOP-099,899123456099,Espresso Single,Kopi,Cup,18000,7000,50,10\n" as T;
+  if (
+    method === "GET" &&
+    (pathOnly === "/products/import-template" || pathOnly === "/products/export")
+  ) {
+    return mockXlsxBlob() as T;
   }
   if (method === "POST" && pathOnly === "/products/import") {
     const report: ImportReportDTO = {
@@ -1730,15 +1744,7 @@ export async function handleMockRequest<T>(
   }
 
   if (method === "GET" && pathOnly === "/transactions/export") {
-    const header =
-      "invoiceNo,businessDate,cashierName,paymentMethod,status,subtotal,discountAmount,taxAmount,roundingDiscount,total\n";
-    const lines = mockTransactions
-      .map(
-        (t) =>
-          `${t.invoiceNo},${t.businessDate},"${t.cashierName}",${t.paymentMethod},${t.status},${t.subtotal},${t.discountAmount},${t.taxAmount},${t.roundingDiscount},${t.total}`,
-      )
-      .join("\n");
-    return (header + lines) as T;
+    return mockXlsxBlob() as T;
   }
 
   if (method === "GET" && pathOnly === "/transactions") {

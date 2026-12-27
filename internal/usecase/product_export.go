@@ -1,10 +1,7 @@
 package usecase
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
-	"strconv"
 
 	"github.com/xuri/excelize/v2"
 
@@ -38,64 +35,18 @@ const (
 	StatusNonaktif = "Nonaktif"
 )
 
-type ExportFormat string
-
-const (
-	FormatXLSX ExportFormat = "xlsx"
-	FormatCSV  ExportFormat = "csv"
-)
-
 func (s *productService) ExportBytes(
-	ctx context.Context, actor domain.Actor, f domain.ProductFilter, format ExportFormat,
+	ctx context.Context, actor domain.Actor, f domain.ProductFilter,
 ) ([]byte, string, error) {
 	products, err := s.Export(ctx, actor, f)
 	if err != nil {
 		return nil, "", err
 	}
-	switch format {
-	case FormatCSV:
-		return productsToCSV(products), "text/csv; charset=utf-8", nil
-	default:
-		data, err := productsToXLSX(products)
-		if err != nil {
-			return nil, "", err
-		}
-		return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
+	data, err := productsToXLSX(products)
+	if err != nil {
+		return nil, "", err
 	}
-}
-
-// writeCSV renders RFC 4180 CSV with a UTF-8 BOM so Excel reads Indonesian text cleanly.
-func writeCSV(headers []string, rows [][]string) []byte {
-	var b bytes.Buffer
-	b.Write([]byte{0xEF, 0xBB, 0xBF})
-	w := csv.NewWriter(&b)
-	_ = w.Write(headers)
-	for _, row := range rows {
-		_ = w.Write(row)
-	}
-	w.Flush()
-	return b.Bytes()
-}
-
-func productsToCSV(products []domain.Product) []byte {
-	rows := make([][]string, 0, len(products))
-	for i, p := range products {
-		rows = append(rows, []string{
-			strconv.Itoa(i + 1),
-			p.Code,
-			p.Name,
-			p.CategoryName,
-			p.UnitName,
-			strconv.FormatInt(p.BuyPrice, 10),
-			strconv.FormatInt(p.SellPrice, 10),
-			strconv.Itoa(p.Stock),
-			strconv.Itoa(p.MinStock),
-			statusLabel(p.IsActive),
-			p.Barcode,
-			p.Description,
-		})
-	}
-	return writeCSV(ProductExportColumns, rows)
+	return data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
 }
 
 func writeSheet(sheet string, headers []string, rows [][]any, boldHeader bool) ([]byte, error) {

@@ -56,6 +56,7 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   storeId?: string | null;
   skipAuth?: boolean;
   tokenOverride?: string | null;
+  responseType?: "blob";
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -133,9 +134,10 @@ export async function rawRequest<T>(path: string, options: RequestOptions = {}):
     headers.set("Idempotency-Key", generateIdempotencyKey());
   }
 
+  const { responseType, ...fetchOptions } = options;
   const url = path.startsWith("http") ? path : `${brand.apiBase}${path}`;
   const res = await fetch(url, {
-    ...options,
+    ...fetchOptions,
     credentials: "include",
     method,
     headers,
@@ -148,6 +150,11 @@ export async function rawRequest<T>(path: string, options: RequestOptions = {}):
 
   if (res.status === 204) {
     return undefined as T;
+  }
+
+  // Binary downloads (XLSX) must not go through res.text() or the zip bytes get corrupted.
+  if (responseType === "blob") {
+    return (await res.blob()) as T;
   }
 
   const contentType = res.headers.get("content-type") || "";

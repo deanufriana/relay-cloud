@@ -2,10 +2,7 @@ package usecase
 
 import (
 	"bytes"
-	"encoding/csv"
-	"errors"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 
@@ -31,13 +28,8 @@ type parsedRow struct {
 }
 
 func parseProductSheet(data []byte, fileName string) ([]parsedRow, error) {
-	lower := strings.ToLower(fileName)
-	if !strings.HasSuffix(lower, ".xlsx") && !strings.HasSuffix(lower, ".xls") &&
-		!strings.HasSuffix(lower, ".csv") {
+	if !strings.HasSuffix(strings.ToLower(fileName), ".xlsx") {
 		return nil, domain.ErrUnsupportedMediaType
-	}
-	if strings.HasSuffix(lower, ".csv") {
-		return parseProductCSV(data)
 	}
 
 	f, err := excelize.OpenReader(bytes.NewReader(data))
@@ -101,70 +93,7 @@ func parseProductSheet(data []byte, fileName string) ([]parsedRow, error) {
 		p.minStock, p.parseErrs = parseInt(get(ColMinStock), rowNum, ColMinStock, p.parseErrs)
 
 		switch strings.ToLower(get(ColStatus)) {
-		case StatusNonaktif, "false", "0", "tidak aktif":
-			p.isActive = false
-		}
-		out = append(out, p)
-	}
-	return out, nil
-}
-
-func parseProductCSV(data []byte) ([]parsedRow, error) {
-	r := csv.NewReader(strings.NewReader(string(data)))
-	r.FieldsPerRecord = -1 // allow ragged trailing columns
-	r.LazyQuotes = true
-
-	header, err := r.Read()
-	if errors.Is(err, io.EOF) {
-		return nil, domain.NewValidation("file is empty", domain.FieldError{Field: "file", Message: "no rows"})
-	}
-	if err != nil {
-		return nil, domain.NewValidation("file is not readable CSV",
-			domain.FieldError{Field: "file", Message: err.Error()})
-	}
-
-	idx := map[string]int{}
-	for i, h := range header {
-		idx[normaliseHeader(h)] = i
-	}
-	if _, ok := idx[normaliseHeader(ColName)]; !ok {
-		return nil, domain.NewValidation("missing required column",
-			domain.FieldError{Field: ColName, Message: "header \"Nama Barang\" is required"})
-	}
-
-	var out []parsedRow
-	for {
-		cells, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, domain.NewValidation("file is not readable CSV",
-				domain.FieldError{Field: "file", Message: err.Error()})
-		}
-		if len(cells) == 1 && strings.TrimSpace(cells[0]) == "" {
-			continue
-		}
-		line, _ := r.FieldPos(0)
-		get := func(name string) string {
-			j, ok := idx[normaliseHeader(name)]
-			if !ok || j >= len(cells) {
-				return ""
-			}
-			return strings.TrimSpace(cells[j])
-		}
-		p := parsedRow{row: line, isActive: true}
-		p.code = NormaliseCode(get(ColCode))
-		p.name = get(ColName)
-		p.category = get(ColCategory)
-		p.unit = get(ColUnit)
-		p.barcode = get(ColBarcode)
-		p.description = get(ColDescription)
-		p.buyPrice, p.parseErrs = parseIDR(get(ColBuyPrice), line, ColBuyPrice, p.parseErrs)
-		p.sellPrice, p.parseErrs = parseIDR(get(ColSellPrice), line, ColSellPrice, p.parseErrs)
-		p.stock, p.parseErrs = parseInt(get(ColStock), line, ColStock, p.parseErrs)
-		p.minStock, p.parseErrs = parseInt(get(ColMinStock), line, ColMinStock, p.parseErrs)
-		if strings.EqualFold(get(ColStatus), StatusNonaktif) {
+		case strings.ToLower(StatusNonaktif), "false", "0", "tidak aktif":
 			p.isActive = false
 		}
 		out = append(out, p)

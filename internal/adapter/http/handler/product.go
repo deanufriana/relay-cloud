@@ -341,24 +341,16 @@ func (h *ProductHandler) Movements(c *gin.Context) {
 	})
 }
 
-// Export handles GET /products/export?format=xlsx|csv, honouring the active filters.
+// Export handles GET /products/export, honouring the active filters.
 func (h *ProductHandler) Export(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	format := usecase.ExportFormat(c.Query("format"))
-	if format != usecase.FormatXLSX && format != usecase.FormatCSV {
-		httpx.Fail(c, domain.NewValidation("unsupported export format",
-			domain.FieldError{Field: "format", Message: "must be xlsx or csv"}))
-		return
-	}
-
-	data, contentType, err := h.products.ExportBytes(ctx, middleware.MustActor(c), productFilterFrom(c, h.maxPerPage), format)
+	data, contentType, err := h.products.ExportBytes(ctx, middleware.MustActor(c), productFilterFrom(c, h.maxPerPage))
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	filename := "barang." + string(format)
-	download(c, contentType, filename, data)
+	download(c, contentType, "barang.xlsx", data)
 }
 
 // ImportTemplate handles GET /products/import-template.
@@ -390,8 +382,7 @@ func (h *ProductHandler) Import(c *gin.Context) {
 		return
 	}
 	name := strings.ToLower(header.Filename)
-	if !strings.HasSuffix(name, ".xlsx") && !strings.HasSuffix(name, ".xls") &&
-		!strings.HasSuffix(name, ".csv") {
+	if !strings.HasSuffix(name, ".xlsx") {
 		httpx.Fail(c, domain.ErrUnsupportedMediaType)
 		return
 	}

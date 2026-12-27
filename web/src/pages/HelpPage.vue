@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useHead } from "@unhead/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Accordion, { type FaqItem } from "@/components/ui/Accordion.vue";
 import Button from "@/components/ui/Button.vue";
@@ -42,6 +43,23 @@ const faqItems: FaqItem[] = [
       "Gunakan fitur Backup & Restore (.json) satu klik di dalam aplikasi untuk menyimpan cadangan katalog dan data ke USB flashdisk atau penyimpanan eksternal secara berkala.",
   },
 ];
+
+useHead({
+  script: [
+    {
+      type: "application/ld+json",
+      textContent: JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: faqItems.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: { "@type": "Answer", text: item.answer },
+        })),
+      }),
+    },
+  ],
+});
 </script>
 
 <template>

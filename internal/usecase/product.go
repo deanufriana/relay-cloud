@@ -20,7 +20,7 @@ type ProductUsecase interface {
 	LowStock(ctx context.Context, actor domain.Actor, limit int) ([]domain.Product, error)
 	Export(ctx context.Context, actor domain.Actor, f domain.ProductFilter) ([]domain.Product, error)
 	// ExportBytes serialises the export (§10.1) and returns the body plus its content type.
-	ExportBytes(ctx context.Context, actor domain.Actor, f domain.ProductFilter, format ExportFormat) ([]byte, string, error)
+	ExportBytes(ctx context.Context, actor domain.Actor, f domain.ProductFilter) ([]byte, string, error)
 	// ImportProducts validates the whole file, then inserts the valid rows in one
 	// transaction, returning a per-row report (§10.2).
 	ImportProducts(ctx context.Context, actor domain.Actor, data []byte, fileName string) (ImportReport, error)
