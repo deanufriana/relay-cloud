@@ -1,0 +1,8 @@
+{$DOMAIN:tunaique.app} {
+	encode zstd gzip
+	reverse_proxy web:80
+}
+
+www.{$DOMAIN:tunaique.app} {
+	redir https://{$DOMAIN:tunaique.app}{uri} permanent
+}

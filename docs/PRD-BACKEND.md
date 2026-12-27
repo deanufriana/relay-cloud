@@ -2356,7 +2356,7 @@ Single resources are returned bare. Collections always use:
 
 ```json
 {
-  "type": "https://api.senja.store/problems/insufficient-stock",
+  "type": "https://tunaique.app/problems/insufficient-stock",
   "title": "Insufficient stock",
   "status": 409,
   "code": "INSUFFICIENT_STOCK",

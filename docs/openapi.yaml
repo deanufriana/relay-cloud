@@ -55,7 +55,7 @@ info:
 servers:
   - url: http://localhost:8080/api/v1
     description: Local development
-  - url: https://api.senja.store/api/v1
+  - url: https://tunaique.app/api/v1
     description: Production
 
 tags:
@@ -3217,7 +3217,7 @@ components:
           examples:
             validation:
               value:
-                type: https://api.senja.store/problems/validation-error
+                type: https://tunaique.app/problems/validation-error
                 title: Validation failed
                 status: 400
                 code: VALIDATION_ERROR
@@ -3235,7 +3235,7 @@ components:
           examples:
             invalidCredentials:
               value:
-                type: https://api.senja.store/problems/invalid-credentials
+                type: https://tunaique.app/problems/invalid-credentials
                 title: Invalid credentials
                 status: 401
                 code: INVALID_CREDENTIALS
@@ -3249,7 +3249,7 @@ components:
           examples:
             storeAccessDenied:
               value:
-                type: https://api.senja.store/problems/store-access-denied
+                type: https://tunaique.app/problems/store-access-denied
                 title: Store access denied
                 status: 403
                 code: STORE_ACCESS_DENIED
@@ -3269,7 +3269,7 @@ components:
           examples:
             insufficientStock:
               value:
-                type: https://api.senja.store/problems/insufficient-stock
+                type: https://tunaique.app/problems/insufficient-stock
                 title: Insufficient stock
                 status: 409
                 code: INSUFFICIENT_STOCK
@@ -3282,7 +3282,7 @@ components:
                     available: 3
             priceChanged:
               value:
-                type: https://api.senja.store/problems/price-changed
+                type: https://tunaique.app/problems/price-changed
                 title: Price changed
                 status: 409
                 code: PRICE_CHANGED
@@ -3299,7 +3299,7 @@ components:
           examples:
             insufficientPayment:
               value:
-                type: https://api.senja.store/problems/insufficient-payment
+                type: https://tunaique.app/problems/insufficient-payment
                 title: Insufficient payment
                 status: 422
                 code: INSUFFICIENT_PAYMENT

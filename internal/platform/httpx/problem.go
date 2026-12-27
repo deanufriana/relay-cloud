@@ -147,7 +147,7 @@ func statusFor(err error) (status int, code, title string) {
 func Fail(c *gin.Context, err error) {
 	status, code, title := statusFor(err)
 	p := Problem{
-		Type:      "https://api.senja.store/problems/" + codeToSlug(code),
+		Type:      "https://tunaique.app/problems/" + codeToSlug(code),
 		Title:     title,
 		Status:    status,
 		Code:      code,
