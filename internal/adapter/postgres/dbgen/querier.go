@@ -189,8 +189,8 @@ type Querier interface {
 	ReportSalesTotals(ctx context.Context, arg ReportSalesTotalsParams) (ReportSalesTotalsRow, error)
 	// Sparse per-day rows; gap-filled in the usecase. Refunds net against their own business_date.
 	ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error)
-	// Grouped by line-item snapshot so soft-deleted products remain in history.
-	// Refunds net against their own business_date to match the other reports.
+	// Grouped by line-item snapshot so soft-deleted products remain in history. Rows are driven by
+	// sales in the window; refunds net revenue/cogs only when they also fall in that window.
 	ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error)
 	// Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
 	// row including soft-deleted ones, so a plain insert would collide forever and a shop could

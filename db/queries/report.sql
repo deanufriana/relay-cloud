@@ -104,42 +104,28 @@ GROUP BY e.category_name
 ORDER BY amount DESC;
 
 -- name: ReportTopProducts :many
--- Grouped by line-item snapshot so soft-deleted products remain in history.
--- Refunds net against their own business_date to match the other reports.
+-- Grouped by line-item snapshot so soft-deleted products remain in history. Rows are driven by
+-- sales in the window; refunds net revenue/cogs only when they also fall in that window.
 SELECT
-  product_code,
-  product_name,
-  coalesce(sum(qty_sold), 0)::bigint     AS qty_sold,
-  coalesce(sum(revenue), 0)::bigint      AS revenue,
-  coalesce(sum(cogs), 0)::bigint         AS cogs,
-  coalesce(sum(qty_refunded), 0)::bigint AS qty_refunded
-FROM (
-  SELECT
-    i.product_code                  AS product_code,
-    i.product_name                  AS product_name,
-    i.qty::bigint                   AS qty_sold,
-    i.line_total::bigint            AS revenue,
-    (i.buy_price * i.qty)::bigint   AS cogs,
-    0::bigint                       AS qty_refunded
-  FROM transaction_items i
-  JOIN transactions t ON t.id = i.transaction_id AND t.store_id = i.store_id
-  WHERE i.store_id = sqlc.arg('store_id')
-    AND t.status <> 'voided'
-    AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
-  UNION ALL
-  SELECT
-    i.product_code,
-    i.product_name,
-    0::bigint,
-    (-r.amount)::bigint,
-    (-r.cogs_amount)::bigint,
-    r.qty::bigint
+  i.product_code             AS product_code,
+  i.product_name             AS product_name,
+  coalesce(sum(i.qty), 0)::bigint       AS qty_sold,
+  coalesce(sum(i.line_total - coalesce(rf.amount, 0)), 0)::bigint AS revenue,
+  coalesce(sum(i.buy_price * i.qty - coalesce(rf.cogs, 0)), 0)::bigint AS cogs,
+  coalesce(sum(rf.qty), 0)::bigint      AS qty_refunded
+FROM transaction_items i
+JOIN transactions t ON t.id = i.transaction_id AND t.store_id = i.store_id
+LEFT JOIN LATERAL (
+  SELECT sum(r.amount) AS amount, sum(r.cogs_amount) AS cogs, sum(r.qty) AS qty
   FROM transaction_refunds r
-  JOIN transaction_items i ON i.id = r.item_id AND i.store_id = r.store_id
-  WHERE r.store_id = sqlc.arg('store_id')
+  WHERE r.store_id = i.store_id
+    AND r.item_id = i.id
     AND r.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
-) x
-GROUP BY product_code, product_name
+) rf ON true
+WHERE i.store_id = sqlc.arg('store_id')
+  AND t.status <> 'voided'
+  AND t.business_date BETWEEN sqlc.arg('from_date')::date AND sqlc.arg('to_date')::date
+GROUP BY i.product_code, i.product_name
 ORDER BY qty_sold DESC, revenue DESC
 LIMIT sqlc.arg('limit');
 

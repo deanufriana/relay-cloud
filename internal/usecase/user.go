@@ -543,7 +543,7 @@ func (s *userService) assertCanManageUser(ctx context.Context, actor domain.Acto
 	if !actor.Role.AtLeast(domain.RoleAdmin) {
 		return domain.User{}, domain.ErrForbidden
 	}
-	member, err := s.repos.Member.GetActive(ctx, actor.StoreID, userID)
+	member, err := s.repos.Member.Get(ctx, actor.StoreID, userID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.User{}, domain.ErrNotFound
@@ -557,7 +557,7 @@ func (s *userService) assertCanManageUser(ctx context.Context, actor domain.Acto
 }
 
 // assertCanSee allows self-access, super admins, and admins of a store the target user
-// belongs to.
+// belongs to (including inactive members so admins can view and re-activate them).
 func (s *userService) assertCanSee(ctx context.Context, actor domain.Actor, userID uuid.UUID) error {
 	if actor.UserID == userID || actor.IsSuperAdmin {
 		return nil
@@ -565,7 +565,7 @@ func (s *userService) assertCanSee(ctx context.Context, actor domain.Actor, user
 	if !actor.Role.AtLeast(domain.RoleAdmin) {
 		return domain.ErrForbidden
 	}
-	if _, err := s.repos.Member.GetActive(ctx, actor.StoreID, userID); err != nil {
+	if _, err := s.repos.Member.Get(ctx, actor.StoreID, userID); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.ErrNotFound
 		}

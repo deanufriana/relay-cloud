@@ -409,8 +409,8 @@ func (s *authService) Authenticate(ctx context.Context, accessToken string) (*Cl
 	if !user.Active() || claims.PasswordVersion != passwordVersion(user.PasswordHash) {
 		return nil, domain.ErrUnauthenticated
 	}
-	// Refresh super-admin status from the identity row so revoking the flag is immediate.
-	claims.SuperAdmin = user.IsSuperAdmin
+	// Revoking super-admin takes effect immediately; granting it still requires a new login.
+	claims.SuperAdmin = claims.SuperAdmin && user.IsSuperAdmin
 	if claims.StoreID != "" {
 		storeID, err := uuid.Parse(claims.StoreID)
 		if err != nil {

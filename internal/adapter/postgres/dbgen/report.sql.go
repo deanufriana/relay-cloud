@@ -808,47 +808,33 @@ func (q *Queries) ReportSalesTrend(ctx context.Context, arg ReportSalesTrendPara
 
 const reportTopProducts = `-- name: ReportTopProducts :many
 SELECT
-  product_code,
-  product_name,
-  coalesce(sum(qty_sold), 0)::bigint     AS qty_sold,
-  coalesce(sum(revenue), 0)::bigint      AS revenue,
-  coalesce(sum(cogs), 0)::bigint         AS cogs,
-  coalesce(sum(qty_refunded), 0)::bigint AS qty_refunded
-FROM (
-  SELECT
-    i.product_code                  AS product_code,
-    i.product_name                  AS product_name,
-    i.qty::bigint                   AS qty_sold,
-    i.line_total::bigint            AS revenue,
-    (i.buy_price * i.qty)::bigint   AS cogs,
-    0::bigint                       AS qty_refunded
-  FROM transaction_items i
-  JOIN transactions t ON t.id = i.transaction_id AND t.store_id = i.store_id
-  WHERE i.store_id = $1
-    AND t.status <> 'voided'
-    AND t.business_date BETWEEN $2::date AND $3::date
-  UNION ALL
-  SELECT
-    i.product_code,
-    i.product_name,
-    0::bigint,
-    (-r.amount)::bigint,
-    (-r.cogs_amount)::bigint,
-    r.qty::bigint
+  i.product_code             AS product_code,
+  i.product_name             AS product_name,
+  coalesce(sum(i.qty), 0)::bigint       AS qty_sold,
+  coalesce(sum(i.line_total - coalesce(rf.amount, 0)), 0)::bigint AS revenue,
+  coalesce(sum(i.buy_price * i.qty - coalesce(rf.cogs, 0)), 0)::bigint AS cogs,
+  coalesce(sum(rf.qty), 0)::bigint      AS qty_refunded
+FROM transaction_items i
+JOIN transactions t ON t.id = i.transaction_id AND t.store_id = i.store_id
+LEFT JOIN LATERAL (
+  SELECT sum(r.amount) AS amount, sum(r.cogs_amount) AS cogs, sum(r.qty) AS qty
   FROM transaction_refunds r
-  JOIN transaction_items i ON i.id = r.item_id AND i.store_id = r.store_id
-  WHERE r.store_id = $1
-    AND r.business_date BETWEEN $2::date AND $3::date
-) x
-GROUP BY product_code, product_name
+  WHERE r.store_id = i.store_id
+    AND r.item_id = i.id
+    AND r.business_date BETWEEN $1::date AND $2::date
+) rf ON true
+WHERE i.store_id = $3
+  AND t.status <> 'voided'
+  AND t.business_date BETWEEN $1::date AND $2::date
+GROUP BY i.product_code, i.product_name
 ORDER BY qty_sold DESC, revenue DESC
 LIMIT $4
 `
 
 type ReportTopProductsParams struct {
-	StoreID  pgtype.UUID
 	FromDate pgtype.Date
 	ToDate   pgtype.Date
+	StoreID  pgtype.UUID
 	Limit    int32
 }
 
@@ -861,13 +847,13 @@ type ReportTopProductsRow struct {
 	QtyRefunded int64
 }
 
-// Grouped by line-item snapshot so soft-deleted products remain in history.
-// Refunds net against their own business_date to match the other reports.
+// Grouped by line-item snapshot so soft-deleted products remain in history. Rows are driven by
+// sales in the window; refunds net revenue/cogs only when they also fall in that window.
 func (q *Queries) ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error) {
 	rows, err := q.db.Query(ctx, reportTopProducts,
-		arg.StoreID,
 		arg.FromDate,
 		arg.ToDate,
+		arg.StoreID,
 		arg.Limit,
 	)
 	if err != nil {
