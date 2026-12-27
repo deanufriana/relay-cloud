@@ -111,7 +111,7 @@ func TestCashierAndDevicePerformanceAreNotReadableByACashier(t *testing.T) {
 	kasirToken := tokenOf(t, login)
 	kasirStore := storeIDOf(t, login)
 
-	for _, path := range []string{"/cashier-performance", "/device-performance"} {
+	for _, path := range []string{"/profit", "/inventory-value", "/cashier-performance", "/device-performance"} {
 		if status, body := h.doInStore(http.MethodGet, "/api/v1/reports"+path, kasirToken, kasirStore, nil); status != http.StatusForbidden {
 			t.Errorf("kasir reading %s = %d, want 403: %v", path, status, body)
 		}
@@ -120,7 +120,7 @@ func TestCashierAndDevicePerformanceAreNotReadableByACashier(t *testing.T) {
 		}
 	}
 	// A kasir may read the shop's ordinary reports: asking what you sold today is legitimate.
-	for _, path := range []string{"/dashboard", "/profit", "/sales-trend?days=7", "/inventory-alerts"} {
+	for _, path := range []string{"/dashboard", "/sales-trend?days=7", "/inventory-alerts"} {
 		if status, body := h.doInStore(http.MethodGet, "/api/v1/reports"+path, kasirToken, kasirStore, nil); status != http.StatusOK {
 			t.Errorf("kasir reading %s = %d, want 200: %v", path, status, body)
 		}

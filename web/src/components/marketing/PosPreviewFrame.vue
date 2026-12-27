@@ -34,9 +34,7 @@ const cartItems = computed(() =>
     })),
 );
 
-const total = computed(() =>
-  cartItems.value.reduce((sum, item) => sum + item.lineTotal, 0),
-);
+const total = computed(() => cartItems.value.reduce((sum, item) => sum + item.lineTotal, 0));
 const change = computed(() => Math.max(0, tendered.value - total.value));
 const invoiceNo = computed(() =>
   mode.value === "offline" ? "OFF-T01-20261226-0001" : "INV-T01-20261226-0042",
@@ -143,9 +141,7 @@ function onKeydown(event: KeyboardEvent) {
     </div>
 
     <!-- Mobile Tab Switcher -->
-    <div
-      class="flex md:hidden border-b border-border bg-muted/20 text-xs font-medium"
-    >
+    <div class="flex md:hidden border-b border-border bg-muted/20 text-xs font-medium">
       <button
         type="button"
         :class="[
@@ -189,21 +185,10 @@ function onKeydown(event: KeyboardEvent) {
       class="relative grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border min-h-72 text-left"
     >
       <!-- Column 1: Catalog -->
-      <div
-        :class="[
-          'md:col-span-5 p-4 space-y-2.5',
-          mobileTab !== 'catalog' && 'hidden md:block',
-        ]"
-      >
-        <div
-          class="flex items-center justify-between text-xs text-muted-foreground"
-        >
-          <span class="font-medium uppercase tracking-wider"
-            >Katalog &amp; Barcode</span
-          >
-          <span class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]"
-            >F2 Cari</span
-          >
+      <div :class="['md:col-span-5 p-4 space-y-2.5', mobileTab !== 'catalog' && 'hidden md:block']">
+        <div class="flex items-center justify-between text-xs text-muted-foreground">
+          <span class="font-medium uppercase tracking-wider">Katalog &amp; Barcode</span>
+          <span class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">F2 Cari</span>
         </div>
         <div class="space-y-1.5">
           <button
@@ -219,9 +204,7 @@ function onKeydown(event: KeyboardEvent) {
               >
                 {{ item.shortcut }}
               </span>
-              <span class="truncate text-sm font-medium text-foreground">{{
-                item.name
-              }}</span>
+              <span class="truncate text-sm font-medium text-foreground">{{ item.name }}</span>
             </span>
             <span class="font-mono text-xs tabular-nums text-muted-foreground">
               {{ formatIDR(item.price) }}
@@ -237,12 +220,8 @@ function onKeydown(event: KeyboardEvent) {
           mobileTab !== 'cart' && 'hidden md:flex',
         ]"
       >
-        <div
-          class="flex items-center justify-between text-xs text-muted-foreground"
-        >
-          <span class="font-medium uppercase tracking-wider"
-            >Keranjang Aktif</span
-          >
+        <div class="flex items-center justify-between text-xs text-muted-foreground">
+          <span class="font-medium uppercase tracking-wider">Keranjang Aktif</span>
           <button
             v-if="cartItems.length > 0"
             type="button"
@@ -271,9 +250,7 @@ function onKeydown(event: KeyboardEvent) {
               <p class="truncate text-xs font-medium text-foreground">
                 {{ item.name }}
               </p>
-              <p
-                class="font-mono text-[11px] tabular-nums text-muted-foreground"
-              >
+              <p class="font-mono text-[11px] tabular-nums text-muted-foreground">
                 {{ formatIDR(item.lineTotal) }}
               </p>
             </div>
@@ -286,9 +263,7 @@ function onKeydown(event: KeyboardEvent) {
               >
                 <Minus class="h-3 w-3" />
               </button>
-              <span class="w-5 text-center font-mono text-xs tabular-nums">{{
-                item.qty
-              }}</span>
+              <span class="w-5 text-center font-mono text-xs tabular-nums">{{ item.qty }}</span>
               <button
                 type="button"
                 aria-label="Tambah"
@@ -311,14 +286,10 @@ function onKeydown(event: KeyboardEvent) {
       >
         <div class="space-y-3">
           <div>
-            <p
-              class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-            >
+            <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               Total
             </p>
-            <p
-              class="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground"
-            >
+            <p class="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground">
               {{ formatIDR(total) }}
             </p>
           </div>
@@ -345,9 +316,7 @@ function onKeydown(event: KeyboardEvent) {
               100rb
             </button>
           </div>
-          <div
-            class="flex items-center justify-between text-xs text-muted-foreground"
-          >
+          <div class="flex items-center justify-between text-xs text-muted-foreground">
             <span>Kembali</span>
             <span class="font-mono tabular-nums font-medium text-foreground">
               {{ formatIDR(change) }}
@@ -373,12 +342,8 @@ function onKeydown(event: KeyboardEvent) {
         <div
           class="w-full max-w-xs rounded-sm border border-border bg-card p-4 shadow-xl space-y-3"
         >
-          <div
-            class="flex items-center justify-between border-b border-dashed border-border pb-2"
-          >
-            <span
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
-            >
+          <div class="flex items-center justify-between border-b border-dashed border-border pb-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Printer class="h-3.5 w-3.5 text-primary" />
               Struk Thermal 58mm
             </span>
@@ -396,15 +361,9 @@ function onKeydown(event: KeyboardEvent) {
             <p class="font-bold text-center">RELAY DEMO STORE</p>
             <p class="text-center text-muted-foreground">{{ invoiceNo }}</p>
             <p class="border-t border-dashed border-border pt-2" />
-            <div
-              v-for="item in cartItems"
-              :key="item.id"
-              class="flex justify-between gap-2"
-            >
+            <div v-for="item in cartItems" :key="item.id" class="flex justify-between gap-2">
               <span class="truncate">{{ item.name }} x{{ item.qty }}</span>
-              <span class="tabular-nums">{{
-                item.lineTotal.toLocaleString("id-ID")
-              }}</span>
+              <span class="tabular-nums">{{ item.lineTotal.toLocaleString("id-ID") }}</span>
             </div>
             <p class="border-t border-dashed border-border pt-2" />
             <div class="flex justify-between font-bold">
@@ -424,9 +383,7 @@ function onKeydown(event: KeyboardEvent) {
           <div class="flex items-center justify-between pt-1">
             <StatusBadge
               :status="mode === 'online' ? 'synced' : 'local'"
-              :label="
-                mode === 'online' ? 'Tersinkron Cloud' : 'Tersimpan Lokal'
-              "
+              :label="mode === 'online' ? 'Tersinkron Cloud' : 'Tersimpan Lokal'"
             />
             <button
               type="button"
@@ -444,19 +401,13 @@ function onKeydown(event: KeyboardEvent) {
     <div
       :class="[
         'flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-medium transition-colors',
-        mode === 'online'
-          ? 'bg-emerald-700 text-white'
-          : 'bg-foreground text-background',
+        mode === 'online' ? 'bg-emerald-700 text-white' : 'bg-foreground text-background',
       ]"
     >
       <span class="inline-flex items-center gap-2">
         <StatusBadge
           :status="mode === 'online' ? 'synced' : 'local'"
-          :class="
-            mode === 'online'
-              ? 'bg-white/20 text-white'
-              : 'bg-background/20 text-background'
-          "
+          :class="mode === 'online' ? 'bg-white/20 text-white' : 'bg-background/20 text-background'"
         />
         <span>
           {{

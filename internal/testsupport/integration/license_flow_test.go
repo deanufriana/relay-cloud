@@ -47,8 +47,7 @@ func (e *licenceEnv) device() string { return uuid.NewV7().String() }
 
 func (e *licenceEnv) status(t *testing.T, token, device string) (int, map[string]any) {
 	t.Helper()
-	return e.h.doInStore(http.MethodGet, "/api/v1/license/status", token, e.storeID,
-		withDevice(nil, device))
+	return e.doDevice(t, http.MethodGet, "/api/v1/license/status", token, device, nil)
 }
 
 // doDevice posts a body with an X-Device-Id header.
@@ -57,14 +56,6 @@ func (e *licenceEnv) doDevice(t *testing.T, method, path, token, device string, 
 	headers := map[string]string{"X-Device-Id": device}
 	status, _, out := e.h.doHeaders(method, path, token, withStore(headers, e.storeID), body)
 	return status, out
-}
-
-func withDevice(body map[string]any, device string) map[string]any {
-	if body == nil {
-		body = map[string]any{}
-	}
-	body["deviceId"] = device
-	return body
 }
 
 func withStore(headers map[string]string, storeID string) map[string]string {
@@ -253,7 +244,7 @@ func TestLicenseActivateValidatesItsTerms(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/activate", e.ownerToken,
+			status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/activate", e.adminToken,
 				e.device(), tc.body)
 			if status != http.StatusBadRequest {
 				t.Errorf("%s = %d, want 400: %v", tc.name, status, body)
@@ -274,7 +265,7 @@ func TestLicenseActivateRenewsAndAudits(t *testing.T) {
 		t.Fatalf("seed trial = %d: %v", status, body)
 	}
 
-	status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/activate", e.ownerToken, device,
+	status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/activate", e.adminToken, device,
 		map[string]any{"plan": "standard", "mode": "online", "months": 3, "deviceSeats": 3})
 	if status != http.StatusOK {
 		t.Fatalf("activate = %d: %v", status, body)

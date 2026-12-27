@@ -102,14 +102,14 @@ func TestReportRoleMatrix(t *testing.T) {
 	storeID := storeIDOf(t, auth)
 	kasir := kasirOf(t, h, ownerToken, storeID)
 
-	open := []string{"/dashboard", "/sales-trend?days=7", "/profit", "/payment-breakdown",
-		"/expense-breakdown", "/top-products", "/inventory-value", "/inventory-alerts"}
+	open := []string{"/dashboard", "/sales-trend?days=7", "/payment-breakdown",
+		"/expense-breakdown", "/top-products", "/inventory-alerts"}
 	for _, path := range open {
 		if status, body := h.doInStore(http.MethodGet, "/api/v1/reports"+path, kasir, storeID, nil); status != http.StatusOK {
 			t.Errorf("kasir reading %s = %d: %v", path, status, body)
 		}
 	}
-	restricted := []string{"/cashier-performance", "/device-performance"}
+	restricted := []string{"/profit", "/inventory-value", "/cashier-performance", "/device-performance"}
 	for _, path := range restricted {
 		if status, body := h.doInStore(http.MethodGet, "/api/v1/reports"+path, kasir, storeID, nil); status != http.StatusForbidden {
 			t.Errorf("kasir reading %s = %d, want 403: %v", path, status, body)
