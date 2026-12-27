@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
 	"tunaique-cloud/internal/repository"
 )
 
@@ -195,13 +196,19 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 		normalised := NormaliseCode(*in.Code)
 		in.Code = &normalised
 	}
-	if in.BuyPrice != nil && *in.BuyPrice < 0 {
-		return domain.Product{}, domain.NewValidation("buy price must not be negative",
-			domain.FieldError{Field: "buyPrice", Message: "must be >= 0"})
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" {
+			return domain.Product{}, domain.NewValidation("product name is required",
+				domain.FieldError{Field: "name", Message: "is required"})
+		}
+		in.Name = &name
 	}
-	if in.SellPrice != nil && *in.SellPrice < 0 {
-		return domain.Product{}, domain.NewValidation("sell price must not be negative",
-			domain.FieldError{Field: "sellPrice", Message: "must be >= 0"})
+	if err := validatePriceField("buyPrice", in.BuyPrice); err != nil {
+		return domain.Product{}, err
+	}
+	if err := validatePriceField("sellPrice", in.SellPrice); err != nil {
+		return domain.Product{}, err
 	}
 	if in.MinStock != nil && *in.MinStock < 0 {
 		return domain.Product{}, domain.NewValidation("minimum stock must not be negative",
@@ -339,17 +346,15 @@ func validateProductInput(in domain.NewProductInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		fields = append(fields, domain.FieldError{Field: "name", Message: "is required"})
 	}
-	if in.SellPrice < 0 {
-		fields = append(fields, domain.FieldError{Field: "sellPrice", Message: "must be >= 0"})
+	if err := validatePriceField("sellPrice", &in.SellPrice); err != nil {
+		if v, ok := errors.AsType[*domain.ValidationError](err); ok {
+			fields = append(fields, v.Fields...)
+		}
 	}
-	if in.BuyPrice < 0 {
-		fields = append(fields, domain.FieldError{Field: "buyPrice", Message: "must be >= 0"})
-	}
-	if in.BuyPrice > maxMoneyGuard {
-		fields = append(fields, domain.FieldError{Field: "buyPrice", Message: "is unrealistically large"})
-	}
-	if in.SellPrice > maxMoneyGuard {
-		fields = append(fields, domain.FieldError{Field: "sellPrice", Message: "is unrealistically large"})
+	if err := validatePriceField("buyPrice", &in.BuyPrice); err != nil {
+		if v, ok := errors.AsType[*domain.ValidationError](err); ok {
+			fields = append(fields, v.Fields...)
+		}
 	}
 	if in.MinStock < 0 {
 		fields = append(fields, domain.FieldError{Field: "minStock", Message: "must be >= 0"})
@@ -363,6 +368,20 @@ func validateProductInput(in domain.NewProductInput) error {
 	return nil
 }
 
-const maxMoneyGuard = 9_000_000_000_000
+// validatePriceField is shared by create, update and import so the money bound cannot drift.
+func validatePriceField(field string, value *int64) error {
+	if value == nil {
+		return nil
+	}
+	if *value < 0 {
+		return domain.NewValidation("invalid price",
+			domain.FieldError{Field: field, Message: "must be >= 0"})
+	}
+	if *value > money.MaxAmount {
+		return domain.NewValidation("invalid price",
+			domain.FieldError{Field: field, Message: "is unrealistically large"})
+	}
+	return nil
+}
 
 func afterJSON(m map[string]any) []byte { return jsonRaw(m) }

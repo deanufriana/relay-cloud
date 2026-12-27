@@ -13,18 +13,30 @@ import (
 
 const reportCashierPerformance = `-- name: ReportCashierPerformance :many
 SELECT
-  t.cashier_id   AS cashier_id,
-  t.cashier_name AS cashier_name,
-  count(*)::bigint AS transaction_count,
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  coalesce(sum(t.discount_amount), 0)::bigint AS discount_total,
-  coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
-  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.cashier_id, t.cashier_name
+  cashier_id,
+  cashier_name,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(revenue), 0)::bigint           AS revenue,
+  coalesce(sum(discount_total), 0)::bigint    AS discount_total,
+  coalesce(sum(tax_total), 0)::bigint         AS tax_total,
+  coalesce(sum(items_sold), 0)::bigint        AS items_sold
+FROM (
+  SELECT t.cashier_id AS cashier_id, t.cashier_name AS cashier_name,
+    1::bigint AS transaction_count, t.total AS revenue,
+    t.discount_amount AS discount_total, t.tax_amount AS tax_total, t.items_sold::bigint AS items_sold
+  FROM transactions t
+  WHERE t.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT t.cashier_id, t.cashier_name, 0::bigint, -r.amount,
+    0::bigint, -r.tax_amount, (-r.qty)::bigint
+  FROM transaction_refunds r
+  JOIN transactions t ON t.id = r.transaction_id AND t.store_id = r.store_id
+  WHERE r.store_id = $1
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY cashier_id, cashier_name
 ORDER BY revenue DESC
 `
 
@@ -44,6 +56,7 @@ type ReportCashierPerformanceRow struct {
 	ItemsSold        int64
 }
 
+// Refunds attribute to the original sale's cashier and net on their own business_date.
 func (q *Queries) ReportCashierPerformance(ctx context.Context, arg ReportCashierPerformanceParams) ([]ReportCashierPerformanceRow, error) {
 	rows, err := q.db.Query(ctx, reportCashierPerformance, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -74,13 +87,21 @@ func (q *Queries) ReportCashierPerformance(ctx context.Context, arg ReportCashie
 
 const reportDailySalesTotal = `-- name: ReportDailySalesTotal :one
 SELECT
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  count(*)::bigint AS transaction_count,
-  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status <> 'voided'
-  AND t.business_date = $2::date
+  coalesce(sum(revenue), 0)::bigint AS revenue,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(items_sold), 0)::bigint AS items_sold
+FROM (
+  SELECT t.total AS revenue, 1::bigint AS transaction_count, t.items_sold::bigint AS items_sold
+  FROM transactions t
+  WHERE t.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date = $2::date
+  UNION ALL
+  SELECT -r.amount, 0::bigint, (-r.qty)::bigint
+  FROM transaction_refunds r
+  WHERE r.store_id = $1
+    AND r.business_date = $2::date
+) x
 `
 
 type ReportDailySalesTotalParams struct {
@@ -103,18 +124,28 @@ func (q *Queries) ReportDailySalesTotal(ctx context.Context, arg ReportDailySale
 
 const reportDevicePerformance = `-- name: ReportDevicePerformance :many
 SELECT
-  t.device_id                AS device_id,
+  x.device_id                AS device_id,
   coalesce(d.name, 'Tanpa Terminal') AS device_name,
   coalesce(d.platform, '')   AS platform,
-  count(*)::bigint           AS transaction_count,
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  max(t.business_date)::date AS last_business_date
-FROM transactions t
-LEFT JOIN devices d ON d.id = t.device_id
-WHERE t.store_id = $1
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.device_id, d.name, d.platform
+  coalesce(sum(x.transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(x.revenue), 0)::bigint AS revenue,
+  max(x.business_date)::date AS last_business_date
+FROM (
+  SELECT t.device_id AS device_id, t.business_date AS business_date, t.total AS revenue,
+    1::bigint AS transaction_count
+  FROM transactions t
+  WHERE t.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT t.device_id, r.business_date, -r.amount, 0::bigint
+  FROM transaction_refunds r
+  JOIN transactions t ON t.id = r.transaction_id AND t.store_id = r.store_id
+  WHERE r.store_id = $1
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+LEFT JOIN devices d ON d.id = x.device_id
+GROUP BY x.device_id, d.name, d.platform
 ORDER BY revenue DESC
 `
 
@@ -133,6 +164,7 @@ type ReportDevicePerformanceRow struct {
 	LastBusinessDate pgtype.Date
 }
 
+// Refunds attribute to the original sale's terminal and net on their own business_date.
 func (q *Queries) ReportDevicePerformance(ctx context.Context, arg ReportDevicePerformanceParams) ([]ReportDevicePerformanceRow, error) {
 	rows, err := q.db.Query(ctx, reportDevicePerformance, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -415,19 +447,31 @@ func (q *Queries) ReportInventoryValueByCategory(ctx context.Context, storeID pg
 const reportMultiStoreTotals = `-- name: ReportMultiStoreTotals :many
 
 SELECT
-  t.store_id        AS store_id,
-  s.name            AS store_name,
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
-  count(*)::bigint  AS transaction_count,
-  coalesce(sum(t.items_sold), 0)::bigint AS items_sold,
-  coalesce(sum(t.total_cogs), 0)::bigint AS cogs
-FROM transactions t
-JOIN stores s ON s.id = t.store_id
-WHERE t.store_id = ANY($1::uuid[])
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.store_id, s.name
+  store_id,
+  store_name,
+  coalesce(sum(revenue), 0)::bigint       AS revenue,
+  coalesce(sum(tax_total), 0)::bigint     AS tax_total,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(items_sold), 0)::bigint    AS items_sold,
+  coalesce(sum(cogs), 0)::bigint          AS cogs
+FROM (
+  SELECT t.store_id AS store_id, s.name AS store_name, t.total AS revenue,
+    t.tax_amount AS tax_total, 1::bigint AS transaction_count,
+    t.items_sold::bigint AS items_sold, t.total_cogs AS cogs
+  FROM transactions t
+  JOIN stores s ON s.id = t.store_id
+  WHERE t.store_id = ANY($1::uuid[])
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT r.store_id, s.name, -r.amount, -r.tax_amount, 0::bigint,
+    (-r.qty)::bigint, -r.cogs_amount
+  FROM transaction_refunds r
+  JOIN stores s ON s.id = r.store_id
+  WHERE r.store_id = ANY($1::uuid[])
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY store_id, store_name
 ORDER BY revenue DESC
 `
 
@@ -448,7 +492,7 @@ type ReportMultiStoreTotalsRow struct {
 }
 
 // ------------------------------------------------------ multi-store (BR-007) --
-// Usecase must supply only store_ids the caller owns (BR-007).
+// Usecase must supply only store_ids the caller owns (BR-007). Refunds net per store/date.
 func (q *Queries) ReportMultiStoreTotals(ctx context.Context, arg ReportMultiStoreTotalsParams) ([]ReportMultiStoreTotalsRow, error) {
 	rows, err := q.db.Query(ctx, reportMultiStoreTotals, arg.StoreIds, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -479,18 +523,28 @@ func (q *Queries) ReportMultiStoreTotals(ctx context.Context, arg ReportMultiSto
 
 const reportMultiStoreTrend = `-- name: ReportMultiStoreTrend :many
 SELECT
-  t.store_id                AS store_id,
-  s.name                    AS store_name,
-  t.business_date::date     AS business_date,
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  count(*)::bigint          AS transaction_count
-FROM transactions t
-JOIN stores s ON s.id = t.store_id
-WHERE t.store_id = ANY($1::uuid[])
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.store_id, s.name, t.business_date
-ORDER BY t.business_date, t.store_id
+  store_id,
+  store_name,
+  business_date,
+  coalesce(sum(revenue), 0)::bigint       AS revenue,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count
+FROM (
+  SELECT t.store_id AS store_id, s.name AS store_name, t.business_date::date AS business_date,
+    t.total AS revenue, 1::bigint AS transaction_count
+  FROM transactions t
+  JOIN stores s ON s.id = t.store_id
+  WHERE t.store_id = ANY($1::uuid[])
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT r.store_id, s.name, r.business_date::date, -r.amount, 0::bigint
+  FROM transaction_refunds r
+  JOIN stores s ON s.id = r.store_id
+  WHERE r.store_id = ANY($1::uuid[])
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY store_id, store_name, business_date
+ORDER BY business_date, store_id
 `
 
 type ReportMultiStoreTrendParams struct {
@@ -535,16 +589,26 @@ func (q *Queries) ReportMultiStoreTrend(ctx context.Context, arg ReportMultiStor
 
 const reportPaymentBreakdown = `-- name: ReportPaymentBreakdown :many
 SELECT
-  t.payment_method           AS payment_method,
-  coalesce(sum(t.total), 0)::bigint AS amount,
-  count(*)::bigint            AS transaction_count,
-  coalesce(sum(t.discount_amount), 0)::bigint AS discount_total,
-  coalesce(sum(t.tax_amount), 0)::bigint     AS tax_total
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.payment_method
+  payment_method,
+  coalesce(sum(amount), 0)::bigint           AS amount,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(discount_total), 0)::bigint   AS discount_total,
+  coalesce(sum(tax_total), 0)::bigint        AS tax_total
+FROM (
+  SELECT t.payment_method AS payment_method, t.total AS amount,
+    1::bigint AS transaction_count, t.discount_amount AS discount_total, t.tax_amount AS tax_total
+  FROM transactions t
+  WHERE t.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT t.payment_method, -r.amount, 0::bigint, 0::bigint, -r.tax_amount
+  FROM transaction_refunds r
+  JOIN transactions t ON t.id = r.transaction_id AND t.store_id = r.store_id
+  WHERE r.store_id = $1
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY payment_method
 ORDER BY amount DESC
 `
 
@@ -562,6 +626,7 @@ type ReportPaymentBreakdownRow struct {
 	TaxTotal         int64
 }
 
+// Refunds inherit the original sale's payment method and net against their own date.
 func (q *Queries) ReportPaymentBreakdown(ctx context.Context, arg ReportPaymentBreakdownParams) ([]ReportPaymentBreakdownRow, error) {
 	rows, err := q.db.Query(ctx, reportPaymentBreakdown, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -678,17 +743,26 @@ func (q *Queries) ReportSalesTotals(ctx context.Context, arg ReportSalesTotalsPa
 
 const reportSalesTrend = `-- name: ReportSalesTrend :many
 SELECT
-  t.business_date::date       AS business_date,
-  coalesce(sum(t.total), 0)::bigint AS revenue,
-  coalesce(sum(t.tax_amount), 0)::bigint AS tax_total,
-  count(*)::bigint            AS transaction_count,
-  coalesce(sum(t.items_sold), 0)::bigint AS items_sold
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $2::date AND $3::date
-GROUP BY t.business_date
-ORDER BY t.business_date
+  business_date,
+  coalesce(sum(revenue), 0)::bigint       AS revenue,
+  coalesce(sum(tax_total), 0)::bigint     AS tax_total,
+  coalesce(sum(transaction_count), 0)::bigint AS transaction_count,
+  coalesce(sum(items_sold), 0)::bigint    AS items_sold
+FROM (
+  SELECT t.business_date::date AS business_date, t.total AS revenue,
+    t.tax_amount AS tax_total, 1::bigint AS transaction_count, t.items_sold::bigint AS items_sold
+  FROM transactions t
+  WHERE t.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT r.business_date::date, -r.amount, -r.tax_amount, 0::bigint, (-r.qty)::bigint
+  FROM transaction_refunds r
+  WHERE r.store_id = $1
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY business_date
+ORDER BY business_date
 `
 
 type ReportSalesTrendParams struct {
@@ -705,7 +779,7 @@ type ReportSalesTrendRow struct {
 	ItemsSold        int64
 }
 
-// Sparse per-day rows; gap-filled in the usecase.
+// Sparse per-day rows; gap-filled in the usecase. Refunds net against their own business_date.
 func (q *Queries) ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error) {
 	rows, err := q.db.Query(ctx, reportSalesTrend, arg.StoreID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -734,31 +808,47 @@ func (q *Queries) ReportSalesTrend(ctx context.Context, arg ReportSalesTrendPara
 
 const reportTopProducts = `-- name: ReportTopProducts :many
 SELECT
-  i.product_code             AS product_code,
-  i.product_name             AS product_name,
-  coalesce(sum(i.qty), 0)::bigint       AS qty_sold,
-  coalesce(sum(i.line_total), 0)::bigint AS revenue,
-  coalesce(sum(i.buy_price * i.qty), 0)::bigint AS cogs,
-  coalesce(sum(rf.qty), 0)::bigint      AS qty_refunded
-FROM transaction_items i
-JOIN transactions t ON t.id = i.transaction_id
-LEFT JOIN LATERAL (
-  SELECT sum(r.qty) AS qty FROM transaction_refunds r
-  WHERE r.item_id = i.id
-    AND r.business_date BETWEEN $1::date AND $2::date
-) rf ON true
-WHERE i.store_id = $3
-  AND t.status <> 'voided'
-  AND t.business_date BETWEEN $1::date AND $2::date
-GROUP BY i.product_code, i.product_name
+  product_code,
+  product_name,
+  coalesce(sum(qty_sold), 0)::bigint     AS qty_sold,
+  coalesce(sum(revenue), 0)::bigint      AS revenue,
+  coalesce(sum(cogs), 0)::bigint         AS cogs,
+  coalesce(sum(qty_refunded), 0)::bigint AS qty_refunded
+FROM (
+  SELECT
+    i.product_code                  AS product_code,
+    i.product_name                  AS product_name,
+    i.qty::bigint                   AS qty_sold,
+    i.line_total::bigint            AS revenue,
+    (i.buy_price * i.qty)::bigint   AS cogs,
+    0::bigint                       AS qty_refunded
+  FROM transaction_items i
+  JOIN transactions t ON t.id = i.transaction_id AND t.store_id = i.store_id
+  WHERE i.store_id = $1
+    AND t.status <> 'voided'
+    AND t.business_date BETWEEN $2::date AND $3::date
+  UNION ALL
+  SELECT
+    i.product_code,
+    i.product_name,
+    0::bigint,
+    (-r.amount)::bigint,
+    (-r.cogs_amount)::bigint,
+    r.qty::bigint
+  FROM transaction_refunds r
+  JOIN transaction_items i ON i.id = r.item_id AND i.store_id = r.store_id
+  WHERE r.store_id = $1
+    AND r.business_date BETWEEN $2::date AND $3::date
+) x
+GROUP BY product_code, product_name
 ORDER BY qty_sold DESC, revenue DESC
 LIMIT $4
 `
 
 type ReportTopProductsParams struct {
+	StoreID  pgtype.UUID
 	FromDate pgtype.Date
 	ToDate   pgtype.Date
-	StoreID  pgtype.UUID
 	Limit    int32
 }
 
@@ -772,12 +862,12 @@ type ReportTopProductsRow struct {
 }
 
 // Grouped by line-item snapshot so soft-deleted products remain in history.
-// Keep refunds within the same business_date window as the sales.
+// Refunds net against their own business_date to match the other reports.
 func (q *Queries) ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error) {
 	rows, err := q.db.Query(ctx, reportTopProducts,
+		arg.StoreID,
 		arg.FromDate,
 		arg.ToDate,
-		arg.StoreID,
 		arg.Limit,
 	)
 	if err != nil {

@@ -27,6 +27,7 @@ var storeScopeDecl = map[string]struct {
 }{
 	// StoreRepo: the store id IS the row id, so every lookup is scoped by construction.
 	"StoreRepo.Count":            {scopeNone, 0, "counts tenants; super-admin/bootstrapping use"},
+	"StoreRepo.LockBootstrap":    {scopeNone, 0, "serialises first-run bootstrap before any tenant exists"},
 	"StoreRepo.Create":           {scopeNone, 0, "creates the store, so its id is not yet a scope"},
 	"StoreRepo.Get":              {scopeParam, 1, "the parameter is the store id itself"},
 	"StoreRepo.ListForUser":      {scopeParam, 1, "parameter is a USER id: lists that user's stores"},
@@ -109,6 +110,7 @@ var storeScopeDecl = map[string]struct {
 
 	"IdempotencyRepo.Get":          {scopeParam, 1, "store-scoped so one tenant cannot replay another's key"},
 	"IdempotencyRepo.Create":       {scopeEntity, 1, "IdempotencyRecord carries its own StoreID"},
+	"IdempotencyRepo.Replace":      {scopeEntity, 1, "IdempotencyRecord carries its own StoreID"},
 	"IdempotencyRepo.DeleteBefore": {scopeNone, 0, "retention sweep over every tenant"},
 	"IdempotencyRepo.Count":        {scopeParam, 1, "params are (storeID, endpoint)"},
 

@@ -17,6 +17,7 @@ type TxnRepo interface {
 	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Transaction, error)
 	GetByInvoice(ctx context.Context, storeID uuid.UUID, invoice string) (domain.Transaction, error)
 	List(ctx context.Context, storeID uuid.UUID, f domain.TxnFilter) (domain.Page[domain.Transaction], error)
+	ListItemsByTransactionIDs(ctx context.Context, storeID uuid.UUID, transactionIDs []uuid.UUID) ([]domain.TransactionItem, error)
 	ListRecent(ctx context.Context, storeID uuid.UUID, limit int) ([]domain.Transaction, error)
 
 	// Void posts stock movements on today's business date; the transaction keeps its own (§6.2).

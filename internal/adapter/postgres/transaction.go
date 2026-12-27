@@ -151,6 +151,26 @@ func (r *txnRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Transa
 	return txn, nil
 }
 
+func (r *txnRepo) ListItemsByTransactionIDs(
+	ctx context.Context, storeID uuid.UUID, transactionIDs []uuid.UUID,
+) ([]domain.TransactionItem, error) {
+	if len(transactionIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListTransactionItemsByIDs(ctx, dbgen.ListTransactionItemsByIDsParams{
+		StoreID:        toUUID(storeID),
+		TransactionIds: uuidArray(transactionIDs),
+	})
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	out := make([]domain.TransactionItem, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, transactionItemFrom(row))
+	}
+	return out, nil
+}
+
 func (r *txnRepo) GetByInvoice(ctx context.Context, storeID uuid.UUID, invoice string) (domain.Transaction, error) {
 	row, err := r.q.GetTransactionByInvoice(ctx, dbgen.GetTransactionByInvoiceParams{
 		StoreID:   toUUID(storeID),

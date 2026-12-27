@@ -81,6 +81,12 @@ SELECT * FROM transaction_items
 WHERE store_id = $1 AND transaction_id = $2
 ORDER BY created_at, id;
 
+-- name: ListTransactionItemsByIDs :many
+SELECT * FROM transaction_items
+WHERE store_id = sqlc.arg('store_id')
+  AND transaction_id = ANY(sqlc.arg('transaction_ids')::uuid[])
+ORDER BY transaction_id, created_at, id;
+
 -- §6.2: a void lands on TODAY's business date and never rewrites the original row.
 -- name: VoidTransaction :one
 UPDATE transactions SET status = 'voided', updated_at = now()
@@ -147,34 +153,6 @@ FROM transactions t
 WHERE t.store_id = sqlc.arg('store_id')
   AND t.status = 'paid'
   AND t.business_date = sqlc.arg('day')::date;
-
--- name: SumPaidCashInSeqBracket :one
--- §6.7: bracket by server_seq, not wall clock.
-SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
-FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id')
-  AND t.status IN ('paid', 'partial_refund', 'refunded')
-  AND t.payment_method = 'cash'
-  AND t.device_id = sqlc.arg('device_id')::uuid
-  AND t.server_seq > sqlc.arg('open_seq')::bigint
-  AND t.server_seq <= sqlc.arg('close_seq')::bigint;
-
--- name: SumPaidQRISInSeqBracket :one
-SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
-FROM transactions t
-WHERE t.store_id = sqlc.arg('store_id')
-  AND t.status IN ('paid', 'partial_refund', 'refunded')
-  AND t.payment_method = 'qris'
-  AND t.device_id = sqlc.arg('device_id')::uuid
-  AND t.server_seq > sqlc.arg('open_seq')::bigint
-  AND t.server_seq <= sqlc.arg('close_seq')::bigint;
-
--- name: SumRefundedCashInSeqBracket :one
-SELECT COALESCE(sum(r.amount), 0)::bigint AS refunded
-FROM transaction_refunds r
-WHERE r.store_id = sqlc.arg('store_id')
-  AND r.refunded_by = sqlc.arg('actor_id')::uuid
-  AND r.business_date = sqlc.arg('day')::date;
 
 -- name: RefundCompletionStatus :one
 SELECT CASE

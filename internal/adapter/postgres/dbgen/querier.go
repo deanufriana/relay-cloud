@@ -143,6 +143,7 @@ type Querier interface {
 	ListStockMovements(ctx context.Context, arg ListStockMovementsParams) ([]StockMovement, error)
 	ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error)
 	ListTransactionItems(ctx context.Context, arg ListTransactionItemsParams) ([]TransactionItem, error)
+	ListTransactionItemsByIDs(ctx context.Context, arg ListTransactionItemsByIDsParams) ([]TransactionItem, error)
 	ListTransactionRefunds(ctx context.Context, arg ListTransactionRefundsParams) ([]TransactionRefund, error)
 	// §8.4 keyset pagination matching (store_id, business_date DESC, id DESC).
 	ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error)
@@ -151,6 +152,8 @@ type Querier interface {
 	// ------------------------------------------------------------ stock ledger --
 	// §5.5.3: ORDER BY id prevents deadlocks across concurrent baskets.
 	LockProductsForUpdate(ctx context.Context, arg LockProductsForUpdateParams) ([]LockProductsForUpdateRow, error)
+	// Serializes first-run bootstrap so two concurrent signups cannot both see zero stores.
+	LockStoreBootstrap(ctx context.Context) error
 	MarkTransactionRefunded(ctx context.Context, arg MarkTransactionRefundedParams) (Transaction, error)
 	// Transactions (§6.1, §7.7) and invoice counters (§7.3).
 	// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
@@ -161,8 +164,12 @@ type Querier interface {
 	RedeemLicenseKey(ctx context.Context, arg RedeemLicenseKeyParams) (LicenseKey, error)
 	RefundCompletionStatus(ctx context.Context, arg RefundCompletionStatusParams) (string, error)
 	RenewLicense(ctx context.Context, arg RenewLicenseParams) (License, error)
+	// ReplaceIdempotencyKey overwrites an expired row so a key can be replayed against its new response.
+	ReplaceIdempotencyKey(ctx context.Context, arg ReplaceIdempotencyKeyParams) error
+	// Refunds attribute to the original sale's cashier and net on their own business_date.
 	ReportCashierPerformance(ctx context.Context, arg ReportCashierPerformanceParams) ([]ReportCashierPerformanceRow, error)
 	ReportDailySalesTotal(ctx context.Context, arg ReportDailySalesTotalParams) (ReportDailySalesTotalRow, error)
+	// Refunds attribute to the original sale's terminal and net on their own business_date.
 	ReportDevicePerformance(ctx context.Context, arg ReportDevicePerformanceParams) ([]ReportDevicePerformanceRow, error)
 	ReportExpenseBreakdown(ctx context.Context, arg ReportExpenseBreakdownParams) ([]ReportExpenseBreakdownRow, error)
 	ReportExpenseTotals(ctx context.Context, arg ReportExpenseTotalsParams) (ReportExpenseTotalsRow, error)
@@ -171,18 +178,19 @@ type Querier interface {
 	// Negative stock is kept as-is to surface offline oversells (§7.7).
 	ReportInventoryValueByCategory(ctx context.Context, storeID pgtype.UUID) ([]ReportInventoryValueByCategoryRow, error)
 	// ------------------------------------------------------ multi-store (BR-007) --
-	// Usecase must supply only store_ids the caller owns (BR-007).
+	// Usecase must supply only store_ids the caller owns (BR-007). Refunds net per store/date.
 	ReportMultiStoreTotals(ctx context.Context, arg ReportMultiStoreTotalsParams) ([]ReportMultiStoreTotalsRow, error)
 	ReportMultiStoreTrend(ctx context.Context, arg ReportMultiStoreTrendParams) ([]ReportMultiStoreTrendRow, error)
+	// Refunds inherit the original sale's payment method and net against their own date.
 	ReportPaymentBreakdown(ctx context.Context, arg ReportPaymentBreakdownParams) ([]ReportPaymentBreakdownRow, error)
 	// Refunds post to their own business_date so closed days are never restated.
 	ReportRefundTotals(ctx context.Context, arg ReportRefundTotalsParams) (ReportRefundTotalsRow, error)
 	// Reporting aggregates (§9.10, BR-007). Always bucket on business_date, exclude voided sales, and use line-item buy_price snapshots.
 	ReportSalesTotals(ctx context.Context, arg ReportSalesTotalsParams) (ReportSalesTotalsRow, error)
-	// Sparse per-day rows; gap-filled in the usecase.
+	// Sparse per-day rows; gap-filled in the usecase. Refunds net against their own business_date.
 	ReportSalesTrend(ctx context.Context, arg ReportSalesTrendParams) ([]ReportSalesTrendRow, error)
 	// Grouped by line-item snapshot so soft-deleted products remain in history.
-	// Keep refunds within the same business_date window as the sales.
+	// Refunds net against their own business_date to match the other reports.
 	ReportTopProducts(ctx context.Context, arg ReportTopProductsParams) ([]ReportTopProductsRow, error)
 	// Re-adding a member who was removed. store_members has UNIQUE (store_id, user_id) over every
 	// row including soft-deleted ones, so a plain insert would collide forever and a shop could
@@ -220,10 +228,6 @@ type Querier interface {
 	SoftDeleteUser(ctx context.Context, id pgtype.UUID) error
 	// The invariant test in §11.5 compares this against products.stock for every product.
 	SumMovementDelta(ctx context.Context, arg SumMovementDeltaParams) (int64, error)
-	// §6.7: bracket by server_seq, not wall clock.
-	SumPaidCashInSeqBracket(ctx context.Context, arg SumPaidCashInSeqBracketParams) (int64, error)
-	SumPaidQRISInSeqBracket(ctx context.Context, arg SumPaidQRISInSeqBracketParams) (int64, error)
-	SumRefundedCashInSeqBracket(ctx context.Context, arg SumRefundedCashInSeqBracketParams) (int64, error)
 	TouchDeviceSync(ctx context.Context, id pgtype.UUID) error
 	TouchLastLogin(ctx context.Context, id pgtype.UUID) error
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error

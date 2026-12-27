@@ -82,8 +82,10 @@ func (q *Queries) CreateStoreMember(ctx context.Context, arg CreateStoreMemberPa
 }
 
 const getActiveMembership = `-- name: GetActiveMembership :one
-SELECT id, store_id, user_id, role, status, created_at, updated_at, deleted_at FROM store_members
-WHERE store_id = $1 AND user_id = $2 AND deleted_at IS NULL AND status = 'active'
+SELECT m.id, m.store_id, m.user_id, m.role, m.status, m.created_at, m.updated_at, m.deleted_at FROM store_members m
+JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.status = 'active'
+JOIN stores s ON s.id = m.store_id AND s.deleted_at IS NULL AND s.is_active
+WHERE m.store_id = $1 AND m.user_id = $2 AND m.deleted_at IS NULL AND m.status = 'active'
 `
 
 type GetActiveMembershipParams struct {
@@ -223,7 +225,8 @@ SELECT m.id, m.store_id, m.role, m.status, m.created_at,
   s.tax_rate, s.price_rounding, s.invoice_format,
   s.invoice_seq_width, s.logo_url, s.address, s.phone
 FROM store_members m
-JOIN stores s ON s.id = m.store_id AND s.deleted_at IS NULL
+JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.status = 'active'
+JOIN stores s ON s.id = m.store_id AND s.deleted_at IS NULL AND s.is_active
 WHERE m.user_id = $1 AND m.deleted_at IS NULL
 ORDER BY s.name
 `

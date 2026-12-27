@@ -39,6 +39,8 @@ type TxManager interface {
 
 type StoreRepo interface {
 	Count(ctx context.Context) (int64, error)
+	// LockBootstrap serialises first-run registration inside the caller's transaction.
+	LockBootstrap(ctx context.Context) error
 	Create(ctx context.Context, s domain.Store) (domain.Store, error)
 	Get(ctx context.Context, storeID uuid.UUID) (domain.Store, error)
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]domain.StoreWithRole, error)

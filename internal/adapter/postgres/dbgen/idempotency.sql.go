@@ -152,3 +152,37 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 	)
 	return i, err
 }
+
+const replaceIdempotencyKey = `-- name: ReplaceIdempotencyKey :exec
+INSERT INTO idempotency_keys (key, store_id, endpoint, request_hash, status_code, response_body)
+VALUES ($1::text, $2::uuid, $3::text,
+        $4::text, $5::integer,
+        $6::jsonb)
+ON CONFLICT (store_id, key, endpoint) DO UPDATE SET
+  request_hash = EXCLUDED.request_hash,
+  status_code = EXCLUDED.status_code,
+  response_body = EXCLUDED.response_body,
+  created_at = now()
+`
+
+type ReplaceIdempotencyKeyParams struct {
+	Key          string
+	StoreID      pgtype.UUID
+	Endpoint     string
+	RequestHash  string
+	StatusCode   int32
+	ResponseBody []byte
+}
+
+// ReplaceIdempotencyKey overwrites an expired row so a key can be replayed against its new response.
+func (q *Queries) ReplaceIdempotencyKey(ctx context.Context, arg ReplaceIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, replaceIdempotencyKey,
+		arg.Key,
+		arg.StoreID,
+		arg.Endpoint,
+		arg.RequestHash,
+		arg.StatusCode,
+		arg.ResponseBody,
+	)
+	return err
+}

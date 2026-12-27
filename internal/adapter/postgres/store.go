@@ -24,6 +24,10 @@ func (r *storeRepo) Count(ctx context.Context) (int64, error) {
 	return n, toDBErr(err)
 }
 
+func (r *storeRepo) LockBootstrap(ctx context.Context) error {
+	return toDBErr(r.q.LockStoreBootstrap(ctx))
+}
+
 func (r *storeRepo) Create(ctx context.Context, s domain.Store) (domain.Store, error) {
 	rate, err := numericFromBP(s.TaxRateBP)
 	if err != nil {

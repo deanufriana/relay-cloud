@@ -305,6 +305,16 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 	return items, nil
 }
 
+const lockStoreBootstrap = `-- name: LockStoreBootstrap :exec
+SELECT pg_advisory_xact_lock(hashtext('stores_bootstrap'))
+`
+
+// Serializes first-run bootstrap so two concurrent signups cannot both see zero stores.
+func (q *Queries) LockStoreBootstrap(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockStoreBootstrap)
+	return err
+}
+
 const sampleInvoiceNos = `-- name: SampleInvoiceNos :many
 SELECT invoice_no
 FROM transactions

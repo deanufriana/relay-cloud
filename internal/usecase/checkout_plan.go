@@ -91,6 +91,10 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		}
 
 		sellPrice := product.SellPrice
+		lineTotal, err := money.CheckedLineTotal(sellPrice, item.Qty)
+		if err != nil {
+			return repository.CheckoutPlan{}, translateMoneyError(err)
+		}
 		lines = append(lines, money.Line{Price: sellPrice, Qty: item.Qty})
 		checkoutItems = append(checkoutItems, repository.CheckoutItem{
 			ID:          uuid.NewV7(),
@@ -100,7 +104,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			Price:       sellPrice,
 			BuyPrice:    product.BuyPrice, // snapshotted under lock (§12.3)
 			Qty:         item.Qty,
-			LineTotal:   money.LineTotal(sellPrice, item.Qty),
+			LineTotal:   lineTotal,
 		})
 	}
 
@@ -109,8 +113,12 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 		return repository.CheckoutPlan{}, &domain.StockError{Items: shortfalls}
 	}
 
+	subtotal, err := money.CheckedSumSubtotal(lines)
+	if err != nil {
+		return repository.CheckoutPlan{}, translateMoneyError(err)
+	}
 	pricing, err := money.Price(money.PriceInput{
-		Subtotal:      money.SumSubtotal(lines),
+		Subtotal:      subtotal,
 		DiscountType:  money.DiscountKind(in.DiscountType),
 		DiscountValue: in.DiscountValue,
 		MaxDiscount:   in.MaxDiscount,

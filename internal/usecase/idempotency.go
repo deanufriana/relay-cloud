@@ -106,18 +106,20 @@ func (g *IdempotencyGuard) Do(ctx context.Context, req Request, fn func(ctx cont
 	}
 	raw := mustJSON(body)
 
-	if expired {
-		return Outcome{Status: status, Body: raw}, nil // don't replay stale expired rows
-	}
-
-	_, err = g.repos.Idempotency.Create(ctx, repository.IdempotencyRecord{
+	rec := repository.IdempotencyRecord{
 		Key:          req.Key,
 		StoreID:      req.StoreID,
 		Endpoint:     req.Endpoint,
 		RequestHash:  hash,
 		StatusCode:   status,
 		ResponseBody: raw,
-	})
+	}
+	if expired {
+		_ = g.repos.Idempotency.Replace(ctx, rec) // work succeeded; don't fail it on storage
+		return Outcome{Status: status, Body: raw}, nil
+	}
+
+	_, err = g.repos.Idempotency.Create(ctx, rec)
 	if err != nil {
 		if !errors.Is(err, domain.ErrDuplicate) {
 			return Outcome{Status: status, Body: raw}, nil // work succeeded; don't fail it
@@ -139,11 +141,11 @@ func (g *IdempotencyGuard) lookup(ctx context.Context, req Request, hash string)
 		}
 		return nil, false, err
 	}
-	if rec.RequestHash != hash {
-		return nil, false, domain.ErrIdempotencyMismatch
-	}
 	if g.ttl > 0 && time.Since(rec.CreatedAt) > g.ttl {
 		return nil, true, nil
+	}
+	if rec.RequestHash != hash {
+		return nil, false, domain.ErrIdempotencyMismatch
 	}
 	return &rec, false, nil
 }

@@ -271,6 +271,10 @@ func translateMoneyError(err error) error {
 		return domain.NewValidation("invalid checkout", domain.FieldError{
 			Field: "discountType", Message: err.Error(),
 		})
+	case errors.Is(err, money.ErrTooLarge):
+		return domain.NewValidation("invalid checkout", domain.FieldError{
+			Field: "items", Message: "amount is unrealistically large",
+		})
 	default:
 		return err
 	}

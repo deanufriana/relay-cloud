@@ -192,6 +192,11 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 	}
 	isSelf := actor.UserID == userID
 	isAdmin := actor.Role.AtLeast(domain.RoleAdmin) || actor.IsSuperAdmin
+	if !isSelf {
+		if _, err := s.assertCanManageUser(ctx, actor, userID); err != nil {
+			return domain.User{}, err
+		}
+	}
 
 	if in.Username != nil {
 		if !isAdmin {
@@ -208,8 +213,14 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 				domain.FieldError{Field: "email", Message: err.Error()})
 		}
 	}
-	if in.Status != nil && !isAdmin {
-		return domain.User{}, domain.ErrForbidden
+	if in.Status != nil {
+		if !isAdmin {
+			return domain.User{}, domain.ErrForbidden
+		}
+		if *in.Status != "active" && *in.Status != "inactive" {
+			return domain.User{}, domain.NewValidation("invalid status",
+				domain.FieldError{Field: "status", Message: *in.Status})
+		}
 	}
 	if in.Password != nil {
 		// Never a silent password change: this is the reset endpoint's job, and it
@@ -217,10 +228,10 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 		return domain.User{}, domain.NewValidation("use the reset-password endpoint",
 			domain.FieldError{Field: "password", Message: "not accepted here"})
 	}
-	_ = isSelf
 
 	patch := repository.UserPatch{
-		Username: in.Username, Email: in.Email, FullName: in.FullName, Status: in.Status,
+		Username: in.Username, Email: in.Email, FullName: in.FullName, Phone: in.Phone,
+		Status: in.Status,
 	}
 	if in.Username != nil {
 		lower := strings.ToLower(strings.TrimSpace(*in.Username))
@@ -230,8 +241,17 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 		lower := strings.ToLower(strings.TrimSpace(*in.Email))
 		patch.Email = &lower
 	}
-	if in.FullName != nil && !isSelf && !isAdmin {
-		return domain.User{}, domain.ErrForbidden
+	if in.FullName != nil {
+		name := strings.TrimSpace(*in.FullName)
+		if name == "" {
+			return domain.User{}, domain.NewValidation("invalid full name",
+				domain.FieldError{Field: "fullName", Message: "is required"})
+		}
+		patch.FullName = &name
+	}
+	if in.Phone != nil {
+		phone := strings.TrimSpace(*in.Phone)
+		patch.Phone = &phone
 	}
 
 	updated, err := s.repos.User.Update(ctx, userID, patch)
@@ -258,11 +278,21 @@ func (s *userService) Delete(ctx context.Context, actor domain.Actor, userID uui
 	if actor.UserID == userID {
 		return &domain.StateConflictError{Message: "you cannot delete your own account"}
 	}
+	target, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if target.IsSuperAdmin && !actor.IsSuperAdmin {
+		return domain.ErrForbidden
+	}
 	member, err := s.repos.Member.Get(ctx, actor.StoreID, userID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.ErrNotFound
 		}
+		return err
+	}
+	if err := assertCanManageMember(actor, member.Role); err != nil {
 		return err
 	}
 	if member.Role == domain.RoleOwner && member.Status == "active" {
@@ -298,6 +328,11 @@ func (s *userService) ResetPassword(ctx context.Context, actor domain.Actor, use
 	}
 	if !actor.Role.AtLeast(domain.RoleAdmin) && !actor.IsSuperAdmin {
 		return domain.ErrForbidden
+	}
+	if actor.UserID != userID {
+		if _, err := s.assertCanManageUser(ctx, actor, userID); err != nil {
+			return err
+		}
 	}
 	if err := validation.ValidatePassword(newPassword); err != nil {
 		return err
@@ -374,6 +409,13 @@ func (s *userService) UpdateMembership(ctx context.Context, actor domain.Actor, 
 		return domain.NewValidation("invalid status", domain.FieldError{Field: "status", Message: *in.Status})
 	}
 
+	target, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if target.IsSuperAdmin && !actor.IsSuperAdmin {
+		return domain.ErrForbidden
+	}
 	before, err := s.repos.Member.Get(ctx, storeID, userID)
 	if err != nil {
 		return err
@@ -427,8 +469,18 @@ func (s *userService) RemoveMembership(ctx context.Context, actor domain.Actor, 
 	if !actor.Role.AtLeast(domain.RoleAdmin) && !actor.IsSuperAdmin {
 		return domain.ErrForbidden
 	}
+	target, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if target.IsSuperAdmin && !actor.IsSuperAdmin {
+		return domain.ErrForbidden
+	}
 	member, err := s.repos.Member.Get(ctx, storeID, userID)
 	if err != nil {
+		return err
+	}
+	if err := assertCanManageMember(actor, member.Role); err != nil {
 		return err
 	}
 	if member.Role == domain.RoleOwner && member.Status == "active" {
@@ -473,6 +525,35 @@ func assertCanManageMember(actor domain.Actor, current domain.Role) error {
 		return nil
 	}
 	return domain.ErrForbidden
+}
+
+// assertCanManageUser enforces the role ceiling for operations on another identity:
+// only a super admin may touch a super admin, and a store admin may only manage kasir.
+func (s *userService) assertCanManageUser(ctx context.Context, actor domain.Actor, userID uuid.UUID) (domain.User, error) {
+	target, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if actor.IsSuperAdmin || actor.UserID == userID {
+		return target, nil
+	}
+	if target.IsSuperAdmin {
+		return domain.User{}, domain.ErrForbidden
+	}
+	if !actor.Role.AtLeast(domain.RoleAdmin) {
+		return domain.User{}, domain.ErrForbidden
+	}
+	member, err := s.repos.Member.GetActive(ctx, actor.StoreID, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, err
+	}
+	if err := assertCanManageMember(actor, member.Role); err != nil {
+		return domain.User{}, err
+	}
+	return target, nil
 }
 
 // assertCanSee allows self-access, super admins, and admins of a store the target user

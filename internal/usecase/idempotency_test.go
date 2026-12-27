@@ -43,6 +43,14 @@ func (m *memIdempotencyRepo) Create(_ context.Context, rec repository.Idempotenc
 	return rec, nil
 }
 
+func (m *memIdempotencyRepo) Replace(_ context.Context, rec repository.IdempotencyRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec.CreatedAt = time.Now().UTC()
+	m.recs[m.key(rec.StoreID, rec.Key, rec.Endpoint)] = rec
+	return nil
+}
+
 func (m *memIdempotencyRepo) DeleteBefore(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }
@@ -142,5 +150,63 @@ func TestIdempotencyGuardRejectsMismatchedBody(t *testing.T) {
 	})
 	if err != domain.ErrIdempotencyMismatch {
 		t.Fatalf("got %v, want ErrIdempotencyMismatch", err)
+	}
+}
+
+func TestIdempotencyGuardReplacesExpiredRecord(t *testing.T) {
+	repo := &memIdempotencyRepo{recs: make(map[string]repository.IdempotencyRecord)}
+	guard := NewIdempotencyGuard(repository.Repository{Idempotency: repo}, time.Minute)
+
+	storeID := uuid.NewV7()
+	req := Request{
+		StoreID:  storeID,
+		Endpoint: "POST /transactions/checkout",
+		Key:      "expiring-key",
+		Body:     map[string]any{"amount": 10000},
+	}
+
+	var calls atomic.Int32
+	first, err := guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
+		calls.Add(1)
+		return 201, map[string]any{"n": 1}, nil
+	})
+	if err != nil {
+		t.Fatalf("first call failed: %v", err)
+	}
+
+	// Age the stored row past the TTL.
+	repo.mu.Lock()
+	k := repo.key(req.StoreID, req.Key, req.Endpoint)
+	rec := repo.recs[k]
+	rec.CreatedAt = time.Now().UTC().Add(-2 * time.Minute)
+	repo.recs[k] = rec
+	repo.mu.Unlock()
+
+	second, err := guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
+		calls.Add(1)
+		return 201, map[string]any{"n": 2}, nil
+	})
+	if err != nil {
+		t.Fatalf("expired retry failed: %v", err)
+	}
+	if second.Replayed {
+		t.Fatal("an expired retry must run fresh work, not replay the old row")
+	}
+	if string(first.Body) == string(second.Body) || string(second.Body) != `{"n":2}` {
+		t.Fatalf("expired retry body = %s, want the fresh response", second.Body)
+	}
+
+	third, err := guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
+		calls.Add(1)
+		return 201, map[string]any{"n": 3}, nil
+	})
+	if err != nil {
+		t.Fatalf("replay after replacement failed: %v", err)
+	}
+	if !third.Replayed || string(third.Body) != `{"n":2}` {
+		t.Fatalf("replay after replacement = %+v, want the stored fresh response", third)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("fn called %d times, want 2", got)
 	}
 }

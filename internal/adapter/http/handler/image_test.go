@@ -140,7 +140,8 @@ func TestCompressImageResizesLargePNGToJPEG(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, png.Encode(&buf, src))
 
-	out, ext := compressImage(buf.Bytes(), ".png")
+	out, ext, err := compressImage(buf.Bytes(), ".png")
+	require.NoError(t, err)
 	require.Equal(t, ".jpg", ext)
 	require.Less(t, len(out), buf.Len())
 
@@ -156,7 +157,8 @@ func TestCompressImageSkipsAlreadySizedJPEG(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, jpeg.Encode(&buf, src, &jpeg.Options{Quality: 95}))
 
-	out, ext := compressImage(buf.Bytes(), ".jpg")
+	out, ext, err := compressImage(buf.Bytes(), ".jpg")
+	require.NoError(t, err)
 	require.Equal(t, ".jpg", ext)
 	require.Equal(t, buf.Bytes(), out, "must not re-encode already-sized JPEG")
 }
@@ -176,16 +178,18 @@ func TestCompressImageSkipsDecompressionBomb(t *testing.T) {
 	buf.Write(ihdr)
 	_ = binary.Write(&buf, binary.BigEndian, crc32.ChecksumIEEE(append([]byte("IHDR"), ihdr...)))
 
-	out, ext := compressImage(buf.Bytes(), ".png")
-	require.Equal(t, ".png", ext)
-	require.Equal(t, buf.Bytes(), out, "must reject oversized pixel count via DecodeConfig without allocating")
+	out, ext, err := compressImage(buf.Bytes(), ".png")
+	require.Error(t, err, "must reject oversized pixel count via DecodeConfig without allocating")
+	require.Empty(t, out)
+	require.Empty(t, ext)
 }
 
-func TestCompressImageFallsBackOnTruncatedHeader(t *testing.T) {
+func TestCompressImageRejectsTruncatedHeader(t *testing.T) {
 	raw := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x00}, 32)...)
-	out, ext := compressImage(raw, ".png")
-	require.Equal(t, ".png", ext)
-	require.Equal(t, raw, out)
+	out, ext, err := compressImage(raw, ".png")
+	require.Error(t, err)
+	require.Empty(t, out)
+	require.Empty(t, ext)
 }
 
 func TestCompressImageFlattensTransparencyToWhite(t *testing.T) {
@@ -194,7 +198,8 @@ func TestCompressImageFlattensTransparencyToWhite(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, png.Encode(&buf, src))
 
-	out, ext := compressImage(buf.Bytes(), ".png")
+	out, ext, err := compressImage(buf.Bytes(), ".png")
+	require.NoError(t, err)
 	require.Equal(t, ".jpg", ext)
 
 	decoded, _, err := image.Decode(bytes.NewReader(out))

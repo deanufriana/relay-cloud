@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/money"
 	"tunaique-cloud/internal/repository"
 )
 
@@ -51,10 +52,8 @@ func (s *productService) ImportProducts(
 
 	for _, r := range rows {
 		if len(r.parseErrs) > 0 {
-			for _, e := range r.parseErrs {
-				report.Errors = append(report.Errors, e)
-				report.Failed++
-			}
+			report.Failed++
+			report.Errors = append(report.Errors, r.parseErrs...)
 			continue
 		}
 		if strings.TrimSpace(r.name) == "" {
@@ -67,6 +66,14 @@ func (s *productService) ImportProducts(
 		}
 		if r.buyPrice < 0 {
 			report.fail(r.row, ColBuyPrice, "harus angka bulat", strconv.FormatInt(r.buyPrice, 10))
+			continue
+		}
+		if r.sellPrice > money.MaxAmount {
+			report.fail(r.row, ColSellPrice, "harga terlalu besar", strconv.FormatInt(r.sellPrice, 10))
+			continue
+		}
+		if r.buyPrice > money.MaxAmount {
+			report.fail(r.row, ColBuyPrice, "harga terlalu besar", strconv.FormatInt(r.buyPrice, 10))
 			continue
 		}
 		if r.stock < 0 {
@@ -100,6 +107,7 @@ func (s *productService) ImportProducts(
 	var globals []domain.GlobalProduct
 	err = s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
 		globals = nil
+		var nextCodeSeq int64
 		for _, r := range valid {
 			categoryID, err := ensureCategory(ctx, repos, actor.StoreID, r.category, categories)
 			if err != nil {
@@ -112,11 +120,11 @@ func (s *productService) ImportProducts(
 
 			code := r.code
 			if code == "" {
-				count, err := repos.Product.Count(ctx, actor.StoreID)
+				generated, err := nextGeneratedCode(ctx, repos, actor.StoreID, &nextCodeSeq, codes)
 				if err != nil {
 					return err
 				}
-				code = FormatGeneratedCode(count + 1)
+				code = generated
 			}
 
 			id := uuid.NewV7()
@@ -161,7 +169,6 @@ func (s *productService) ImportProducts(
 		_ = s.repos.Product.UpsertGlobal(ctx, g)
 	}
 
-	report.Failed = report.Total - report.Success
 	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
 		ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
 		Action: "product.import", EntityType: "product",
@@ -170,6 +177,37 @@ func (s *productService) ImportProducts(
 		}),
 	})
 	return report, nil
+}
+
+// nextGeneratedCode finds the first BRG-NNN code free in this store and the current batch.
+// Advancing nextSeq across rows avoids re-scanning existing code gaps on every uncoded row.
+func nextGeneratedCode(
+	ctx context.Context, repos repository.Repository, storeID uuid.UUID,
+	nextSeq *int64, reserved map[string]bool,
+) (string, error) {
+	if *nextSeq == 0 {
+		count, err := repos.Product.Count(ctx, storeID)
+		if err != nil {
+			return "", err
+		}
+		*nextSeq = count + 1
+	}
+	for range 10_000 {
+		code := FormatGeneratedCode(*nextSeq)
+		*nextSeq++
+		if reserved[code] {
+			continue
+		}
+		_, err := repos.Product.GetByCode(ctx, storeID, code)
+		if errors.Is(err, domain.ErrNotFound) {
+			reserved[code] = true
+			return code, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", &domain.StateConflictError{Message: "tidak dapat membuat kode produk otomatis"}
 }
 
 func (r *ImportReport) fail(row int, field, msg, value string) {

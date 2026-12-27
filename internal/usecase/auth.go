@@ -174,17 +174,6 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 	if err := validateRegister(in); err != nil {
 		return nil, err
 	}
-	// BR-001.1: when AllowRegistration is false, allow bootstrap only when count == 0 && AllowWhenNoStores.
-	if !s.cfg.AllowRegistration {
-		count, err := s.repos.Store.Count(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if count != 0 || !s.cfg.AllowWhenNoStores {
-			return nil, domain.NewValidation("registration is closed")
-		}
-	}
-
 	storeID := uuid.NewV7()
 	userID := uuid.NewV7()
 	hash, err := s.tokens.HashPassword(in.Owner.Password)
@@ -215,6 +204,19 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 	}
 
 	err = s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		// BR-001.1: when AllowRegistration is false, allow bootstrap only when count == 0 && AllowWhenNoStores.
+		if !s.cfg.AllowRegistration {
+			if err := repos.Store.LockBootstrap(ctx); err != nil {
+				return err
+			}
+			count, err := repos.Store.Count(ctx)
+			if err != nil {
+				return err
+			}
+			if count != 0 || !s.cfg.AllowWhenNoStores {
+				return domain.NewValidation("registration is closed")
+			}
+		}
 		if _, err := repos.Store.Create(ctx, store); err != nil {
 			return err
 		}
@@ -388,6 +390,45 @@ func (s *authService) Me(ctx context.Context, userID uuid.UUID) (*MeResult, erro
 	return &MeResult{User: authUserFrom(user), Memberships: out}, nil
 }
 
-func (s *authService) Authenticate(_ context.Context, accessToken string) (*Claims, error) {
-	return s.tokens.ParseAccessToken(accessToken)
+func (s *authService) Authenticate(ctx context.Context, accessToken string) (*Claims, error) {
+	claims, err := s.tokens.ParseAccessToken(accessToken)
+	if err != nil {
+		return nil, err
+	}
+	userID, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return nil, domain.ErrUnauthenticated
+	}
+	user, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.ErrUnauthenticated
+		}
+		return nil, err
+	}
+	if !user.Active() || claims.PasswordVersion != passwordVersion(user.PasswordHash) {
+		return nil, domain.ErrUnauthenticated
+	}
+	// Refresh super-admin status from the identity row so revoking the flag is immediate.
+	claims.SuperAdmin = user.IsSuperAdmin
+	if claims.StoreID != "" {
+		storeID, err := uuid.Parse(claims.StoreID)
+		if err != nil {
+			return nil, domain.ErrUnauthenticated
+		}
+		member, err := s.repos.Member.GetActive(ctx, storeID, userID)
+		if err != nil {
+			// A super-admin must still be able to reactivate a tenant after its store is
+			// deactivated, even though their token is pinned to that store.
+			if errors.Is(err, domain.ErrNotFound) && !claims.SuperAdmin {
+				return nil, domain.ErrUnauthenticated
+			}
+			if !errors.Is(err, domain.ErrNotFound) {
+				return nil, err
+			}
+		} else {
+			claims.Role = member.Role
+		}
+	}
+	return claims, nil
 }

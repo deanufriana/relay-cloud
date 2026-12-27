@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -622,10 +625,15 @@ func TestImageUploadValidatesMagicBytes(t *testing.T) {
 	p := e.createProduct(t, "Gambar Produk", nil)
 	id := productID(t, p)
 
-	// A PNG header is accepted.
-	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x00}, 32)...)
+	// A real PNG is accepted.
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
 	status, body := e.h.doUpload("/api/v1/products/"+id.String()+"/image", e.token,
-		"photo.png", "photo.png", png)
+		"photo.png", "photo.png", pngBuf.Bytes())
 	if status != http.StatusOK {
 		t.Fatalf("png upload = %d: %v", status, body)
 	}
@@ -642,6 +650,14 @@ func TestImageUploadValidatesMagicBytes(t *testing.T) {
 		"evil.png", "evil.png", []byte("<script>alert(1)</script>"))
 	if status != http.StatusUnsupportedMediaType {
 		t.Errorf("fake image = %d, want 415", status)
+	}
+
+	// A truncated PNG has valid magic bytes but cannot be decoded; it must not be stored.
+	truncated := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0x00}, 32)...)
+	status, _ = e.h.doUpload("/api/v1/products/"+id.String()+"/image", e.token,
+		"truncated.png", "truncated.png", truncated)
+	if status != http.StatusBadRequest {
+		t.Errorf("truncated png = %d, want 400", status)
 	}
 
 	// SVG is refused for products: it can carry script and would run on the API origin.

@@ -182,6 +182,7 @@ func (r *reportRepo) CashierPerformance(
 	out := make([]repository.CashierSlice, 0, len(rows))
 	for _, row := range rows {
 		s := repository.CashierSlice{
+			Name:             row.CashierName,
 			TransactionCount: row.TransactionCount, Revenue: row.Revenue,
 			DiscountTotal: row.DiscountTotal, TaxTotal: row.TaxTotal, ItemsSold: row.ItemsSold,
 		}

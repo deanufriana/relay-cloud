@@ -30,6 +30,14 @@ type Claims struct {
 	// until it expires.
 	SuperAdmin bool   `json:"sa,omitempty"`
 	Purpose    string `json:"purpose,omitempty"` // "access" | "reset"
+	// PasswordVersion is derived from users.password_hash. A password reset changes the
+	// hash, invalidating every outstanding access and reset token without a new table.
+	PasswordVersion string `json:"pwd,omitempty"`
+}
+
+func passwordVersion(hash string) string {
+	sum := sha256.Sum256([]byte(hash))
+	return hex.EncodeToString(sum[:16])
 }
 
 // TokenIssuer creates and verifies the auth tokens. Both the access token (stateless
@@ -79,21 +87,22 @@ func (t *TokenIssuer) DummyVerify() {
 
 // IssueAccessToken mints a signed access token.
 func (t *TokenIssuer) IssueAccessToken(
-	userID uuid.UUID, storeID uuid.UUID, role domain.Role, isSuperAdmin bool,
+	userID uuid.UUID, storeID uuid.UUID, role domain.Role, isSuperAdmin bool, passwordHash string,
 ) (string, time.Time, error) {
 	now := t.now()
 	exp := now.Add(t.accessTTL)
 	claims := Claims{
-		Issuer:     t.issuer,
-		Subject:    userID.String(),
-		ID:         uuid.NewV7().String(),
-		IssuedAt:   jwt.NewNumericDate(now),
-		NotBefore:  jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
-		ExpiresAt:  jwt.NewNumericDate(exp),
-		StoreID:    storeOrEmpty(storeID),
-		Role:       role,
-		SuperAdmin: isSuperAdmin,
-		Purpose:    "access",
+		Issuer:          t.issuer,
+		Subject:         userID.String(),
+		ID:              uuid.NewV7().String(),
+		IssuedAt:        jwt.NewNumericDate(now),
+		NotBefore:       jwt.NewNumericDate(now.Add(-30 * time.Second)), // small clock skew allowance
+		ExpiresAt:       jwt.NewNumericDate(exp),
+		StoreID:         storeOrEmpty(storeID),
+		Role:            role,
+		SuperAdmin:      isSuperAdmin,
+		Purpose:         "access",
+		PasswordVersion: passwordVersion(passwordHash),
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 	if err != nil {
@@ -113,7 +122,7 @@ func (t *TokenIssuer) ParseAccessToken(raw string) (*Claims, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", domain.ErrUnauthenticated, err.Error())
 	}
-	if claims.Purpose != "access" {
+	if claims.Purpose != "access" || claims.PasswordVersion == "" {
 		return nil, domain.ErrUnauthenticated
 	}
 	if _, err := uuid.Parse(claims.Subject); err != nil {
@@ -123,21 +132,22 @@ func (t *TokenIssuer) ParseAccessToken(raw string) (*Claims, error) {
 }
 
 // IssueResetToken mints the signed 30-minute token used by /auth/reset-password (§9.1).
-func (t *TokenIssuer) IssueResetToken(userID uuid.UUID) (string, error) {
+func (t *TokenIssuer) IssueResetToken(userID uuid.UUID, passwordHash string) (string, error) {
 	now := t.now()
 	claims := Claims{
-		Issuer:    t.issuer,
-		Subject:   userID.String(),
-		ID:        uuid.NewV7().String(),
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(t.resetTTL)),
-		Purpose:   "reset",
+		Issuer:          t.issuer,
+		Subject:         userID.String(),
+		ID:              uuid.NewV7().String(),
+		IssuedAt:        jwt.NewNumericDate(now),
+		ExpiresAt:       jwt.NewNumericDate(now.Add(t.resetTTL)),
+		Purpose:         "reset",
+		PasswordVersion: passwordVersion(passwordHash),
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 }
 
-// ParseResetToken verifies a reset token and returns the user it belongs to.
-func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, error) {
+// ParseResetToken verifies a reset token and returns the user and password version it carries.
+func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, string, error) {
 	claims := &Claims{}
 	_, err := jwt.ParseWithClaims(raw, claims, t.keyFunc,
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
@@ -145,16 +155,16 @@ func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, error) {
 		jwt.WithExpirationRequired(),
 	)
 	if err != nil {
-		return uuid.Nil(), fmt.Errorf("%w: reset token rejected", domain.ErrUnauthenticated)
+		return uuid.Nil(), "", fmt.Errorf("%w: reset token rejected", domain.ErrUnauthenticated)
 	}
-	if claims.Purpose != "reset" {
-		return uuid.Nil(), domain.ErrUnauthenticated
+	if claims.Purpose != "reset" || claims.PasswordVersion == "" {
+		return uuid.Nil(), "", domain.ErrUnauthenticated
 	}
 	id, err := uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil(), domain.ErrUnauthenticated
+		return uuid.Nil(), "", domain.ErrUnauthenticated
 	}
-	return id, nil
+	return id, claims.PasswordVersion, nil
 }
 
 // keyFunc pins the algorithm. Without this an attacker could present an "alg: none"

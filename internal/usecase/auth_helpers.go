@@ -25,18 +25,15 @@ func (s *authService) issue(ctx context.Context, userID uuid.UUID, auth AuthInpu
 
 	var storeID uuid.UUID
 	var role domain.Role
-	if len(memberships) == 1 {
-		storeID, role = memberships[0].StoreID, memberships[0].Role
-	} else {
-		for _, m := range memberships {
-			if m.Status == "active" {
-				storeID, role = m.StoreID, m.Role
-				break
-			}
+	for _, m := range memberships {
+		if m.Status == "active" {
+			storeID, role = m.StoreID, m.Role
+			break
 		}
 	}
 
-	access, exp, err := s.tokens.IssueAccessToken(userID, storeID, role, user.IsSuperAdmin)
+	access, exp, err := s.tokens.IssueAccessToken(
+		userID, storeID, role, user.IsSuperAdmin, user.PasswordHash)
 	if err != nil {
 		return nil, err
 	}

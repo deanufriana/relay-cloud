@@ -140,6 +140,15 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 		return domain.Store{}, domain.ErrForbidden
 	}
 
+	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
+		return domain.Store{}, domain.NewValidation("store name is required",
+			domain.FieldError{Field: "name", Message: "is required"})
+	}
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		in.Name = &trimmed
+	}
+
 	patch := repository.StorePatch{
 		Name: in.Name, Address: in.Address, City: in.City, Province: in.Province,
 		Phone: in.Phone, Whatsapp: in.Whatsapp,
@@ -174,9 +183,23 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 		patch.TaxRateBP = &bp
 	}
 
+	if in.InvoiceSeqWidth != nil && (*in.InvoiceSeqWidth < 1 || *in.InvoiceSeqWidth > 10) {
+		return domain.Store{}, domain.NewValidation("invalid invoice sequence width",
+			domain.FieldError{Field: "invoiceSeqWidth", Message: "must be between 1 and 10"})
+	}
 	current, err := s.repos.Store.Get(ctx, storeID)
 	if err != nil {
 		return domain.Store{}, err
+	}
+	if in.IsActive != nil && !*in.IsActive {
+		owners, err := s.repos.Member.CountActiveOwners(ctx, storeID)
+		if err != nil {
+			return domain.Store{}, err
+		}
+		if owners == 0 {
+			return domain.Store{}, domain.NewValidation("a store must keep an active owner",
+				domain.FieldError{Field: "isActive", Message: "no active owner membership"})
+		}
 	}
 	if in.InvoiceFormat != nil && *in.InvoiceFormat != current.InvoiceFormat {
 		if err := invoice.Validate(*in.InvoiceFormat); err != nil {
@@ -188,7 +211,27 @@ func (s *storeService) Update(ctx context.Context, actor domain.Actor, storeID u
 		}
 	}
 
-	return s.repos.Store.Update(ctx, storeID, patch)
+	updated, err := s.repos.Store.Update(ctx, storeID, patch)
+	if err != nil {
+		return domain.Store{}, err
+	}
+	_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
+		ID: uuid.NewV7(), StoreID: &storeID, ActorID: &actor.UserID,
+		Action: "store.update", EntityType: "store", EntityID: &storeID,
+		Before: jsonRaw(map[string]any{
+			"name": current.Name, "timezone": current.Timezone,
+			"taxRateBp": current.TaxRateBP, "priceRounding": current.PriceRounding,
+			"invoiceFormat": current.InvoiceFormat, "invoiceSeqWidth": current.InvoiceSeqWidth,
+			"isActive": current.IsActive,
+		}),
+		After: jsonRaw(map[string]any{
+			"name": updated.Name, "timezone": updated.Timezone,
+			"taxRateBp": updated.TaxRateBP, "priceRounding": updated.PriceRounding,
+			"invoiceFormat": updated.InvoiceFormat, "invoiceSeqWidth": updated.InvoiceSeqWidth,
+			"isActive": updated.IsActive,
+		}),
+	})
+	return updated, nil
 }
 
 // assertInvoiceShapeCompatible compares the literal skeleton of the candidate template

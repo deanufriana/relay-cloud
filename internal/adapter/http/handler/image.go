@@ -53,7 +53,8 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 	actor := middleware.MustActor(c)
 
 	// Confirm the product exists in this store before accepting bytes for it.
-	if _, err := h.usecase.Get(ctx, actor, id); err != nil {
+	before, err := h.usecase.Get(ctx, actor, id)
+	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
@@ -94,7 +95,11 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		return
 	}
 
-	data, ext = compressImage(data, ext)
+	data, ext, err = compressImage(data, ext)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 
 	// Key derives from product id, never client filename.
 	key := path.Join(h.prefix, id.String()+ext)
@@ -105,8 +110,14 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 
 	updated, err := h.usecase.Update(ctx, actor, id, domain.ProductPatch{ImageURL: &key})
 	if err != nil {
+		if before.ImageURL != key {
+			_ = h.store.Delete(ctx, key)
+		}
 		httpx.Fail(c, err)
 		return
+	}
+	if before.ImageURL != "" && before.ImageURL != key && isStoredKey(before.ImageURL) {
+		_ = h.store.Delete(ctx, before.ImageURL)
 	}
 
 	httpx.OK(c, gin.H{
@@ -121,11 +132,7 @@ func productSummary(p domain.Product) gin.H {
 }
 
 func resolveImageURL(raw string, urlFor func(string) string) string {
-	if raw == "" || urlFor == nil {
-		return raw
-	}
-	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") ||
-		strings.HasPrefix(raw, "data:") || strings.HasPrefix(raw, "/") {
+	if raw == "" || urlFor == nil || !isStoredKey(raw) {
 		return raw
 	}
 	return urlFor(raw)
@@ -144,16 +151,18 @@ func signProductImages(items []dto.ProductResponse, urlFor func(string) string) 
 }
 
 // compressImage downscales images larger than maxProductImageDim and re-encodes
-// as JPEG. If decoding fails (e.g. a truncated stream) or if the original is
-// already within bounds and smaller, the original bytes and extension are kept.
-func compressImage(data []byte, ext string) ([]byte, string) {
+// as JPEG. Invalid or oversized images are rejected instead of stored verbatim. If the
+// original is already within bounds and smaller, the original bytes and extension are kept.
+func compressImage(data []byte, ext string) ([]byte, string, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
-		return data, ext
+		return nil, "", domain.NewValidation("invalid image",
+			domain.FieldError{Field: "file", Message: "file is not a valid image"})
 	}
 	// Reject decompression bombs before allocating the full pixel buffer.
 	if int64(cfg.Width)*int64(cfg.Height) > maxProductImagePixels {
-		return data, ext
+		return nil, "", domain.NewValidation("invalid image",
+			domain.FieldError{Field: "file", Message: "image dimensions are too large"})
 	}
 
 	dstW, dstH := fitWithin(cfg.Width, cfg.Height, maxProductImageDim)
@@ -161,12 +170,13 @@ func compressImage(data []byte, ext string) ([]byte, string) {
 
 	// Never re-encode already-sized lossy formats (avoids double compression from client uploads).
 	if !resized && (ext == ".webp" || ext == ".jpg") {
-		return data, ext
+		return data, ext, nil
 	}
 
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return data, ext
+		return nil, "", domain.NewValidation("invalid image",
+			domain.FieldError{Field: "file", Message: "image could not be decoded"})
 	}
 	bounds := src.Bounds()
 
@@ -181,12 +191,18 @@ func compressImage(data []byte, ext string) ([]byte, string) {
 
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: productJPEGQuality}); err != nil {
-		return data, ext
+		return nil, "", domain.NewValidation("invalid image",
+			domain.FieldError{Field: "file", Message: "image could not be encoded"})
 	}
 	if !resized && buf.Len() >= len(data) {
-		return data, ext
+		return data, ext, nil
 	}
-	return buf.Bytes(), ".jpg"
+	return buf.Bytes(), ".jpg", nil
+}
+
+func isStoredKey(raw string) bool {
+	return !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") &&
+		!strings.HasPrefix(raw, "data:") && !strings.HasPrefix(raw, "/")
 }
 
 func fitWithin(w, h, maxDim int) (int, int) {

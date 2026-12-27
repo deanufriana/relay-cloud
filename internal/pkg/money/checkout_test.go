@@ -378,6 +378,41 @@ func TestLineTotalsAndSubtotal(t *testing.T) {
 	equal(t, p.ChangeAmount, 14046)
 }
 
+func TestCheckedLineTotalAndSumSubtotal(t *testing.T) {
+	got, err := CheckedLineTotal(0, 5)
+	if err != nil || got != 0 {
+		t.Fatalf("zero price: got (%d, %v), want (0, nil)", got, err)
+	}
+	got, err = CheckedLineTotal(1000, 0)
+	if err != nil || got != 0 {
+		t.Fatalf("zero qty: got (%d, %v), want (0, nil)", got, err)
+	}
+	got, err = CheckedLineTotal(MaxAmount, 1)
+	if err != nil || got != MaxAmount {
+		t.Fatalf("exact MaxAmount: got (%d, %v), want (%d, nil)", got, err, MaxAmount)
+	}
+	if _, err := CheckedLineTotal(-1, 2); !errors.Is(err, ErrBadDiscount) {
+		t.Fatalf("negative price: got %v, want ErrBadDiscount", err)
+	}
+	if _, err := CheckedLineTotal(100, -1); !errors.Is(err, ErrBadDiscount) {
+		t.Fatalf("negative qty: got %v, want ErrBadDiscount", err)
+	}
+	if _, err := CheckedLineTotal(MaxAmount+1, 1); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("price > MaxAmount: got %v, want ErrTooLarge", err)
+	}
+	if _, err := CheckedLineTotal(MaxAmount/2+1, 2); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("product > MaxAmount: got %v, want ErrTooLarge", err)
+	}
+
+	got, err = CheckedSumSubtotal([]Line{{Price: MaxAmount / 2, Qty: 1}, {Price: MaxAmount - MaxAmount/2, Qty: 1}})
+	if err != nil || got != MaxAmount {
+		t.Fatalf("exact sum MaxAmount: got (%d, %v), want (%d, nil)", got, err, MaxAmount)
+	}
+	if _, err := CheckedSumSubtotal([]Line{{Price: MaxAmount, Qty: 1}, {Price: 1, Qty: 1}}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("sum overflow: got %v, want ErrTooLarge", err)
+	}
+}
+
 func equal(t *testing.T, got, want int64) {
 	t.Helper()
 	if got != want {

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"time"
+	"uuid"
 
 	"tunaique-cloud/internal/domain"
 )
@@ -62,28 +63,23 @@ func (s *txnService) ExportTxnBytes(
 	}
 
 	// Export pages through the same keyset path the list endpoint uses, so a sale written
-	// mid-export cannot shift rows under the cursor.
+	// mid-export cannot shift rows under the cursor. Reading one extra header detects an
+	// oversized export before doing any line-item work.
 	f.Limit = 500
-	var rows []exportRow
-	exportedTxns := 0
-	for exportedTxns < txnExportRowLimit {
-		if remaining := txnExportRowLimit - exportedTxns; remaining < f.Limit {
+	txns := make([]domain.Transaction, 0, f.Limit)
+	for len(txns) <= txnExportRowLimit {
+		if remaining := txnExportRowLimit + 1 - len(txns); remaining < f.Limit {
 			f.Limit = remaining
 		}
 		page, err := s.repos.Txn.List(ctx, actor.StoreID, f)
 		if err != nil {
 			return nil, "", err
 		}
-		for _, txn := range page.Items {
-			// A list response has no items; fetch them, because an export without line items
-			// cannot be reconciled against the stock ledger.
-			full, err := s.repos.Txn.Get(ctx, actor.StoreID, txn.ID)
-			if err != nil {
-				return nil, "", err
-			}
-			rows = append(rows, exportRowsFor(full)...)
+		txns = append(txns, page.Items...)
+		if len(txns) > txnExportRowLimit {
+			return nil, "", domain.NewValidation("terlalu banyak transaksi untuk diekspor",
+				domain.FieldError{Field: "to", Message: "persempit rentang tanggal menjadi maksimal 20.000 transaksi"})
 		}
-		exportedTxns += len(page.Items)
 		if !page.HasMore || page.NextCursor == "" {
 			break
 		}
@@ -93,6 +89,26 @@ func (s *txnService) ExportTxnBytes(
 		}
 		f.CursorDate = &cursorDate
 		f.CursorID = &cursorID
+	}
+
+	// A list response has no items; fetch all lines in one query because an export without
+	// line items cannot be reconciled against the stock ledger.
+	ids := make([]uuid.UUID, 0, len(txns))
+	for _, txn := range txns {
+		ids = append(ids, txn.ID)
+	}
+	items, err := s.repos.Txn.ListItemsByTransactionIDs(ctx, actor.StoreID, ids)
+	if err != nil {
+		return nil, "", err
+	}
+	itemsByTxn := make(map[uuid.UUID][]domain.TransactionItem, len(txns))
+	for _, item := range items {
+		itemsByTxn[item.TransactionID] = append(itemsByTxn[item.TransactionID], item)
+	}
+	rows := make([]exportRow, 0, len(txns))
+	for _, txn := range txns {
+		txn.Items = itemsByTxn[txn.ID]
+		rows = append(rows, exportRowsFor(txn)...)
 	}
 
 	data, err := txnsToXLSX(rows)

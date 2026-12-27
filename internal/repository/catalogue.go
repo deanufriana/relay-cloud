@@ -98,6 +98,7 @@ type LockedProduct struct {
 type IdempotencyRepo interface {
 	Get(ctx context.Context, storeID uuid.UUID, key, endpoint string) (IdempotencyRecord, error)
 	Create(ctx context.Context, r IdempotencyRecord) (IdempotencyRecord, error) // ErrDuplicate on race
+	Replace(ctx context.Context, r IdempotencyRecord) error
 	DeleteBefore(ctx context.Context, before time.Time) (int64, error)
 	Count(ctx context.Context, storeID uuid.UUID, endpoint string) (int64, error)
 }

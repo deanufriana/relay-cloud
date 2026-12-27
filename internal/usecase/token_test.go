@@ -52,7 +52,7 @@ func TestAccessTokenRoundTrip(t *testing.T) {
 	userID := uuid.NewV7()
 	storeID := uuid.NewV7()
 
-	raw, exp, err := iss.IssueAccessToken(userID, storeID, domain.RoleAdmin, false)
+	raw, exp, err := iss.IssueAccessToken(userID, storeID, domain.RoleAdmin, false, "bcrypt-hash")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestAccessTokenWithoutStoreIsValid(t *testing.T) {
 	// A user with several memberships gets a token with no pinned store; X-Store-Id then
 	// selects one.
 	iss := newIssuer(t)
-	raw, _, err := iss.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.Role(""), false)
+	raw, _, err := iss.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.Role(""), false, "bcrypt-hash")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAccessTokenWithoutStoreIsValid(t *testing.T) {
 
 func TestTokenRejections(t *testing.T) {
 	iss := newIssuer(t)
-	valid, _, err := iss.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.RoleOwner, false)
+	valid, _, err := iss.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.RoleOwner, false, "bcrypt-hash")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestTokenRejections(t *testing.T) {
 	t.Run("expired", func(t *testing.T) {
 		past := newIssuer(t)
 		past.now = func() time.Time { return time.Now().Add(-48 * time.Hour) }
-		raw, _, err := past.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.RoleOwner, false)
+		raw, _, err := past.IssueAccessToken(uuid.NewV7(), uuid.Nil(), domain.RoleOwner, false, "bcrypt-hash")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestTokenRejections(t *testing.T) {
 	})
 
 	t.Run("reset token is not an access token", func(t *testing.T) {
-		raw, err := iss.IssueResetToken(uuid.NewV7())
+		raw, err := iss.IssueResetToken(uuid.NewV7(), "bcrypt-hash")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,11 +176,11 @@ func TestTokenRejections(t *testing.T) {
 func TestResetTokenRoundTrip(t *testing.T) {
 	iss := newIssuer(t)
 	userID := uuid.NewV7()
-	raw, err := iss.IssueResetToken(userID)
+	raw, err := iss.IssueResetToken(userID, "bcrypt-hash")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := iss.ParseResetToken(raw)
+	got, _, err := iss.ParseResetToken(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,11 +191,11 @@ func TestResetTokenRoundTrip(t *testing.T) {
 	// A reset token expires in 30 minutes (§9.1).
 	past := newIssuer(t)
 	past.now = func() time.Time { return time.Now().Add(-31 * time.Minute) }
-	expired, err := past.IssueResetToken(userID)
+	expired, err := past.IssueResetToken(userID, "bcrypt-hash")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := iss.ParseResetToken(expired); err == nil {
+	if _, _, err := iss.ParseResetToken(expired); err == nil {
 		t.Error("an expired reset token must be rejected")
 	}
 }

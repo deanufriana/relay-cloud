@@ -620,6 +620,51 @@ func (q *Queries) ListTransactionItems(ctx context.Context, arg ListTransactionI
 	return items, nil
 }
 
+const listTransactionItemsByIDs = `-- name: ListTransactionItemsByIDs :many
+SELECT id, store_id, transaction_id, product_id, product_code, product_name, price, buy_price, qty, line_total, refunded_qty, created_at FROM transaction_items
+WHERE store_id = $1
+  AND transaction_id = ANY($2::uuid[])
+ORDER BY transaction_id, created_at, id
+`
+
+type ListTransactionItemsByIDsParams struct {
+	StoreID        pgtype.UUID
+	TransactionIds []pgtype.UUID
+}
+
+func (q *Queries) ListTransactionItemsByIDs(ctx context.Context, arg ListTransactionItemsByIDsParams) ([]TransactionItem, error) {
+	rows, err := q.db.Query(ctx, listTransactionItemsByIDs, arg.StoreID, arg.TransactionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TransactionItem{}
+	for rows.Next() {
+		var i TransactionItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.StoreID,
+			&i.TransactionID,
+			&i.ProductID,
+			&i.ProductCode,
+			&i.ProductName,
+			&i.Price,
+			&i.BuyPrice,
+			&i.Qty,
+			&i.LineTotal,
+			&i.RefundedQty,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTransactionRefunds = `-- name: ListTransactionRefunds :many
 SELECT id, store_id, transaction_id, item_id, product_code, qty, amount, tax_amount, cogs_amount, is_full, reason, refunded_by, refunded_by_name, business_date, created_at, server_seq FROM transaction_refunds
 WHERE store_id = $1 AND transaction_id = $2
@@ -859,88 +904,6 @@ func (q *Queries) RefundCompletionStatus(ctx context.Context, arg RefundCompleti
 	var status string
 	err := row.Scan(&status)
 	return status, err
-}
-
-const sumPaidCashInSeqBracket = `-- name: SumPaidCashInSeqBracket :one
-SELECT COALESCE(sum(t.paid_amount - t.change_amount), 0)::bigint AS net_cash
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status IN ('paid', 'partial_refund', 'refunded')
-  AND t.payment_method = 'cash'
-  AND t.device_id = $2::uuid
-  AND t.server_seq > $3::bigint
-  AND t.server_seq <= $4::bigint
-`
-
-type SumPaidCashInSeqBracketParams struct {
-	StoreID  pgtype.UUID
-	DeviceID pgtype.UUID
-	OpenSeq  int64
-	CloseSeq int64
-}
-
-// §6.7: bracket by server_seq, not wall clock.
-func (q *Queries) SumPaidCashInSeqBracket(ctx context.Context, arg SumPaidCashInSeqBracketParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumPaidCashInSeqBracket,
-		arg.StoreID,
-		arg.DeviceID,
-		arg.OpenSeq,
-		arg.CloseSeq,
-	)
-	var net_cash int64
-	err := row.Scan(&net_cash)
-	return net_cash, err
-}
-
-const sumPaidQRISInSeqBracket = `-- name: SumPaidQRISInSeqBracket :one
-SELECT COALESCE(sum(t.total), 0)::bigint AS net_qris
-FROM transactions t
-WHERE t.store_id = $1
-  AND t.status IN ('paid', 'partial_refund', 'refunded')
-  AND t.payment_method = 'qris'
-  AND t.device_id = $2::uuid
-  AND t.server_seq > $3::bigint
-  AND t.server_seq <= $4::bigint
-`
-
-type SumPaidQRISInSeqBracketParams struct {
-	StoreID  pgtype.UUID
-	DeviceID pgtype.UUID
-	OpenSeq  int64
-	CloseSeq int64
-}
-
-func (q *Queries) SumPaidQRISInSeqBracket(ctx context.Context, arg SumPaidQRISInSeqBracketParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumPaidQRISInSeqBracket,
-		arg.StoreID,
-		arg.DeviceID,
-		arg.OpenSeq,
-		arg.CloseSeq,
-	)
-	var net_qris int64
-	err := row.Scan(&net_qris)
-	return net_qris, err
-}
-
-const sumRefundedCashInSeqBracket = `-- name: SumRefundedCashInSeqBracket :one
-SELECT COALESCE(sum(r.amount), 0)::bigint AS refunded
-FROM transaction_refunds r
-WHERE r.store_id = $1
-  AND r.refunded_by = $2::uuid
-  AND r.business_date = $3::date
-`
-
-type SumRefundedCashInSeqBracketParams struct {
-	StoreID pgtype.UUID
-	ActorID pgtype.UUID
-	Day     pgtype.Date
-}
-
-func (q *Queries) SumRefundedCashInSeqBracket(ctx context.Context, arg SumRefundedCashInSeqBracketParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumRefundedCashInSeqBracket, arg.StoreID, arg.ActorID, arg.Day)
-	var refunded int64
-	err := row.Scan(&refunded)
-	return refunded, err
 }
 
 const voidTransaction = `-- name: VoidTransaction :one

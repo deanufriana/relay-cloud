@@ -1,6 +1,10 @@
 -- name: CountStores :one
 SELECT count(*) FROM stores WHERE deleted_at IS NULL;
 
+-- Serializes first-run bootstrap so two concurrent signups cannot both see zero stores.
+-- name: LockStoreBootstrap :exec
+SELECT pg_advisory_xact_lock(hashtext('stores_bootstrap'));
+
 -- RETURNING * / SELECT * is deliberate: it makes sqlc emit the canonical table model
 -- (dbgen.Store), so the adapter needs one mapper instead of one per query.
 -- name: CreateStore :one

@@ -40,6 +40,7 @@ func (s *reportService) periodAggregates(
 	sales.RefundedAmount = refunds.Amount
 	sales.RefundedTax = refunds.Tax
 	sales.RefundedCOGS = refunds.COGS
+	sales.RefundedQty = refunds.Qty
 	sales.Opex = expenses.Amount
 	return sales, nil
 }

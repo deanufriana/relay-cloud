@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"uuid"
 
@@ -21,7 +22,7 @@ func (s *authService) IssueResetLink(ctx context.Context, email string) (string,
 	if err != nil {
 		return "", err
 	}
-	token, err := s.tokens.IssueResetToken(user.ID)
+	token, err := s.tokens.IssueResetToken(user.ID, user.PasswordHash)
 	if err != nil {
 		return "", err
 	}
@@ -32,9 +33,19 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 	if err := validation.ValidatePassword(newPassword); err != nil {
 		return err
 	}
-	userID, err := s.tokens.ParseResetToken(token)
+	userID, pwdVersion, err := s.tokens.ParseResetToken(token)
 	if err != nil {
 		return err
+	}
+	user, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrUnauthenticated
+		}
+		return err
+	}
+	if !user.Active() || pwdVersion != passwordVersion(user.PasswordHash) {
+		return domain.ErrUnauthenticated
 	}
 	hash, err := s.tokens.HashPassword(newPassword)
 	if err != nil {

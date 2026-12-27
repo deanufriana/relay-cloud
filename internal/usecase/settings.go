@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -201,6 +202,30 @@ func (s *settingsService) Update(
 	}
 
 	// Validate before touching anything, so a rejected patch changes nothing.
+	if patch.Name != nil && strings.TrimSpace(*patch.Name) == "" {
+		return SettingsView{}, domain.NewValidation("store name is required",
+			domain.FieldError{Field: "name", Message: "is required"})
+	}
+	if patch.Name != nil {
+		trimmed := strings.TrimSpace(*patch.Name)
+		patch.Name = &trimmed
+	}
+	if patch.InvoiceSeqWidth != nil && (*patch.InvoiceSeqWidth < 1 || *patch.InvoiceSeqWidth > 10) {
+		return SettingsView{}, domain.NewValidation("invalid invoice sequence width",
+			domain.FieldError{Field: "invoiceSeqWidth", Message: "must be between 1 and 10"})
+	}
+	if patch.Margin != nil && (*patch.Margin < 0 || *patch.Margin > 20) {
+		return SettingsView{}, domain.NewValidation("invalid printer margin",
+			domain.FieldError{Field: "margin", Message: "must be between 0 and 20"})
+	}
+	if patch.MaxOfflineDays != nil && (*patch.MaxOfflineDays < 0 || *patch.MaxOfflineDays > 3650) {
+		return SettingsView{}, domain.NewValidation("invalid offline day limit",
+			domain.FieldError{Field: "maxOfflineDays", Message: "must be between 0 and 3650"})
+	}
+	if patch.StaleAfterHours != nil && (*patch.StaleAfterHours < 1 || *patch.StaleAfterHours > 720) {
+		return SettingsView{}, domain.NewValidation("invalid stale threshold",
+			domain.FieldError{Field: "staleAfterHours", Message: "must be between 1 and 720"})
+	}
 	if patch.TaxRate != nil {
 		if _, err := validateTaxRate(*patch.TaxRate); err != nil {
 			return SettingsView{}, err
@@ -329,10 +354,81 @@ func (s *settingsService) Update(
 				return err
 			}
 		}
-		if len(rows) == 0 {
-			return nil
+		if len(rows) > 0 {
+			if err := repos.Setting.UpsertMany(ctx, actor.StoreID, rows); err != nil {
+				return err
+			}
 		}
-		return repos.Setting.UpsertMany(ctx, actor.StoreID, rows)
+		if repos.Audit != nil {
+			after := map[string]any{}
+			set := func(key string, v any) { after[key] = v }
+			if patch.Name != nil {
+				set("name", *patch.Name)
+			}
+			if patch.Address != nil {
+				set("address", *patch.Address)
+			}
+			if patch.Phone != nil {
+				set("phone", *patch.Phone)
+			}
+			if patch.Whatsapp != nil {
+				set("whatsapp", *patch.Whatsapp)
+			}
+			if patch.NPWP != nil {
+				set("npwp", *patch.NPWP)
+			}
+			if patch.LogoURL != nil {
+				set("logoUrl", *patch.LogoURL)
+			}
+			if patch.Timezone != nil {
+				set("timezone", *patch.Timezone)
+			}
+			if patch.InvoiceFormat != nil {
+				set("invoiceFormat", *patch.InvoiceFormat)
+			}
+			if patch.InvoiceSeqWidth != nil {
+				set("invoiceSeqWidth", *patch.InvoiceSeqWidth)
+			}
+			if patch.TaxRate != nil {
+				set("taxRate", *patch.TaxRate)
+			}
+			if patch.PriceRounding != nil {
+				set("priceRounding", *patch.PriceRounding)
+			}
+			if patch.MaxDiscount != nil {
+				set("maxDiscount", *patch.MaxDiscount)
+			}
+			if patch.DiscountType != nil {
+				set("discountType", *patch.DiscountType)
+			}
+			if patch.AutoPrint != nil {
+				set("autoPrint", *patch.AutoPrint)
+			}
+			if patch.FooterNote != nil {
+				set("footerNote", *patch.FooterNote)
+			}
+			if patch.PaperSize != nil {
+				set("paperSize", *patch.PaperSize)
+			}
+			if patch.Margin != nil {
+				set("margin", *patch.Margin)
+			}
+			if patch.MaxOfflineDays != nil {
+				set("maxOfflineDays", *patch.MaxOfflineDays)
+			}
+			if patch.StaleAfterHours != nil {
+				set("staleAfterHours", *patch.StaleAfterHours)
+			}
+			if patch.OnExceed != nil {
+				set("onExceed", *patch.OnExceed)
+			}
+			_ = audit(ctx, repos, AuthInput{Actor: actor}, repository.AuditEntry{
+				ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,
+				Action: "settings.update", EntityType: "settings", EntityID: &actor.StoreID,
+				After: jsonRaw(after),
+			})
+		}
+		return nil
 	}); err != nil {
 		return SettingsView{}, err
 	}

@@ -166,8 +166,8 @@ func (s *adminService) ProvisionTenant(
 }
 
 // requireActiveOwner enforces BR-003: an active tenant keeps at least one active owner.
-func (s *adminService) requireActiveOwner(ctx context.Context, storeID uuid.UUID) error {
-	owners, err := s.repos.Member.CountActiveOwners(ctx, storeID)
+func (s *adminService) requireActiveOwner(ctx context.Context, repos repository.Repository, storeID uuid.UUID) error {
+	owners, err := repos.Member.CountActiveOwners(ctx, storeID)
 	if err != nil {
 		return err
 	}

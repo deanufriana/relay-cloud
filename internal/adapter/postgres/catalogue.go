@@ -337,6 +337,21 @@ func (r *idempotencyRepo) Create(ctx context.Context, rec repository.Idempotency
 	}, nil
 }
 
+func (r *idempotencyRepo) Replace(ctx context.Context, rec repository.IdempotencyRecord) error {
+	store := pgtype.UUID{}
+	if rec.StoreID != uuid.Nil() {
+		store = toUUID(rec.StoreID)
+	}
+	return toDBErr(r.q.ReplaceIdempotencyKey(ctx, dbgen.ReplaceIdempotencyKeyParams{
+		Key:          rec.Key,
+		StoreID:      store,
+		Endpoint:     rec.Endpoint,
+		RequestHash:  rec.RequestHash,
+		StatusCode:   int32(rec.StatusCode),
+		ResponseBody: rec.ResponseBody,
+	}))
+}
+
 func (r *idempotencyRepo) DeleteBefore(ctx context.Context, before time.Time) (int64, error) {
 	n, err := r.q.DeleteIdempotencyKeysBefore(ctx, toTimestamptz(before))
 	return n, toDBErr(err)

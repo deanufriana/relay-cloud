@@ -54,6 +54,9 @@ func Price(in PriceInput) (Pricing, error) {
 	if in.Subtotal < 0 {
 		return Pricing{}, fmt.Errorf("%w: subtotal must not be negative", ErrBadDiscount)
 	}
+	if in.Subtotal > MaxAmount {
+		return Pricing{}, ErrTooLarge
+	}
 
 	// Step 2 + 4: compute and validate discount.
 	discountAmount, err := discountFor(in)
@@ -143,6 +146,39 @@ func discountFor(in PriceInput) (int64, error) {
 }
 
 func LineTotal(price int64, qty int) int64 { return price * int64(qty) }
+
+// CheckedLineTotal multiplies while refusing negative input and results above MaxAmount.
+func CheckedLineTotal(price int64, qty int) (int64, error) {
+	if price < 0 || qty < 0 {
+		return 0, fmt.Errorf("%w: negative line total", ErrBadDiscount)
+	}
+	if price > MaxAmount {
+		return 0, ErrTooLarge
+	}
+	if qty == 0 || price == 0 {
+		return 0, nil
+	}
+	if int64(qty) > MaxAmount/price {
+		return 0, ErrTooLarge
+	}
+	return price * int64(qty), nil
+}
+
+// CheckedSumSubtotal sums checked line totals without overflowing int64 or MaxAmount.
+func CheckedSumSubtotal(lines []Line) (int64, error) {
+	var sum int64
+	for _, l := range lines {
+		total, err := CheckedLineTotal(l.Price, l.Qty)
+		if err != nil {
+			return 0, err
+		}
+		if total > MaxAmount-sum {
+			return 0, ErrTooLarge
+		}
+		sum += total
+	}
+	return sum, nil
+}
 
 func SumSubtotal(lines []Line) int64 {
 	var sum int64

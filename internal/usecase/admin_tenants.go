@@ -158,34 +158,47 @@ func (s *adminService) UpdateTenant(
 	if err := requireSuperAdmin(auth.Actor); err != nil {
 		return domain.Store{}, err
 	}
-	before, err := s.repos.Store.Get(ctx, storeID)
-	if err != nil {
-		return domain.Store{}, err
+	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
+		return domain.Store{}, domain.NewValidation("store name is required",
+			domain.FieldError{Field: "name", Message: "is required"})
 	}
-	patch := repository.StorePatch{
-		Name: in.Name, City: in.City, Province: in.Province, IsActive: in.IsActive,
+	var name *string
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		name = &trimmed
 	}
-	after, err := s.repos.Store.Update(ctx, storeID, patch)
-	if err != nil {
-		return domain.Store{}, err
-	}
-	// BR-003: a tenant must keep an active owner. Deactivating a store with no active owner
-	// leaves nobody who can be asked why it is closed.
-	if in.IsActive != nil && !*in.IsActive {
-		if err := s.requireActiveOwner(ctx, storeID); err != nil {
-			return domain.Store{}, err
+	var after domain.Store
+	err := s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		before, err := repos.Store.Get(ctx, storeID)
+		if err != nil {
+			return err
 		}
-	}
-	if err := s.auditAdmin(ctx, auth, storeID, "store.update", "store", &storeID,
-		map[string]any{
-			"name": before.Name, "city": before.City, "province": before.Province,
-			"isActive": before.IsActive,
-		},
-		map[string]any{
-			"name": after.Name, "city": after.City, "province": after.Province,
-			"isActive": after.IsActive,
-		}, "",
-	); err != nil {
+		// BR-003: a tenant must keep an active owner. Check before writing so a rejected
+		// deactivation leaves the store untouched.
+		if in.IsActive != nil && !*in.IsActive {
+			if err := s.requireActiveOwner(ctx, repos, storeID); err != nil {
+				return err
+			}
+		}
+		patch := repository.StorePatch{
+			Name: name, City: in.City, Province: in.Province, IsActive: in.IsActive,
+		}
+		after, err = repos.Store.Update(ctx, storeID, patch)
+		if err != nil {
+			return err
+		}
+		return s.auditAdminWith(ctx, repos, auth, storeID, "store.update", "store", &storeID,
+			map[string]any{
+				"name": before.Name, "city": before.City, "province": before.Province,
+				"isActive": before.IsActive,
+			},
+			map[string]any{
+				"name": after.Name, "city": after.City, "province": after.Province,
+				"isActive": after.IsActive,
+			}, "",
+		)
+	})
+	if err != nil {
 		return domain.Store{}, err
 	}
 	return after, nil

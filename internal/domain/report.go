@@ -25,6 +25,7 @@ type ProfitInput struct {
 	RefundedAmount   int64
 	RefundedTax      int64
 	RefundedCOGS     int64
+	RefundedQty      int64
 	Opex             int64
 }
 
@@ -65,7 +66,7 @@ func ComputeProfit(in ProfitInput, from, to string, now time.Time) ProfitReport 
 		RefundTotal:      in.RefundedAmount,
 		RefundCOGS:       in.RefundedCOGS,
 		TransactionCount: in.TransactionCount,
-		ItemsSold:        in.ItemsSold,
+		ItemsSold:        in.ItemsSold - in.RefundedQty,
 	}
 	report.GrossProfit = (netRevenue - netTax) - netCOGS
 	report.Opex = in.Opex
