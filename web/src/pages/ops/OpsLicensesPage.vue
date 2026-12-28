@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from "vue";
 import { Check, Copy, KeyRound, Plus } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -180,22 +181,33 @@ onMounted(loadKeys);
       </div>
 
       <form v-else class="space-y-4" @submit.prevent="createKey">
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium">Mode</label>
-          <Select v-model="form.mode" variant="muted" class="w-full">
+        <Field v-slot="{ id }" label="Mode">
+          <Select :id="id" v-model="form.mode" variant="muted" class="w-full">
             <option value="offline">Offline (Perpetual)</option>
             <option value="online">Online (Subscription)</option>
           </Select>
-        </div>
+        </Field>
         <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Device Seats</label>
-            <Input v-model="form.deviceSeats" type="number" min="1" max="100" class="font-mono" />
-          </div>
-          <div v-if="form.mode === 'online'" class="space-y-1.5">
-            <label class="text-xs font-medium">Durasi (bulan)</label>
-            <Input v-model="form.months" type="number" min="1" max="60" class="font-mono" />
-          </div>
+          <Field v-slot="{ id }" label="Device Seats">
+            <Input
+              :id="id"
+              v-model="form.deviceSeats"
+              type="number"
+              min="1"
+              max="100"
+              class="font-mono"
+            />
+          </Field>
+          <Field v-if="form.mode === 'online'" v-slot="{ id }" label="Durasi (bulan)">
+            <Input
+              :id="id"
+              v-model="form.months"
+              type="number"
+              min="1"
+              max="60"
+              class="font-mono"
+            />
+          </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <Button variant="outline" @click="createOpen = false">Batal</Button>

@@ -13,12 +13,15 @@ const buttonVariants = cva(
         outline: "border border-border bg-transparent text-foreground hover:bg-muted",
         ghost: "bg-transparent text-foreground hover:bg-muted",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        link: "text-primary underline-offset-4 hover:underline active:scale-100",
+        subtle: "text-muted-foreground hover:text-foreground active:scale-100",
       },
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-8 px-3 text-xs",
         lg: "h-11 px-6 text-sm",
         icon: "h-10 w-10",
+        inline: "h-auto p-0 text-xs",
       },
     },
     defaultVariants: {

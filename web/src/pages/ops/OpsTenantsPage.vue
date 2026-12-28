@@ -2,8 +2,10 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { watchDebounced } from "@vueuse/core";
 import { Plus, Search, SlidersHorizontal, Store } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -185,13 +187,9 @@ onMounted(loadTenants);
       </div>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
       <table class="w-full min-w-190 text-left text-sm">
@@ -296,63 +294,51 @@ onMounted(loadTenants);
       description="Provisioning tenant baru beserta akun owner untuk klien offline atau enterprise."
     >
       <form class="space-y-4" @submit.prevent="createTenant">
-        <div
-          v-if="createError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
+        <Alert v-if="createError" variant="destructive">
           {{ createError }}
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium">Nama Toko *</label>
-          <Input v-model="createForm.storeName" required placeholder="Toko Contoh" />
-        </div>
+        </Alert>
+        <Field v-slot="{ id }" label="Nama Toko *">
+          <Input :id="id" v-model="createForm.storeName" required placeholder="Toko Contoh" />
+        </Field>
         <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Kota</label>
-            <Input v-model="createForm.city" placeholder="Jakarta" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Provinsi</label>
-            <Input v-model="createForm.province" placeholder="DKI Jakarta" />
-          </div>
+          <Field v-slot="{ id }" label="Kota">
+            <Input :id="id" v-model="createForm.city" placeholder="Jakarta" />
+          </Field>
+          <Field v-slot="{ id }" label="Provinsi">
+            <Input :id="id" v-model="createForm.province" placeholder="DKI Jakarta" />
+          </Field>
         </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium">Nama Owner *</label>
-          <Input v-model="createForm.fullName" required placeholder="Pemilik Toko" />
-        </div>
+        <Field v-slot="{ id }" label="Nama Owner *">
+          <Input :id="id" v-model="createForm.fullName" required placeholder="Pemilik Toko" />
+        </Field>
         <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Username *</label>
-            <Input v-model="createForm.username" required />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Email *</label>
-            <Input v-model="createForm.email" type="email" required />
-          </div>
+          <Field v-slot="{ id }" label="Username *">
+            <Input :id="id" v-model="createForm.username" required />
+          </Field>
+          <Field v-slot="{ id }" label="Email *">
+            <Input :id="id" v-model="createForm.email" type="email" required />
+          </Field>
         </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium">Password Awal *</label>
-          <Input v-model="createForm.password" type="password" required />
-        </div>
+        <Field v-slot="{ id }" label="Password Awal *">
+          <Input :id="id" v-model="createForm.password" type="password" required />
+        </Field>
         <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Mode Lisensi</label>
-            <Select v-model="createForm.mode" variant="muted" class="w-full">
+          <Field v-slot="{ id }" label="Mode Lisensi">
+            <Select :id="id" v-model="createForm.mode" variant="muted" class="w-full">
               <option value="offline">Offline (Perpetual)</option>
               <option value="online">Online (Subscription)</option>
             </Select>
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Device Seats</label>
+          </Field>
+          <Field v-slot="{ id }" label="Device Seats">
             <Input
+              :id="id"
               v-model="createForm.deviceSeats"
               type="number"
               min="1"
               max="100"
               class="font-mono"
             />
-          </div>
+          </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <Button variant="outline" @click="createOpen = false">Batal</Button>

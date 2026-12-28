@@ -9,8 +9,10 @@ import {
   DialogTitle,
 } from "reka-ui";
 import { Laptop, ShieldAlert, X } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
@@ -156,19 +158,15 @@ async function confirmDeactivate() {
 
         <!-- Drawer Body -->
         <div v-if="tenant" class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          <div
-            v-if="saveError"
-            role="alert"
-            class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-          >
+          <Alert v-if="saveError" variant="destructive">
             {{ saveError }}
-          </div>
+          </Alert>
 
           <!-- Mode Switch -->
           <div class="space-y-2">
-            <label class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Mode Lisensi
-            </label>
+            </p>
             <div class="grid grid-cols-2 gap-2 rounded-sm border border-border bg-muted/40 p-1">
               <button
                 type="button"
@@ -201,10 +199,16 @@ async function confirmDeactivate() {
 
           <!-- Seats & Expiry -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <label class="text-xs font-medium">Kuota Terminal (deviceSeats)</label>
+            <Field v-slot="{ id }" label="Kuota Terminal (deviceSeats)">
               <div class="flex items-center gap-1.5">
-                <Input v-model="deviceSeats" type="number" min="1" max="100" class="font-mono" />
+                <Input
+                  :id="id"
+                  v-model="deviceSeats"
+                  type="number"
+                  min="1"
+                  max="100"
+                  class="font-mono"
+                />
                 <Button
                   v-for="n in [1, 2, 5]"
                   :key="n"
@@ -215,18 +219,23 @@ async function confirmDeactivate() {
                   {{ n }}
                 </Button>
               </div>
-            </div>
+            </Field>
 
-            <div class="space-y-1.5">
-              <label class="text-xs font-medium">Masa Aktif</label>
-              <Input v-if="mode === 'online'" v-model="expiresAt" type="date" class="font-mono" />
+            <Field v-slot="{ id }" label="Masa Aktif">
+              <Input
+                v-if="mode === 'online'"
+                :id="id"
+                v-model="expiresAt"
+                type="date"
+                class="font-mono"
+              />
               <div
                 v-else
                 class="flex h-10 items-center rounded-sm bg-muted/40 px-3 text-xs text-muted-foreground"
               >
                 Tanpa batas waktu (Perpetual)
               </div>
-            </div>
+            </Field>
           </div>
 
           <div class="flex justify-end gap-2">
@@ -268,7 +277,7 @@ async function confirmDeactivate() {
                     <Laptop class="h-3.5 w-3.5 text-muted-foreground" />
                     {{ d.name || d.deviceName || d.id }}
                   </p>
-                  <p class="font-mono text-[11px] text-muted-foreground">
+                  <p class="font-mono text-xs text-muted-foreground">
                     v{{ d.appVersion || "—" }} · {{ formatDateTime(d.lastSeenAt) }}
                   </p>
                 </div>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { KeyRound, Laptop, Store as StoreIcon } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
@@ -218,23 +220,18 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
           Masukkan kode aktivasi yang Anda terima untuk mengaktifkan atau memperpanjang paket cabang
           ini. (Mode mock menerima <span class="font-mono">RLY-DEMO-2026</span>.)
         </p>
-        <div
-          v-if="redeemError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
+        <Alert v-if="redeemError" variant="destructive">
           {{ redeemError }}
-        </div>
-        <div class="space-y-1.5">
-          <label for="lic-key" class="text-xs font-medium text-foreground">Kode Lisensi</label>
+        </Alert>
+        <Field v-slot="{ id }" label="Kode Lisensi">
           <Input
-            id="lic-key"
+            :id="id"
             v-model="licenseKey"
             placeholder="RLY-XXXX-XXXX"
             class="font-mono uppercase"
             required
           />
-        </div>
+        </Field>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="outline" @click="redeemOpen = false">Batal</Button>
           <Button type="submit" :disabled="redeemBusy">

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { AlertCircle, CheckCircle2, Download, Loader2 } from "@lucide/vue";
+import { CheckCircle2, Download, Loader2 } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { ApiError, publicApi } from "@/lib/api";
@@ -102,111 +104,118 @@ async function onSubmit() {
   </div>
 
   <form v-else class="space-y-4" @submit.prevent="onSubmit">
-    <div
-      v-if="globalError"
-      role="alert"
-      class="flex items-start gap-2 rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertCircle class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>{{ globalError }}</span>
-    </div>
+    <Alert v-if="globalError" variant="destructive">
+      {{ globalError }}
+    </Alert>
 
     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-      <div class="space-y-1 sm:col-span-2">
-        <label for="fullName" class="text-xs font-medium text-foreground">Nama Owner *</label>
+      <Field
+        v-slot="{ id, invalid, describedBy }"
+        label="Nama Owner *"
+        :error="fieldErrors['owner.fullName']"
+        class="sm:col-span-2"
+      >
         <Input
-          id="fullName"
+          :id="id"
           v-model="form.fullName"
+          :aria-invalid="invalid"
+          :aria-describedby="describedBy"
           placeholder="Budi Santoso"
           required
           autofocus
           autocomplete="name"
         />
-        <p v-if="fieldErrors['owner.fullName']" class="text-xs text-destructive">
-          {{ fieldErrors["owner.fullName"] }}
-        </p>
-      </div>
+      </Field>
 
-      <div class="space-y-1">
-        <label for="username" class="text-xs font-medium text-foreground">Username *</label>
+      <Field
+        v-slot="{ id, invalid, describedBy }"
+        label="Username *"
+        :error="fieldErrors['owner.username']"
+      >
         <Input
-          id="username"
+          :id="id"
           v-model="form.username"
+          :aria-invalid="invalid"
+          :aria-describedby="describedBy"
           placeholder="budisantoso"
           required
           autocomplete="username"
         />
-        <p v-if="fieldErrors['owner.username']" class="text-xs text-destructive">
-          {{ fieldErrors["owner.username"] }}
-        </p>
-      </div>
+      </Field>
 
-      <div class="space-y-1">
-        <label for="email" class="text-xs font-medium text-foreground">Email *</label>
+      <Field
+        v-slot="{ id, invalid, describedBy }"
+        label="Email *"
+        :error="fieldErrors['owner.email']"
+      >
         <Input
-          id="email"
+          :id="id"
           v-model="form.email"
+          :aria-invalid="invalid"
+          :aria-describedby="describedBy"
           type="email"
           placeholder="budi@toko.id"
           required
           autocomplete="email"
         />
-        <p v-if="fieldErrors['owner.email']" class="text-xs text-destructive">
-          {{ fieldErrors["owner.email"] }}
-        </p>
-      </div>
+      </Field>
 
-      <div class="space-y-1 sm:col-span-2">
-        <label for="signup-password" class="text-xs font-medium text-foreground">Password *</label>
-        <PasswordInput
-          id="signup-password"
-          v-model="form.password"
-          placeholder="Minimal 8 karakter"
+      <Field label="Password *" :error="fieldErrors['owner.password']" class="sm:col-span-2">
+        <template #default="{ id, invalid, describedBy }">
+          <PasswordInput
+            :id="id"
+            v-model="form.password"
+            :aria-invalid="invalid"
+            :aria-describedby="describedBy"
+            placeholder="Minimal 8 karakter"
+            required
+            autocomplete="new-password"
+          />
+        </template>
+        <template v-if="form.password.length > 0" #hint>
+          <p
+            :class="[
+              'text-xs',
+              form.password.length >= 8
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-muted-foreground',
+            ]"
+          >
+            {{
+              form.password.length >= 8
+                ? "✓ Panjang password sudah memenuhi minimal 8 karakter"
+                : `${form.password.length}/8 karakter`
+            }}
+          </p>
+        </template>
+      </Field>
+
+      <Field
+        v-slot="{ id, invalid, describedBy }"
+        label="Nama Toko *"
+        :error="fieldErrors['store.name']"
+      >
+        <Input
+          :id="id"
+          v-model="form.storeName"
+          :aria-invalid="invalid"
+          :aria-describedby="describedBy"
+          placeholder="Kopi Nusantara"
           required
-          autocomplete="new-password"
         />
-        <p
-          v-if="form.password.length > 0"
-          :class="[
-            'text-[11px]',
-            form.password.length >= 8
-              ? 'text-emerald-700 dark:text-emerald-400'
-              : 'text-muted-foreground',
-          ]"
-        >
-          {{
-            form.password.length >= 8
-              ? "✓ Panjang password sudah memenuhi minimal 8 karakter"
-              : `${form.password.length}/8 karakter`
-          }}
-        </p>
-        <p v-if="fieldErrors['owner.password']" class="text-xs text-destructive">
-          {{ fieldErrors["owner.password"] }}
-        </p>
-      </div>
+      </Field>
 
-      <div class="space-y-1">
-        <label for="storeName" class="text-xs font-medium text-foreground">Nama Toko *</label>
-        <Input id="storeName" v-model="form.storeName" placeholder="Kopi Nusantara" required />
-        <p v-if="fieldErrors['store.name']" class="text-xs text-destructive">
-          {{ fieldErrors["store.name"] }}
-        </p>
-      </div>
+      <Field v-slot="{ id }" label="No. WhatsApp">
+        <Input :id="id" v-model="form.whatsapp" type="tel" placeholder="0812xxxxxxxx" />
+      </Field>
 
-      <div class="space-y-1">
-        <label for="whatsapp" class="text-xs font-medium text-foreground">No. WhatsApp</label>
-        <Input id="whatsapp" v-model="form.whatsapp" type="tel" placeholder="0812xxxxxxxx" />
-      </div>
+      <Field v-slot="{ id }" label="Kota">
+        <Input :id="id" v-model="form.city" placeholder="Jakarta Selatan" />
+      </Field>
 
-      <div class="space-y-1">
-        <label for="city" class="text-xs font-medium text-foreground">Kota</label>
-        <Input id="city" v-model="form.city" placeholder="Jakarta Selatan" />
-      </div>
-
-      <div class="space-y-1">
-        <label for="province" class="text-xs font-medium text-foreground">Provinsi</label>
-        <Input id="province" v-model="form.province" placeholder="DKI Jakarta" />
-      </div>
+      <Field v-slot="{ id }" label="Provinsi">
+        <Input :id="id" v-model="form.province" placeholder="DKI Jakarta" />
+      </Field>
     </div>
 
     <Button type="submit" size="lg" class="w-full" :disabled="submitting">
@@ -216,13 +225,9 @@ async function onSubmit() {
 
     <p class="text-center text-xs text-muted-foreground">
       Sudah punya akun?
-      <button
-        type="button"
-        class="font-medium text-primary hover:underline"
-        @click="emit('switch-to-login')"
-      >
+      <Button variant="link" size="inline" @click="emit('switch-to-login')">
         Masuk ke Owner Console
-      </button>
+      </Button>
     </p>
   </form>
 </template>

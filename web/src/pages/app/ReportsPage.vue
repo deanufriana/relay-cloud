@@ -195,7 +195,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             :key="pt.label"
             class="rounded-sm border border-border bg-muted/30 p-3 text-center"
           >
-            <p class="text-[11px] font-mono text-muted-foreground">{{ pt.label }}</p>
+            <p class="text-xs font-mono text-muted-foreground">{{ pt.label }}</p>
             <p class="mt-1 text-xs font-mono font-semibold text-foreground">
               {{ formatIDR(pt.total) }}
             </p>

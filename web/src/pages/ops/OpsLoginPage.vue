@@ -2,7 +2,9 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { Lock } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
@@ -45,32 +47,19 @@ async function onSubmit() {
       </div>
 
       <form class="space-y-4" @submit.prevent="onSubmit">
-        <div
-          v-if="error"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
+        <Alert v-if="error" variant="destructive">
           {{ error }}
-        </div>
+        </Alert>
 
-        <div class="space-y-1.5">
-          <label for="ops-handle" class="text-xs font-medium text-foreground"
-            >Email / Username</label
-          >
-          <Input id="ops-handle" v-model="handle" required autocomplete="username" />
-        </div>
+        <Field v-slot="{ id }" label="Email / Username">
+          <Input :id="id" v-model="handle" required autocomplete="username" />
+        </Field>
 
-        <div class="space-y-1.5">
-          <label for="ops-password" class="text-xs font-medium text-foreground">Password</label>
-          <PasswordInput
-            id="ops-password"
-            v-model="password"
-            required
-            autocomplete="current-password"
-          />
-        </div>
+        <Field v-slot="{ id }" label="Password">
+          <PasswordInput :id="id" v-model="password" required autocomplete="current-password" />
+        </Field>
 
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           Slot verifikasi TOTP/MFA 6-digit dijadwalkan pada Phase 2 backend hardening.
         </p>
 
@@ -80,7 +69,7 @@ async function onSubmit() {
 
         <div
           v-if="isMockMode"
-          class="rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-[11px] text-muted-foreground font-mono"
+          class="rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-xs text-muted-foreground font-mono"
         >
           Mock: admin@tunaique.app (password bebas)
         </div>

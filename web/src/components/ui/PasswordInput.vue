@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, useSlots } from "vue";
 import { Eye, EyeOff } from "@lucide/vue";
 import { cn } from "@/lib/utils";
+
+defineOptions({
+  inheritAttrs: false,
+});
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +28,7 @@ const emit = defineEmits<{
   "update:modelValue": [value: string];
 }>();
 
+const slots = useSlots();
 const visible = ref(false);
 
 function onInput(event: Event) {
@@ -33,7 +38,15 @@ function onInput(event: Event) {
 
 <template>
   <div class="relative">
+    <span
+      v-if="slots.prefix"
+      class="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-muted-foreground"
+      aria-hidden="true"
+    >
+      <slot name="prefix" />
+    </span>
     <input
+      v-bind="$attrs"
       :id="id"
       :name="name"
       :type="visible ? 'text' : 'password'"
@@ -45,6 +58,7 @@ function onInput(event: Event) {
       :class="
         cn(
           'flex h-11 md:h-10 w-full rounded-sm border-none bg-muted/40 px-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+          slots.prefix && 'pl-9',
           props.class,
         )
       "

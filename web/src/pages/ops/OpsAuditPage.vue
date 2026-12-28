@@ -140,7 +140,7 @@ onMounted(async () => {
                 <span
                   v-for="pill in diffPills(e)"
                   :key="pill.key"
-                  class="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground"
+                  class="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
                 >
                   <span class="text-muted-foreground">{{ pill.key }}:</span>
                   <span class="line-through opacity-60">{{ pill.before }}</span>
@@ -149,7 +149,7 @@ onMounted(async () => {
                 </span>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  class="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                   @click="rawOpen[e.id] = !rawOpen[e.id]"
                 >
                   <Code2 class="h-3 w-3" />
@@ -158,7 +158,7 @@ onMounted(async () => {
               </div>
               <pre
                 v-if="rawOpen[e.id]"
-                class="max-w-md overflow-x-auto rounded-sm bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground"
+                class="max-w-md overflow-x-auto rounded-sm bg-muted/40 p-2 font-mono text-xs text-muted-foreground"
                 >{{
                   JSON.stringify({ before: e.before ?? null, after: e.after ?? null }, null, 2)
                 }}</pre>

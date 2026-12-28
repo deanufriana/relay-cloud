@@ -12,8 +12,10 @@ import {
   Trash2,
   Upload,
 } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -427,13 +429,9 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       </div>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
       <table class="w-full min-w-200 text-left text-sm">
@@ -507,7 +505,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                     <StatusBadge
                       v-if="p.stock <= (p.minStock ?? 0)"
                       status="low_stock"
-                      class="px-1.5 py-0 text-[10px]"
+                      class="px-2 py-0"
                     />
                   </p>
                 </div>
@@ -573,95 +571,60 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       description="Stok dikelola terpisah lewat penyesuaian stok untuk menjaga integritas pembukuan."
     >
       <form class="space-y-4" @submit.prevent="saveProduct">
-        <div
-          v-if="formError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="formError" variant="destructive">
           {{ formError }}
-        </div>
-        <div class="space-y-1.5">
-          <label for="prod-name" class="text-xs font-medium">Nama Produk *</label>
-          <Input id="prod-name" v-model="form.name" required placeholder="Es Kopi Susu" />
+        </Alert>
+        <Field v-slot="{ id }" label="Nama Produk *">
+          <Input :id="id" v-model="form.name" required placeholder="Es Kopi Susu" />
+        </Field>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field v-slot="{ id }" label="Kode / SKU">
+            <Input :id="id" v-model="form.code" placeholder="KOP-001" class="font-mono" />
+          </Field>
+          <Field v-slot="{ id }" label="Barcode">
+            <Input :id="id" v-model="form.barcode" placeholder="899123456001" class="font-mono" />
+          </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label for="prod-code" class="text-xs font-medium">Kode / SKU</label>
-            <Input id="prod-code" v-model="form.code" placeholder="KOP-001" class="font-mono" />
-          </div>
-          <div class="space-y-1.5">
-            <label for="prod-barcode" class="text-xs font-medium">Barcode</label>
-            <Input
-              id="prod-barcode"
-              v-model="form.barcode"
-              placeholder="899123456001"
-              class="font-mono"
-            />
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label for="prod-cat" class="text-xs font-medium">Kategori</label>
-            <Select id="prod-cat" v-model="form.categoryId" class="w-full">
+          <Field v-slot="{ id }" label="Kategori">
+            <Select :id="id" v-model="form.categoryId" class="w-full">
               <option value="">Tanpa kategori</option>
               <option v-for="c in categoriesList" :key="c.id" :value="c.id">{{ c.name }}</option>
             </Select>
-          </div>
-          <div class="space-y-1.5">
-            <label for="prod-unit" class="text-xs font-medium">Satuan</label>
-            <Select id="prod-unit" v-model="form.unitId" class="w-full">
+          </Field>
+          <Field v-slot="{ id }" label="Satuan">
+            <Select :id="id" v-model="form.unitId" class="w-full">
               <option value="">Tanpa satuan</option>
               <option v-for="u in unitsList" :key="u.id" :value="u.id">{{ u.name }}</option>
             </Select>
-          </div>
+          </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label for="prod-price" class="text-xs font-medium">Harga Jual (Rp) *</label>
+          <Field v-slot="{ id }" label="Harga Jual (Rp) *">
             <Input
-              id="prod-price"
+              :id="id"
               v-model="form.sellPrice"
               type="number"
               min="0"
               required
               class="font-mono"
             />
-          </div>
-          <div v-if="canEditHpp" class="space-y-1.5">
-            <label for="prod-cost" class="text-xs font-medium">HPP Modal (Rp)</label>
-            <Input id="prod-cost" v-model="form.buyPrice" type="number" min="0" class="font-mono" />
-          </div>
+          </Field>
+          <Field v-if="canEditHpp" v-slot="{ id }" label="HPP Modal (Rp)">
+            <Input :id="id" v-model="form.buyPrice" type="number" min="0" class="font-mono" />
+          </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div v-if="!editingId" class="space-y-1.5">
-            <label for="prod-stock" class="text-xs font-medium">Stok Awal</label>
-            <Input
-              id="prod-stock"
-              v-model="form.openingStock"
-              type="number"
-              min="0"
-              class="font-mono"
-            />
-          </div>
-          <div class="space-y-1.5">
-            <label for="prod-min-stock" class="text-xs font-medium">Batas Stok Menipis</label>
-            <Input
-              id="prod-min-stock"
-              v-model="form.minStock"
-              type="number"
-              min="0"
-              class="font-mono"
-            />
-          </div>
+          <Field v-if="!editingId" v-slot="{ id }" label="Stok Awal">
+            <Input :id="id" v-model="form.openingStock" type="number" min="0" class="font-mono" />
+          </Field>
+          <Field v-slot="{ id }" label="Batas Stok Menipis">
+            <Input :id="id" v-model="form.minStock" type="number" min="0" class="font-mono" />
+          </Field>
         </div>
-        <div class="space-y-1.5">
-          <label for="prod-desc" class="text-xs font-medium">Deskripsi</label>
-          <Input
-            id="prod-desc"
-            v-model="form.description"
-            placeholder="Catatan produk (opsional)"
-          />
-        </div>
+        <Field v-slot="{ id }" label="Deskripsi">
+          <Input :id="id" v-model="form.description" placeholder="Catatan produk (opsional)" />
+        </Field>
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" @click="modalOpen = false">Batal</Button>
           <Button type="submit" :disabled="saving">
@@ -678,35 +641,29 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       :description="`Stok saat ini: ${formatNumber(adjustTarget?.stock ?? 0)}`"
     >
       <form class="space-y-4" @submit.prevent="submitAdjust">
-        <div
-          v-if="adjustError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="adjustError" variant="destructive">
           {{ adjustError }}
-        </div>
-        <div class="space-y-1.5">
-          <label for="adj-type" class="text-xs font-medium">Jenis Penyesuaian</label>
-          <Select id="adj-type" v-model="adjustType" class="w-full">
+        </Alert>
+        <Field v-slot="{ id }" label="Jenis Penyesuaian">
+          <Select :id="id" v-model="adjustType" class="w-full">
             <option value="adjustment">Selisih (+/- Adjustment)</option>
             <option value="opname">Stok Opname (Target Jumlah Akhir)</option>
           </Select>
-        </div>
-        <div class="space-y-1.5">
-          <label for="adj-val" class="text-xs font-medium">
-            {{ adjustType === "opname" ? "Jumlah Stok Akhir" : "Perubahan (+/-)" }}
-          </label>
-          <Input id="adj-val" v-model="adjustValue" type="number" required class="font-mono" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="adj-note" class="text-xs font-medium">Catatan / Alasan *</label>
+        </Field>
+        <Field
+          v-slot="{ id }"
+          :label="adjustType === 'opname' ? 'Jumlah Stok Akhir' : 'Perubahan (+/-)'"
+        >
+          <Input :id="id" v-model="adjustValue" type="number" required class="font-mono" />
+        </Field>
+        <Field v-slot="{ id }" label="Catatan / Alasan *">
           <Input
-            id="adj-note"
+            :id="id"
             v-model="adjustNote"
             required
             placeholder="Contoh: Barang masuk supplier / stok rusak"
           />
-        </div>
+        </Field>
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" @click="adjustOpen = false">Batal</Button>
           <Button type="submit" :disabled="adjustSaving">
@@ -745,7 +702,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                 >— {{ mv.note || "—" }}</span
               >
             </p>
-            <p class="text-[11px] text-muted-foreground">{{ formatDateTime(mv.createdAt) }}</p>
+            <p class="text-xs text-muted-foreground">{{ formatDateTime(mv.createdAt) }}</p>
           </div>
           <div class="text-right font-mono shrink-0">
             <p
@@ -757,7 +714,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             >
               {{ mv.qtyDelta >= 0 ? `+${mv.qtyDelta}` : mv.qtyDelta }}
             </p>
-            <p class="text-[11px] text-muted-foreground">Sisa {{ mv.stockAfter }}</p>
+            <p class="text-xs text-muted-foreground">Sisa {{ mv.stockAfter }}</p>
           </div>
         </li>
       </ul>
@@ -780,13 +737,9 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           class="block w-full text-xs"
           @change="onImportFileChange"
         />
-        <div
-          v-if="importError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
+        <Alert v-if="importError" variant="destructive">
           {{ importError }}
-        </div>
+        </Alert>
         <div
           v-if="importReport"
           class="rounded-sm border border-border bg-muted/40 p-3 text-xs space-y-2"

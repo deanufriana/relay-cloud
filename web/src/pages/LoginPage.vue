@@ -159,15 +159,15 @@ function switchMode(next: "login" | "signup", handle?: string) {
 
         <div class="grid grid-cols-3 gap-3">
           <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-[11px] text-muted-foreground">Omzet Hari Ini</p>
+            <p class="text-xs text-muted-foreground">Omzet Hari Ini</p>
             <p class="font-mono text-base font-bold tabular-nums text-foreground">Rp 14,2 jt</p>
           </div>
           <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-[11px] text-muted-foreground">Transaksi</p>
+            <p class="text-xs text-muted-foreground">Transaksi</p>
             <p class="font-mono text-base font-bold tabular-nums text-foreground">312</p>
           </div>
           <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-[11px] text-muted-foreground">Terminal</p>
+            <p class="text-xs text-muted-foreground">Terminal</p>
             <p class="font-mono text-base font-bold tabular-nums text-foreground">3/3 Aktif</p>
           </div>
         </div>
@@ -182,7 +182,7 @@ function switchMode(next: "login" | "signup", handle?: string) {
               <Store class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div class="min-w-0">
                 <p class="truncate text-sm font-medium text-foreground">{{ branch.name }}</p>
-                <p class="text-[11px] text-muted-foreground">{{ branch.meta }}</p>
+                <p class="text-xs text-muted-foreground">{{ branch.meta }}</p>
               </div>
             </div>
             <span class="font-mono text-sm font-semibold tabular-nums text-foreground">

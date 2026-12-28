@@ -9,6 +9,7 @@ import {
   ReceiptText,
   TrendingUp,
 } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/utils";
@@ -175,13 +176,9 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
       </p>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <!-- 4-Card KPI Strip with Skeleton Loaders -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -295,12 +292,12 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
           aria-hidden="true"
         >
           <div class="flex items-center gap-2 border-t border-dashed border-border/80">
-            <span class="font-mono text-[10px] text-muted-foreground bg-card pr-1 -mt-2">
+            <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
               {{ formatIDRCompact(maxTrend) }}
             </span>
           </div>
           <div class="flex items-center gap-2 border-t border-dashed border-border/60">
-            <span class="font-mono text-[10px] text-muted-foreground bg-card pr-1 -mt-2">
+            <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
               {{ formatIDRCompact(maxTrend / 2) }}
             </span>
           </div>
@@ -321,7 +318,7 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             <div class="relative w-full flex-1 flex items-end">
               <span
                 v-if="hoveredIndex === idx"
-                class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-foreground px-2 py-0.5 font-mono text-[10px] font-medium text-background shadow-sm"
+                class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-foreground px-2 py-0.5 font-mono text-xs font-medium text-background shadow-sm"
               >
                 {{ formatIDR(point.total) }}
               </span>
@@ -333,7 +330,7 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                 :style="{ height: `${Math.max(4, Math.round((point.total / maxTrend) * 100))}%` }"
               />
             </div>
-            <span class="h-4 text-[10px] font-mono text-muted-foreground whitespace-nowrap">
+            <span class="h-4 text-xs font-mono text-muted-foreground whitespace-nowrap">
               {{ point.label }}
             </span>
           </button>

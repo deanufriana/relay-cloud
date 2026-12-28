@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { Building2, KeyRound, Plus, Search, Users, UserX } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
+import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -203,21 +206,13 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
       <Input v-model="search" placeholder="Cari nama, username, atau email..." />
     </div>
 
-    <div
-      v-if="notice"
-      role="status"
-      class="rounded-sm border border-emerald-700/30 bg-emerald-700/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300"
-    >
+    <Alert v-if="notice" variant="info">
       {{ notice }}
-    </div>
+    </Alert>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
       <table class="w-full min-w-190 text-left text-sm">
@@ -271,25 +266,24 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
             </td>
             <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">{{ user.username }}</td>
             <td class="px-5 py-3.5">
-              <span
-                class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium uppercase text-foreground"
-              >
+              <Badge variant="muted" class="uppercase text-foreground">
                 {{ user.role ?? user.memberships?.[0]?.role ?? "kasir" }}
-              </span>
+              </Badge>
             </td>
             <td class="px-5 py-3.5">
               <div class="flex flex-wrap gap-1">
-                <span
+                <Badge
                   v-for="m in user.memberships ?? []"
                   :key="m.storeId"
-                  class="rounded-sm bg-muted/70 px-2 py-0.5 text-[11px] text-muted-foreground"
+                  variant="muted"
+                  class="rounded-sm px-2"
                 >
                   {{
                     m.storeName ||
                     auth.manageableStores.find((s) => s.id === m.storeId)?.name ||
                     m.storeId.slice(0, 8)
                   }}
-                </span>
+                </Badge>
                 <span
                   v-if="(user.memberships ?? []).length === 0"
                   class="text-xs text-muted-foreground"
@@ -347,40 +341,43 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
       description="Akun staf akan otomatis ditugaskan ke cabang aktif saat ini."
     >
       <form class="space-y-4" @submit.prevent="createStaff">
-        <div
-          v-if="formError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="formError" variant="destructive">
           {{ formError }}
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium">Nama Lengkap *</label>
-          <Input v-model="form.fullName" required placeholder="Siti Rahma" />
+        </Alert>
+        <Field v-slot="{ id }" label="Nama Lengkap *">
+          <Input :id="id" v-model="form.fullName" required placeholder="Siti Rahma" />
+        </Field>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field v-slot="{ id }" label="Username *">
+            <Input :id="id" v-model="form.username" required placeholder="sitirahma" />
+          </Field>
+          <Field v-slot="{ id }" label="Email *">
+            <Input :id="id" v-model="form.email" type="email" required placeholder="siti@toko.id" />
+          </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Username *</label>
-            <Input v-model="form.username" required placeholder="sitirahma" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Email *</label>
-            <Input v-model="form.email" type="email" required placeholder="siti@toko.id" />
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Password *</label>
-            <Input v-model="form.password" type="password" required placeholder="Min. 8 karakter" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium">Role *</label>
-            <Select v-model="form.role" variant="muted" class="w-full" select-class="h-11 md:h-10">
+          <Field v-slot="{ id }" label="Password *">
+            <Input
+              :id="id"
+              v-model="form.password"
+              type="password"
+              required
+              placeholder="Min. 8 karakter"
+            />
+          </Field>
+          <Field v-slot="{ id }" label="Role *">
+            <Select
+              :id="id"
+              v-model="form.role"
+              variant="muted"
+              class="w-full"
+              select-class="h-11 md:h-10"
+            >
               <option value="kasir">Kasir</option>
               <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
               <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
             </Select>
-          </div>
+          </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <Button variant="outline" @click="addOpen = false">Batal</Button>
@@ -398,24 +395,19 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
       description="Tetapkan password baru untuk akun staf ini."
     >
       <form class="space-y-4" @submit.prevent="submitResetPassword">
-        <div
-          v-if="resetError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="resetError" variant="destructive">
           {{ resetError }}
-        </div>
-        <div class="space-y-1.5">
-          <label for="new-staff-password" class="text-xs font-medium">Password Baru *</label>
+        </Alert>
+        <Field v-slot="{ id }" label="Password Baru *">
           <Input
-            id="new-staff-password"
+            :id="id"
             v-model="newPassword"
             type="password"
             required
             placeholder="Minimal 8 karakter"
             autocomplete="new-password"
           />
-        </div>
+        </Field>
         <div class="flex justify-end gap-2 pt-2">
           <Button variant="outline" @click="resetOpen = false">Batal</Button>
           <Button type="submit" :disabled="resetSubmitting">
@@ -432,22 +424,17 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
       description="Tentukan cabang tempat staf ini diizinkan login dan bertugas."
     >
       <div v-if="branchTarget" class="space-y-4">
-        <div
-          v-if="branchError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="branchError" variant="destructive">
           {{ branchError }}
-        </div>
+        </Alert>
 
-        <div class="space-y-1.5">
-          <label for="branch-role" class="text-xs font-medium">Role untuk Penugasan Baru</label>
-          <Select id="branch-role" v-model="branchRole" variant="muted" class="w-full">
+        <Field v-slot="{ id }" label="Role untuk Penugasan Baru">
+          <Select :id="id" v-model="branchRole" variant="muted" class="w-full">
             <option value="kasir">Kasir</option>
             <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
             <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
           </Select>
-        </div>
+        </Field>
 
         <ul class="space-y-2">
           <li
@@ -457,7 +444,7 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
           >
             <div class="min-w-0">
               <p class="truncate text-sm font-medium text-foreground">{{ store.name }}</p>
-              <p class="text-[11px] text-muted-foreground uppercase">{{ store.timezone }}</p>
+              <p class="text-xs text-muted-foreground uppercase">{{ store.timezone }}</p>
             </div>
             <Button
               :variant="hasMembership(branchTarget, store.id) ? 'outline' : 'default'"

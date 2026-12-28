@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from "vue";
 import { Save } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -148,13 +150,9 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
       </Button>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <!-- Store & Invoice -->
     <section class="rounded-lg border border-border bg-card p-6 space-y-4">
@@ -162,56 +160,45 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
         Profil Toko &amp; Invoice
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5">
-          <label for="st-name" class="text-xs font-medium text-foreground">Nama Toko</label>
-          <Input id="st-name" v-model="form.name" required />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-tz" class="text-xs font-medium text-foreground">Zona Waktu</label>
-          <Select id="st-tz" v-model="form.timezone" class="w-full">
+        <Field v-slot="{ id }" label="Nama Toko">
+          <Input :id="id" v-model="form.name" required />
+        </Field>
+        <Field v-slot="{ id }" label="Zona Waktu">
+          <Select :id="id" v-model="form.timezone" class="w-full">
             <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
             <option value="Asia/Makassar">Asia/Makassar (WITA)</option>
             <option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
           </Select>
-        </div>
-        <div class="space-y-1.5 sm:col-span-2">
-          <label for="st-addr" class="text-xs font-medium text-foreground">Alamat</label>
-          <Input id="st-addr" v-model="form.address" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-phone" class="text-xs font-medium text-foreground">Telepon</label>
-          <Input id="st-phone" v-model="form.phone" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-npwp" class="text-xs font-medium text-foreground">NPWP</label>
-          <Input id="st-npwp" v-model="form.npwp" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-inv" class="text-xs font-medium text-foreground">Format Invoice</label>
-          <Input id="st-inv" v-model="form.invoiceFormat" @blur="refreshPreview" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-seq" class="text-xs font-medium text-foreground"
-            >Lebar Urutan ({SEQ})</label
-          >
+        </Field>
+        <Field v-slot="{ id }" label="Alamat" class="sm:col-span-2">
+          <Input :id="id" v-model="form.address" />
+        </Field>
+        <Field v-slot="{ id }" label="Telepon">
+          <Input :id="id" v-model="form.phone" />
+        </Field>
+        <Field v-slot="{ id }" label="NPWP">
+          <Input :id="id" v-model="form.npwp" />
+        </Field>
+        <Field v-slot="{ id }" label="Format Invoice">
+          <Input :id="id" v-model="form.invoiceFormat" @blur="refreshPreview" />
+        </Field>
+        <Field v-slot="{ id }" label="Lebar Urutan ({SEQ})">
           <Input
-            id="st-seq"
+            :id="id"
             v-model.number="form.invoiceSeqWidth"
             type="number"
             min="2"
             max="8"
             @blur="refreshPreview"
           />
-        </div>
+        </Field>
       </div>
       <div class="flex items-center justify-between rounded-sm bg-muted/40 px-3 py-2 text-xs">
         <span class="text-muted-foreground">
           Pratinjau nomor:
           <strong class="font-mono text-foreground">{{ invoicePreview || "—" }}</strong>
         </span>
-        <button type="button" class="text-primary hover:underline" @click="refreshPreview">
-          Perbarui Pratinjau
-        </button>
+        <Button variant="link" size="inline" @click="refreshPreview"> Perbarui Pratinjau </Button>
       </div>
     </section>
 
@@ -221,45 +208,33 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
         Pajak &amp; Pembulatan
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5">
-          <label for="st-tax" class="text-xs font-medium text-foreground">
-            Tarif Pajak (desimal, isi 0 untuk non-pajak)
-          </label>
-          <Input id="st-tax" v-model="form.taxRate" placeholder="0.1100" class="font-mono" />
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-round" class="text-xs font-medium text-foreground"
-            >Pembulatan Harga (Ke Bawah)</label
-          >
-          <Select id="st-round" v-model.number="form.priceRounding" class="w-full">
+        <Field v-slot="{ id }" label="Tarif Pajak (desimal, isi 0 untuk non-pajak)">
+          <Input :id="id" v-model="form.taxRate" placeholder="0.1100" class="font-mono" />
+        </Field>
+        <Field v-slot="{ id }" label="Pembulatan Harga (Ke Bawah)">
+          <Select :id="id" v-model.number="form.priceRounding" class="w-full">
             <option :value="0">Tanpa pembulatan (0)</option>
             <option :value="10">Kelipatan Rp 10</option>
             <option :value="50">Kelipatan Rp 50</option>
             <option :value="100">Kelipatan Rp 100</option>
             <option :value="1000">Kelipatan Rp 1.000</option>
           </Select>
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-disc-type" class="text-xs font-medium text-foreground"
-            >Tipe Diskon Default</label
-          >
-          <Select id="st-disc-type" v-model="form.discountType" class="w-full">
+        </Field>
+        <Field v-slot="{ id }" label="Tipe Diskon Default">
+          <Select :id="id" v-model="form.discountType" class="w-full">
             <option value="percent">Persen (%)</option>
             <option value="fixed">Nominal (Rp)</option>
           </Select>
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-max-disc" class="text-xs font-medium text-foreground"
-            >Batas Maksimal Diskon (Rp)</label
-          >
+        </Field>
+        <Field v-slot="{ id }" label="Batas Maksimal Diskon (Rp)">
           <Input
-            id="st-max-disc"
+            :id="id"
             v-model="form.maxDiscount"
             type="number"
             min="0"
             placeholder="Tanpa batas"
           />
-        </div>
+        </Field>
       </div>
     </section>
 
@@ -269,23 +244,18 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
         Struk &amp; Printer Thermal
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5">
-          <label for="st-paper" class="text-xs font-medium text-foreground">Ukuran Kertas</label>
-          <Select id="st-paper" v-model="form.paperSize" class="w-full">
+        <Field v-slot="{ id }" label="Ukuran Kertas">
+          <Select :id="id" v-model="form.paperSize" class="w-full">
             <option value="58mm">58mm</option>
             <option value="80mm">80mm</option>
           </Select>
-        </div>
-        <div class="space-y-1.5">
-          <label for="st-margin" class="text-xs font-medium text-foreground">Margin (mm)</label>
-          <Input id="st-margin" v-model.number="form.margin" type="number" min="0" max="20" />
-        </div>
-        <div class="space-y-1.5 sm:col-span-2">
-          <label for="st-footer" class="text-xs font-medium text-foreground"
-            >Catatan Kaki Struk</label
-          >
-          <Input id="st-footer" v-model="form.footerNote" />
-        </div>
+        </Field>
+        <Field v-slot="{ id }" label="Margin (mm)">
+          <Input :id="id" v-model.number="form.margin" type="number" min="0" max="20" />
+        </Field>
+        <Field v-slot="{ id }" label="Catatan Kaki Struk" class="sm:col-span-2">
+          <Input :id="id" v-model="form.footerNote" />
+        </Field>
         <label class="flex items-center gap-2 text-sm text-foreground sm:col-span-2">
           <input
             v-model="form.autoPrint"

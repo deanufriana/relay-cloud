@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { Download, Eye, Printer, ReceiptText, Search } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -177,16 +179,16 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
 
     <!-- Filters -->
     <div class="flex flex-col sm:flex-row gap-3">
-      <div class="relative flex-1 max-w-md">
-        <Search
-          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-        />
+      <div class="flex-1 max-w-md">
         <Input
           v-model="search"
           placeholder="Cari nomor invoice atau kasir..."
-          class="pl-9"
           @keydown.enter.prevent="loadTransactions"
-        />
+        >
+          <template #prefix>
+            <Search class="size-4" />
+          </template>
+        </Input>
       </div>
       <Select v-model="statusFilter" aria-label="Filter status">
         <option value="">Semua Status</option>
@@ -198,13 +200,9 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
       <Button variant="outline" @click="loadTransactions">Cari</Button>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <div class="rounded-lg border border-border bg-card overflow-x-auto">
       <table class="w-full text-sm">
@@ -399,15 +397,9 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
         <p class="text-sm text-muted-foreground">
           Void akan membatalkan transaksi ini dan mengembalikan stok produk ke inventaris.
         </p>
-        <div class="space-y-1.5">
-          <label for="void-reason" class="text-xs font-medium text-foreground">Alasan Void</label>
-          <Input
-            id="void-reason"
-            v-model="voidReason"
-            required
-            placeholder="Contoh: Salah input pesanan"
-          />
-        </div>
+        <Field v-slot="{ id }" label="Alasan Void">
+          <Input :id="id" v-model="voidReason" required placeholder="Contoh: Salah input pesanan" />
+        </Field>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="outline" @click="voidOpen = false">Batal</Button>
           <Button type="submit" variant="destructive" :disabled="actionLoading">
@@ -448,17 +440,9 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
             />
           </li>
         </ul>
-        <div class="space-y-1.5">
-          <label for="refund-reason" class="text-xs font-medium text-foreground"
-            >Alasan Refund</label
-          >
-          <Input
-            id="refund-reason"
-            v-model="refundReason"
-            required
-            placeholder="Contoh: Produk rusak"
-          />
-        </div>
+        <Field v-slot="{ id }" label="Alasan Refund">
+          <Input :id="id" v-model="refundReason" required placeholder="Contoh: Produk rusak" />
+        </Field>
         <div class="flex justify-end gap-2">
           <Button type="button" variant="outline" @click="refundOpen = false">Batal</Button>
           <Button type="submit" :disabled="actionLoading">

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
 import { KeyRound, UserCircle } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -135,47 +137,37 @@ onMounted(loadMe);
         </div>
       </div>
 
-      <div
-        v-if="profileError"
-        role="alert"
-        class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-      >
+      <Alert v-if="profileError" variant="destructive">
         {{ profileError }}
-      </div>
+      </Alert>
 
       <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
-        <div class="space-y-1.5 sm:col-span-2">
-          <label for="acc-name" class="text-xs font-medium text-foreground">Nama Lengkap</label>
-          <Input id="acc-name" v-model="profile.fullName" required :disabled="loadingProfile" />
-        </div>
+        <Field v-slot="{ id }" label="Nama Lengkap" class="sm:col-span-2">
+          <Input :id="id" v-model="profile.fullName" required :disabled="loadingProfile" />
+        </Field>
 
-        <div class="space-y-1.5">
-          <label for="acc-username" class="text-xs font-medium text-foreground">Username</label>
-          <Input id="acc-username" v-model="profile.username" required :disabled="loadingProfile" />
-        </div>
+        <Field v-slot="{ id }" label="Username">
+          <Input :id="id" v-model="profile.username" required :disabled="loadingProfile" />
+        </Field>
 
-        <div class="space-y-1.5">
-          <label for="acc-phone" class="text-xs font-medium text-foreground"
-            >No. HP / WhatsApp</label
-          >
+        <Field v-slot="{ id }" label="No. HP / WhatsApp">
           <Input
-            id="acc-phone"
+            :id="id"
             v-model="profile.phone"
             placeholder="0812..."
             :disabled="loadingProfile"
           />
-        </div>
+        </Field>
 
-        <div class="space-y-1.5 sm:col-span-2">
-          <label for="acc-email" class="text-xs font-medium text-foreground">Email</label>
+        <Field v-slot="{ id }" label="Email" class="sm:col-span-2">
           <Input
-            id="acc-email"
+            :id="id"
             v-model="profile.email"
             type="email"
             required
             :disabled="loadingProfile"
           />
-        </div>
+        </Field>
 
         <div class="sm:col-span-2 flex justify-end pt-1">
           <Button type="submit" :disabled="savingProfile || loadingProfile">
@@ -199,33 +191,22 @@ onMounted(loadMe);
         </div>
       </div>
 
-      <div
-        v-if="passwordError"
-        role="alert"
-        class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-      >
+      <Alert v-if="passwordError" variant="destructive">
         {{ passwordError }}
-      </div>
+      </Alert>
 
       <form class="space-y-4" @submit.prevent="changePassword">
-        <div class="space-y-1.5">
-          <label for="pwd-current" class="text-xs font-medium text-foreground"
-            >Password Saat Ini</label
-          >
-          <PasswordInput id="pwd-current" v-model="passwords.currentPassword" required />
-        </div>
+        <Field v-slot="{ id }" label="Password Saat Ini">
+          <PasswordInput :id="id" v-model="passwords.currentPassword" required />
+        </Field>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label for="pwd-new" class="text-xs font-medium text-foreground">Password Baru</label>
-            <PasswordInput id="pwd-new" v-model="passwords.newPassword" required />
-          </div>
-          <div class="space-y-1.5">
-            <label for="pwd-confirm" class="text-xs font-medium text-foreground"
-              >Konfirmasi Password Baru</label
-            >
-            <PasswordInput id="pwd-confirm" v-model="passwords.confirmPassword" required />
-          </div>
+          <Field v-slot="{ id }" label="Password Baru">
+            <PasswordInput :id="id" v-model="passwords.newPassword" required />
+          </Field>
+          <Field v-slot="{ id }" label="Konfirmasi Password Baru">
+            <PasswordInput :id="id" v-model="passwords.confirmPassword" required />
+          </Field>
         </div>
 
         <div class="flex justify-end pt-1">

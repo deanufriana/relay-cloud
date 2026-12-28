@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Check, Info } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
+import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { comparisonRows, offlinePlans, onlinePlans } from "@/config/pricing";
@@ -98,11 +99,7 @@ function scrollToSlide(idx: number) {
                 @click="billingCycle = 'annual'"
               >
                 <span>Tahunan</span>
-                <span
-                  class="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white"
-                >
-                  Hemat 2 bln
-                </span>
+                <Badge class="bg-emerald-600 px-2 font-semibold text-white">Hemat 2 bln</Badge>
               </button>
             </div>
           </div>
@@ -130,17 +127,17 @@ function scrollToSlide(idx: number) {
                 :status="plan.mode === 'offline' ? 'perpetual' : 'active'"
                 :label="plan.mode === 'offline' ? 'Perpetual Offline' : 'Cloud Online'"
               />
-              <span
+              <Badge
                 v-if="plan.badge"
-                :class="[
-                  'rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+                :variant="plan.highlighted ? 'default' : 'muted'"
+                :class="
                   plan.highlighted
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground',
-                ]"
+                    ? 'bg-primary text-primary-foreground font-semibold'
+                    : 'font-semibold'
+                "
               >
                 {{ plan.badge }}
-              </span>
+              </Badge>
             </div>
 
             <h2 class="mt-4 text-xl font-bold text-foreground">

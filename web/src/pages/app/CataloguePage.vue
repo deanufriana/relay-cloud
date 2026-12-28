@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { Pencil, Plus, Ruler, Tags, Trash2 } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -156,13 +158,9 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
       </button>
     </div>
 
-    <div
-      v-if="error"
-      role="alert"
-      class="rounded-sm border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-    >
+    <Alert v-if="error" variant="destructive">
       {{ error }}
-    </div>
+    </Alert>
 
     <div class="rounded-lg border border-border bg-card overflow-hidden">
       <table class="w-full text-sm">
@@ -267,17 +265,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
       @update:open="modalOpen = $event"
     >
       <form class="space-y-4" @submit.prevent="saveItem">
-        <div
-          v-if="formError"
-          role="alert"
-          class="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <Alert v-if="formError" variant="destructive">
           {{ formError }}
-        </div>
-        <div class="space-y-1.5">
-          <label for="cat-unit-name" class="text-xs font-medium text-foreground">Nama</label>
-          <Input id="cat-unit-name" v-model="itemName" required placeholder="Contoh: Kopi / Pcs" />
-        </div>
+        </Alert>
+        <Field v-slot="{ id }" label="Nama">
+          <Input :id="id" v-model="itemName" required placeholder="Contoh: Kopi / Pcs" />
+        </Field>
         <div class="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" @click="modalOpen = false">Batal</Button>
           <Button type="submit" :disabled="saving">

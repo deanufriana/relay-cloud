@@ -123,7 +123,7 @@ async function onLogout() {
       <nav class="pos-scroll flex-1 overflow-y-auto p-3 space-y-4">
         <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
           <p
-            class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"
+            class="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground/70"
           >
             {{ group.label }}
           </p>
@@ -153,7 +153,7 @@ async function onLogout() {
           </div>
           <div class="min-w-0 flex-1 leading-tight">
             <p class="truncate text-xs font-medium text-foreground">{{ auth.user?.fullName }}</p>
-            <p class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {{ auth.activeRole ?? "owner" }}
             </p>
           </div>
@@ -195,7 +195,7 @@ async function onLogout() {
         <nav class="pos-scroll flex-1 overflow-y-auto p-3 space-y-4">
           <div v-for="group in visibleNavGroups" :key="group.label" class="space-y-0.5">
             <p
-              class="px-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70"
+              class="px-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground/70"
             >
               {{ group.label }}
             </p>
