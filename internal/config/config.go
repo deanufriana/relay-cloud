@@ -111,9 +111,10 @@ type Auth struct {
 	CheckoutRateLimit int           `env:"CHECKOUT_RATE_LIMIT" envDefault:"600"`
 	RateWindow        time.Duration `env:"RATE_WINDOW" envDefault:"1m"`
 	// §9.1: when ALLOW_REGISTRATION is unset, only first-run bootstrap is allowed.
-	AllowRegistration             bool `env:"ALLOW_REGISTRATION"`
-	AllowRegistrationWhenNoStores bool `env:"-"` // computed in Validate
-	DevResetTokenLogging          bool `env:"DEV_RESET_TOKEN_LOGGING" envDefault:"false"`
+	AllowRegistration             bool   `env:"ALLOW_REGISTRATION"`
+	AllowRegistrationWhenNoStores bool   `env:"-"` // computed in Validate
+	DevResetTokenLogging          bool   `env:"DEV_RESET_TOKEN_LOGGING" envDefault:"false"`
+	GoogleClientID                string `env:"GOOGLE_CLIENT_ID"` // empty disables Google Sign-In
 }
 
 type Storage struct {

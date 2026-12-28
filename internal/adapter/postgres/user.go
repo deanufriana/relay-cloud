@@ -51,6 +51,28 @@ func (r *userRepo) GetByLogin(ctx context.Context, handle string) (domain.User, 
 	return userFrom(row), nil
 }
 
+func (r *userRepo) GetByGoogleSub(ctx context.Context, sub string) (domain.User, error) {
+	row, err := r.q.GetUserByGoogleSub(ctx, textOrNil(&sub))
+	if err != nil {
+		return domain.User{}, toDBErr(err)
+	}
+	return userFrom(row), nil
+}
+
+func (r *userRepo) LinkGoogleSub(ctx context.Context, id uuid.UUID, sub string) error {
+	rows, err := r.q.LinkUserGoogleSub(ctx, dbgen.LinkUserGoogleSubParams{
+		ID:        toUUID(id),
+		GoogleSub: textOrNil(&sub),
+	})
+	if err != nil {
+		return toDBErr(err)
+	}
+	if rows == 0 {
+		return &domain.StateConflictError{Message: "account is already linked to a different Google account"}
+	}
+	return nil
+}
+
 func (r *userRepo) Update(ctx context.Context, id uuid.UUID, p repository.UserPatch) (domain.User, error) {
 	row, err := r.q.UpdateUser(ctx, dbgen.UpdateUserParams{
 		Username:     textOrNil(p.Username),

@@ -79,6 +79,7 @@ type User struct {
 	Email        string
 	FullName     string
 	PasswordHash string
+	GoogleSub    string
 	Phone        string
 	AvatarURL    string
 	IsSuperAdmin bool

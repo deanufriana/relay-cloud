@@ -110,6 +110,7 @@ type Querier interface {
 	GetTransactionForUpdate(ctx context.Context, arg GetTransactionForUpdateParams) (Transaction, error)
 	GetUnit(ctx context.Context, arg GetUnitParams) (Unit, error)
 	GetUnitByName(ctx context.Context, arg GetUnitByNameParams) (Unit, error)
+	GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	// Login accepts either handle (§5.4). Always returns the hash so the caller can run a
 	// dummy compare when the row is absent and avoid a timing leak (§9.1).
@@ -121,6 +122,8 @@ type Querier interface {
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
 	InsertStockMovement(ctx context.Context, arg InsertStockMovementParams) (StockMovement, error)
 	InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error
+	// Link a Google subject only if unbound or already bound to the same subject.
+	LinkUserGoogleSub(ctx context.Context, arg LinkUserGoogleSubParams) (int64, error)
 	// Super Admin tenant directory (BR-002). Lateral joins avoid per-row scans; staleness is 7 days.
 	ListAdminStores(ctx context.Context, arg ListAdminStoresParams) ([]ListAdminStoresRow, error)
 	ListAllStores(ctx context.Context) ([]Store, error)

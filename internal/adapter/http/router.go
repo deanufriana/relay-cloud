@@ -190,6 +190,9 @@ func New(d Deps) *gin.Engine {
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.Register)
 	authGroup.POST("/login", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.Login)
+	authGroup.GET("/config", hs.auth.Config)
+	authGroup.POST("/google", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.GoogleLogin)
 	authGroup.POST("/refresh", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.auth.Refresh)
 	authGroup.POST("/forgot-password", maxBodyMiddleware(maxBody), hs.auth.ForgotPassword)

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BarChart3,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Package,
@@ -16,9 +17,14 @@ import {
   Users,
   X,
 } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
+import Button from "@/components/ui/Button.vue";
+import Field from "@/components/ui/Field.vue";
+import Input from "@/components/ui/Input.vue";
 import StoreSwitcher from "@/components/ui/StoreSwitcher.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
+import { ApiError } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
 import type { Role } from "@/lib/types";
 
@@ -29,6 +35,66 @@ const route = useRoute();
 const mobileSidebarOpen = ref(false);
 const periodDays = ref<1 | 7 | 30>(7);
 provide("ownerPeriodDays", periodDays);
+
+const setupStoreName = ref("");
+const setupUsername = ref("");
+const setupWhatsapp = ref("");
+const setupSaving = ref(false);
+const setupError = ref("");
+
+watch(
+  () => [auth.needsStoreSetup, auth.user?.username] as const,
+  ([needs, username]) => {
+    if (needs && !setupUsername.value && username) {
+      setupUsername.value = username;
+    }
+  },
+  { immediate: true },
+);
+
+async function onSaveStoreSetup() {
+  const store = auth.activeStore;
+  const user = auth.user;
+  const trimmedName = setupStoreName.value.trim();
+  const trimmedUsername = setupUsername.value.trim().toLowerCase();
+  if (!store || !user) return;
+  if (!trimmedName) {
+    setupError.value = "Nama toko wajib diisi.";
+    return;
+  }
+  if (!trimmedUsername) {
+    setupError.value = "Username wajib diisi.";
+    return;
+  }
+  setupError.value = "";
+  setupSaving.value = true;
+  try {
+    // Update username first so validation/uniqueness errors keep the setup step open.
+    if (trimmedUsername !== user.username) {
+      await auth.api(`/users/${user.id}`, {
+        method: "PATCH",
+        body: { username: trimmedUsername },
+      });
+      auth.updateUser({ username: trimmedUsername });
+    }
+    await auth.api("/settings", {
+      method: "PATCH",
+      body: {
+        name: trimmedName,
+        whatsapp: setupWhatsapp.value.trim() || undefined,
+      },
+    });
+    auth.updateStore(store.id, { name: trimmedName });
+    setupStoreName.value = "";
+    setupUsername.value = "";
+    setupWhatsapp.value = "";
+  } catch (err) {
+    setupError.value =
+      err instanceof ApiError ? err.message : "Gagal menyimpan data toko. Coba lagi.";
+  } finally {
+    setupSaving.value = false;
+  }
+}
 
 interface NavItem {
   label: string;
@@ -315,7 +381,56 @@ async function onLogout() {
       </div>
 
       <main class="flex-1 mx-auto w-full max-w-7xl px-4 md:px-6 lg:px-8 py-6">
-        <RouterView />
+        <div
+          v-if="auth.needsStoreSetup"
+          class="mx-auto max-w-lg rounded-xl border border-border bg-card p-6 shadow-xs space-y-5"
+        >
+          <div class="flex items-start gap-3">
+            <div
+              class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"
+            >
+              <Store class="size-5" aria-hidden="true" />
+            </div>
+            <div class="space-y-1">
+              <h1 class="text-lg font-semibold text-foreground">Lengkapi profil toko Anda</h1>
+              <p class="text-sm text-muted-foreground">
+                Sebelum mulai menggunakan dashboard, tentukan nama toko dan username yang akan
+                digunakan di struk, laporan, dan aplikasi kasir.
+              </p>
+            </div>
+          </div>
+
+          <Alert v-if="setupError" variant="destructive">{{ setupError }}</Alert>
+
+          <form class="space-y-4" @submit.prevent="onSaveStoreSetup">
+            <Field v-slot="{ id }" label="Nama Toko *">
+              <Input
+                :id="id"
+                v-model="setupStoreName"
+                placeholder="Contoh: Kopi Nusantara"
+                required
+                autofocus
+              />
+            </Field>
+            <Field v-slot="{ id }" label="Username *">
+              <Input
+                :id="id"
+                v-model="setupUsername"
+                placeholder="contoh: kopinusantara"
+                autocomplete="username"
+                required
+              />
+            </Field>
+            <Field v-slot="{ id }" label="No. WhatsApp (opsional)">
+              <Input :id="id" v-model="setupWhatsapp" type="tel" placeholder="0812xxxxxxxx" />
+            </Field>
+            <Button type="submit" size="lg" class="w-full" :disabled="setupSaving">
+              <Loader2 v-if="setupSaving" class="size-4 animate-spin" aria-hidden="true" />
+              {{ setupSaving ? "Menyimpan..." : "Simpan & Mulai" }}
+            </Button>
+          </form>
+        </div>
+        <RouterView v-else />
       </main>
     </div>
   </div>

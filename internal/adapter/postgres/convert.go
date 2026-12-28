@@ -234,6 +234,7 @@ func userFrom(r dbgenUser) domain.User {
 		Email:        r.Email,
 		FullName:     r.FullName,
 		PasswordHash: r.PasswordHash,
+		GoogleSub:    r.GoogleSub.String,
 		Phone:        r.Phone,
 		AvatarURL:    r.AvatarUrl,
 		IsSuperAdmin: r.IsSuperAdmin,

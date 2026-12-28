@@ -114,11 +114,15 @@ type AuthConfig struct {
 	AllowWhenNoStores bool
 	RefreshTTL        time.Duration
 	CredentialTTL     time.Duration
+	GoogleClientID    string
+	GoogleVerifier    GoogleVerifier
 }
 
 type AuthUsecase interface {
 	Register(ctx context.Context, in RegisterInput, auth AuthInput) (*AuthResult, error)
 	Login(ctx context.Context, in LoginInput, auth AuthInput) (*AuthResult, error)
+	GoogleLogin(ctx context.Context, in GoogleLoginInput, auth AuthInput) (*AuthResult, error)
+	GoogleClientID() string
 	Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error)
 	Logout(ctx context.Context, refreshToken string, auth AuthInput) error
 	Me(ctx context.Context, userID uuid.UUID) (*MeResult, error)
@@ -148,9 +152,6 @@ func NewAuthService(repos repository.Repository, txm repository.TxManager, token
 func validateRegister(in RegisterInput) error {
 	var fields []domain.FieldError
 
-	if strings.TrimSpace(in.Store.Name) == "" {
-		fields = append(fields, domain.FieldError{Field: "store.name", Message: "is required"})
-	}
 	if strings.TrimSpace(in.Owner.FullName) == "" {
 		fields = append(fields, domain.FieldError{Field: "owner.fullName", Message: "is required"})
 	}
@@ -203,7 +204,25 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		return nil, domain.NewValidation("unknown timezone", domain.FieldError{Field: "store.timezone", Message: tz})
 	}
 
-	err = s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+	owner := domain.User{
+		ID:           userID,
+		Username:     strings.ToLower(strings.TrimSpace(in.Owner.Username)),
+		Email:        strings.ToLower(strings.TrimSpace(in.Owner.Email)),
+		FullName:     strings.TrimSpace(in.Owner.FullName),
+		PasswordHash: hash,
+		Status:       "active",
+	}
+	if err := s.provisionStoreAndOwner(ctx, store, owner, auth); err != nil {
+		return nil, err
+	}
+
+	return s.issue(ctx, userID, auth)
+}
+
+// provisionStoreAndOwner creates a store, its owner user, membership, defaults, trial license,
+// and audit rows in a single transaction while enforcing the AllowRegistration bootstrap gate.
+func (s *authService) provisionStoreAndOwner(ctx context.Context, store domain.Store, owner domain.User, auth AuthInput) error {
+	return s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
 		// BR-001.1: when AllowRegistration is false, allow bootstrap only when count == 0 && AllowWhenNoStores.
 		if !s.cfg.AllowRegistration {
 			if err := repos.Store.LockBootstrap(ctx); err != nil {
@@ -220,39 +239,36 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		if _, err := repos.Store.Create(ctx, store); err != nil {
 			return err
 		}
-		owner := domain.User{
-			ID:           userID,
-			Username:     strings.ToLower(strings.TrimSpace(in.Owner.Username)),
-			Email:        strings.ToLower(strings.TrimSpace(in.Owner.Email)),
-			FullName:     strings.TrimSpace(in.Owner.FullName),
-			PasswordHash: hash,
-			Status:       "active",
-		}
 		if _, err := repos.User.Create(ctx, owner); err != nil {
 			return err
 		}
+		if owner.GoogleSub != "" {
+			if err := repos.User.LinkGoogleSub(ctx, owner.ID, owner.GoogleSub); err != nil {
+				return err
+			}
+		}
 		if _, err := repos.Member.Create(ctx, domain.StoreMember{
-			ID: uuid.NewV7(), StoreID: storeID, UserID: userID,
+			ID: uuid.NewV7(), StoreID: store.ID, UserID: owner.ID,
 			Role: domain.RoleOwner, Status: "active",
 		}); err != nil {
 			return err
 		}
-		if err := seedStore(ctx, repos, storeID); err != nil {
+		if err := seedStore(ctx, repos, store.ID); err != nil {
 			return err
 		}
-		trial := domain.NewTrialLicense(storeID, time.Now().UTC())
+		trial := domain.NewTrialLicense(store.ID, time.Now().UTC())
 		if _, err := repos.License.Create(ctx, trial); err != nil {
 			return fmt.Errorf("create trial licence: %w", err)
 		}
 		if err := audit(ctx, repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
-			Action: "store.create", EntityType: "store", EntityID: &storeID,
+			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
+			Action: "store.create", EntityType: "store", EntityID: &store.ID,
 			After: jsonRaw(map[string]any{"name": store.Name, "owner": owner.Username}),
 		}); err != nil {
 			return err
 		}
 		return audit(ctx, repos, auth, repository.AuditEntry{
-			ID: uuid.NewV7(), StoreID: &storeID, ActorID: &userID,
+			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
 			Action: "license.grant", EntityType: "license", EntityID: &trial.ID,
 			After: jsonRaw(map[string]any{
 				"plan": string(trial.Plan), "mode": string(trial.Mode),
@@ -260,11 +276,6 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 			}),
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return s.issue(ctx, userID, auth)
 }
 
 func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) (*AuthResult, error) {

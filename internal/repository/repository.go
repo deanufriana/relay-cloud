@@ -73,6 +73,8 @@ type UserRepo interface {
 	Get(ctx context.Context, id uuid.UUID) (domain.User, error)
 	// GetByLogin accepts username or email (§5.4) and always returns the hash for dummy compares.
 	GetByLogin(ctx context.Context, handle string) (domain.User, error)
+	GetByGoogleSub(ctx context.Context, sub string) (domain.User, error)
+	LinkGoogleSub(ctx context.Context, id uuid.UUID, sub string) error
 	Update(ctx context.Context, id uuid.UUID, p UserPatch) (domain.User, error)
 	// SetSuperAdmin is separate from UserPatch so tenant updates cannot grant vendor-wide access.
 	SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin bool) error

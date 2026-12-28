@@ -844,12 +844,79 @@ export async function handleMockRequest<T>(
   const body = (options.body ?? {}) as Record<string, unknown>;
 
   // Auth
+  if (method === "GET" && pathOnly === "/auth/config") {
+    return { googleClientId: "mock-google-client-id" } as T;
+  }
+
+  if (method === "POST" && pathOnly === "/auth/google") {
+    const newStoreId = `store-google-${Date.now()}`;
+    const newStore: AuthStore = {
+      id: newStoreId,
+      name: "", // Empty on purpose so the dashboard setup flow can be tested in mock mode.
+      role: "owner",
+      timezone: "Asia/Jakarta",
+      currency: "IDR",
+    };
+    const newUser: AuthUser = {
+      id: `user-google-${Date.now()}`,
+      username: "google_owner",
+      email: "google.owner@gmail.com",
+      fullName: "Pemilik Google",
+      isSuperAdmin: false,
+      status: "active",
+    };
+    tenants.unshift({
+      id: newStoreId,
+      name: "",
+      city: "",
+      province: "",
+      phone: "",
+      whatsapp: "",
+      isActive: true,
+      registrationSource: "self_serve",
+      createdAt: nowIso(),
+      owner: {
+        userId: newUser.id,
+        username: newUser.username,
+        email: newUser.email,
+        fullName: newUser.fullName,
+        status: "active",
+        role: "owner",
+      },
+      license: {
+        present: true,
+        state: "active",
+        accessStatus: "full",
+        plan: "trial",
+        mode: "online",
+        startsAt: nowIso(),
+        expiresAt: daysAheadIso(30),
+        perpetual: false,
+        graceUntil: null,
+        deviceSeats: 1,
+        activeSeats: 0,
+        remainingSeats: 1,
+        adminNote: "Trial 30 hari (Google)",
+      },
+      devices: { registered: 0, active: 0, syncStatus: "pending" },
+    });
+    return {
+      accessToken: "mock-owner-token",
+      refreshToken: "mock-owner-refresh",
+      expiresIn: 43200,
+      refreshExpiresIn: 604800,
+      user: newUser,
+      stores: [newStore],
+      nextStep: "open_console",
+    } satisfies AuthResult as T;
+  }
+
   if (method === "POST" && pathOnly === "/auth/register") {
     const reg = body as unknown as RegisterRequest;
     const newStoreId = `store-${Date.now()}`;
     const newStore: AuthStore = {
       id: newStoreId,
-      name: reg.store?.name || "Toko Baru",
+      name: reg.store?.name?.trim() || "",
       role: "owner",
       timezone: reg.store?.timezone || "Asia/Jakarta",
       currency: "IDR",
@@ -1320,6 +1387,24 @@ export async function handleMockRequest<T>(
     }
     return { deleted: true } as T;
   }
+  if (method === "PATCH" && pathOnly.startsWith("/users/")) {
+    const id = pathOnly.slice("/users/".length);
+    const updatedUsername =
+      body.username !== undefined ? String(body.username).toLowerCase().trim() : undefined;
+    const t = tenants.find((item) => item.owner.userId === id);
+    if (t && updatedUsername) {
+      t.owner.username = updatedUsername;
+    }
+    return {
+      id,
+      username: updatedUsername ?? "",
+      fullName: body.fullName !== undefined ? String(body.fullName) : "",
+      email: body.email !== undefined ? String(body.email) : "",
+      isSuperAdmin: false,
+      status: "active",
+    } satisfies AuthUser as T;
+  }
+
   if (method === "DELETE" && pathOnly.startsWith("/users/")) {
     const id = pathOnly.split("/")[2];
     const target = staffList.find((u) => u.id === id);
@@ -1903,7 +1988,11 @@ export async function handleMockRequest<T>(
   }
   if (method === "PATCH" && pathOnly === "/settings") {
     const s = getSettings(options.storeId);
-    if (body.name !== undefined) s.store.name = String(body.name);
+    if (body.name !== undefined) {
+      s.store.name = String(body.name);
+      const t = tenants.find((item) => item.id === options.storeId);
+      if (t) t.name = s.store.name;
+    }
     if (body.address !== undefined) s.store.address = String(body.address);
     if (body.phone !== undefined) s.store.phone = String(body.phone);
     if (body.whatsapp !== undefined) s.store.whatsapp = String(body.whatsapp);

@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { CheckCircle2, Download, Loader2 } from "@lucide/vue";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { ApiError, publicApi } from "@/lib/api";
+import { useAuthStore } from "@/stores/auth";
 import type { AuthResult, RegisterRequest } from "@/lib/types";
 
 const emit = defineEmits<{
   "switch-to-login": [handle?: string];
 }>();
+
+const router = useRouter();
+const auth = useAuthStore();
 
 const form = reactive({
   fullName: "",
@@ -20,7 +25,6 @@ const form = reactive({
   email: "",
   password: "",
   whatsapp: "",
-  storeName: "",
   city: "",
   province: "",
 });
@@ -30,6 +34,29 @@ const globalError = ref("");
 const fieldErrors = ref<Record<string, string>>({});
 const created = ref<AuthResult | null>(null);
 
+async function onGoogleCredential(idToken: string) {
+  globalError.value = "";
+  fieldErrors.value = {};
+  submitting.value = true;
+  try {
+    await auth.loginWithGoogle(idToken);
+    if (auth.accessibleStores.length === 1) {
+      auth.selectStore(auth.accessibleStores[0].id);
+      await router.replace(auth.defaultAppRoute);
+      return;
+    }
+    emit("switch-to-login", auth.user?.email || undefined);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      globalError.value = err.message;
+    } else {
+      globalError.value = "Gagal daftar dengan Google. Periksa koneksi Anda.";
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+
 async function onSubmit() {
   globalError.value = "";
   fieldErrors.value = {};
@@ -37,7 +64,6 @@ async function onSubmit() {
 
   const payload: RegisterRequest = {
     store: {
-      name: form.storeName.trim(),
       whatsapp: form.whatsapp.trim() || undefined,
       city: form.city.trim() || undefined,
       province: form.province.trim() || undefined,
@@ -81,9 +107,9 @@ async function onSubmit() {
       <h2 class="text-lg font-semibold text-foreground">Toko Anda siap digunakan!</h2>
       <p class="text-sm text-muted-foreground">
         Akun owner
-        <span class="font-medium text-foreground">{{ created.user.fullName }}</span> dan toko
-        <span class="font-medium text-foreground">{{ created.stores[0]?.name }}</span>
-        telah berhasil dibuat dengan masa uji coba 30 hari.
+        <span class="font-medium text-foreground">{{ created.user.fullName }}</span>
+        telah berhasil dibuat dengan masa uji coba 30 hari. Anda dapat mengatur nama toko setelah
+        masuk ke dashboard.
       </p>
     </div>
     <div class="flex flex-col gap-2.5 sm:flex-row">
@@ -190,22 +216,7 @@ async function onSubmit() {
         </template>
       </Field>
 
-      <Field
-        v-slot="{ id, invalid, describedBy }"
-        label="Nama Toko *"
-        :error="fieldErrors['store.name']"
-      >
-        <Input
-          :id="id"
-          v-model="form.storeName"
-          :aria-invalid="invalid"
-          :aria-describedby="describedBy"
-          placeholder="Kopi Nusantara"
-          required
-        />
-      </Field>
-
-      <Field v-slot="{ id }" label="No. WhatsApp">
+      <Field v-slot="{ id }" label="No. WhatsApp" class="sm:col-span-2">
         <Input :id="id" v-model="form.whatsapp" type="tel" placeholder="0812xxxxxxxx" />
       </Field>
 
@@ -222,6 +233,8 @@ async function onSubmit() {
       <Loader2 v-if="submitting" class="size-4 animate-spin" aria-hidden="true" />
       {{ submitting ? "Membuat toko..." : "Aktifkan Uji Coba 30 Hari" }}
     </Button>
+
+    <GoogleAuthButton mode="signup" :disabled="submitting" @credential="onGoogleCredential" />
 
     <p class="text-center text-xs text-muted-foreground">
       Sudah punya akun?

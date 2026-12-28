@@ -11,7 +11,7 @@ import (
 
 type RegisterRequest struct {
 	Store struct {
-		Name     string `json:"name"     binding:"required"`
+		Name     string `json:"name"`
 		Address  string `json:"address"`
 		Phone    string `json:"phone"`
 		Whatsapp string `json:"whatsapp"`
@@ -33,6 +33,15 @@ type LoginRequest struct {
 	Email    string     `json:"email"`
 	Password string     `json:"password" binding:"required"`
 	DeviceID *uuid.UUID `json:"deviceId"`
+}
+
+type GoogleLoginRequest struct {
+	IDToken  string     `json:"idToken" binding:"required"`
+	DeviceID *uuid.UUID `json:"deviceId"`
+}
+
+type AuthConfigResponse struct {
+	GoogleClientID string `json:"googleClientId"`
 }
 
 type RefreshRequest struct {

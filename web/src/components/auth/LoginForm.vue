@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Building2, Loader2, Lock, Store, User } from "@lucide/vue";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
@@ -63,34 +64,55 @@ function updateCapsLock(event: KeyboardEvent) {
   capsLock.value = event.getModifierState?.("CapsLock") ?? false;
 }
 
+async function finishLogin() {
+  const eligible = auth.accessibleStores;
+
+  if (eligible.length === 0) {
+    const hasKasirOnly = auth.stores.length > 0;
+    await auth.logout();
+    error.value = hasKasirOnly
+      ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop Tunaique."
+      : "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
+    return;
+  }
+
+  if (eligible.length === 1) {
+    auth.selectStore(eligible[0].id);
+    await router.replace(redirectTarget());
+    return;
+  }
+
+  showPicker.value = true;
+}
+
 async function onSubmit() {
   error.value = "";
   loading.value = true;
   try {
     await auth.login(handle.value.trim(), password.value);
-    const eligible = auth.accessibleStores;
-
-    if (eligible.length === 0) {
-      const hasKasirOnly = auth.stores.length > 0;
-      await auth.logout();
-      error.value = hasKasirOnly
-        ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop Tunaique."
-        : "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
-      return;
-    }
-
-    if (eligible.length === 1) {
-      auth.selectStore(eligible[0].id);
-      await router.replace(redirectTarget());
-      return;
-    }
-
-    showPicker.value = true;
+    await finishLogin();
   } catch (err) {
     if (err instanceof ApiError) {
       error.value = err.message;
     } else {
       error.value = "Gagal masuk. Periksa koneksi Anda.";
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function onGoogleCredential(idToken: string) {
+  error.value = "";
+  loading.value = true;
+  try {
+    await auth.loginWithGoogle(idToken);
+    await finishLogin();
+  } catch (err) {
+    if (err instanceof ApiError) {
+      error.value = err.message;
+    } else {
+      error.value = "Gagal masuk dengan Google. Periksa koneksi Anda.";
     }
   } finally {
     loading.value = false;
@@ -206,6 +228,8 @@ function fillMock(email: string) {
         <Loader2 v-if="loading" class="size-4 animate-spin" aria-hidden="true" />
         {{ loading ? "Memverifikasi..." : "Masuk" }}
       </Button>
+
+      <GoogleAuthButton mode="login" :disabled="loading" @credential="onGoogleCredential" />
 
       <div
         v-if="isMockMode"

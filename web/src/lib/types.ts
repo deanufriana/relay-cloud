@@ -47,7 +47,7 @@ export interface AuthResult {
 
 export interface RegisterRequest {
   store: {
-    name: string;
+    name?: string;
     whatsapp?: string;
     city?: string;
     province?: string;

@@ -179,6 +179,33 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
+func (h *AuthHandler) Config(c *gin.Context) {
+	httpx.OK(c, dto.AuthConfigResponse{
+		GoogleClientID: h.auth.GoogleClientID(),
+	})
+}
+
+func (h *AuthHandler) GoogleLogin(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var in dto.GoogleLoginRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+
+	res, err := h.auth.GoogleLogin(ctx, usecase.GoogleLoginInput{
+		IDToken:  in.IDToken,
+		DeviceID: in.DeviceID,
+	}, authInput(c))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	h.setAuthCookies(c, res.RefreshToken)
+	httpx.OK(c, res)
+}
+
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	ctx := c.Request.Context()
 

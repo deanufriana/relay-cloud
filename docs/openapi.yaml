@@ -252,6 +252,64 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /auth/config:
+    get:
+      tags: [Auth]
+      summary: Public authentication configuration.
+      description: Returns the Google OAuth Web Client ID when Google Sign-In is enabled.
+      security: []
+      x-implementation: done
+      responses:
+        "200":
+          description: Auth config.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [googleClientId]
+                properties:
+                  googleClientId:
+                    type: string
+
+  /auth/google:
+    post:
+      tags: [Auth]
+      summary: Sign in with a Google OIDC ID token.
+      description: |
+        Verifies a Google Identity Services ID token against Google's JWKS endpoint and
+        exchanges it for an access/refresh token pair for an existing active user.
+        Matching by verified email links the Google account on first use. Rate limited to 5/min/IP.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  type: string
+                deviceId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /auth/refresh:
     post:
       tags: [Auth]
@@ -3399,7 +3457,6 @@ components:
       properties:
         store:
           type: object
-          required: [name]
           properties:
             name: { type: string }
             address: { type: string }

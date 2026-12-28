@@ -41,10 +41,17 @@ function onUpdate(val: unknown) {
           aria-hidden="true"
           class="size-3.5 shrink-0 text-muted-foreground"
         />
-        <Store v-else aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
+        <Store
+          v-else
+          aria-hidden="true"
+          class="size-3.5 shrink-0 text-muted-foreground"
+        />
         <SelectValue class="truncate" />
       </span>
-      <ChevronsUpDown aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
+      <ChevronsUpDown
+        aria-hidden="true"
+        class="size-3.5 shrink-0 text-muted-foreground"
+      />
     </SelectTrigger>
 
     <SelectPortal>
@@ -63,7 +70,9 @@ function onUpdate(val: unknown) {
               <SelectItemText>
                 Semua Cabang ({{ props.allCount ?? props.stores.length }})
               </SelectItemText>
-              <SelectItemIndicator class="absolute right-2.5 inline-flex items-center">
+              <SelectItemIndicator
+                class="absolute right-2.5 inline-flex items-center"
+              >
                 <Check class="size-3.5 text-primary" />
               </SelectItemIndicator>
             </SelectItem>
@@ -74,13 +83,19 @@ function onUpdate(val: unknown) {
             v-for="store in props.stores"
             :key="store.id"
             :value="store.id"
-            class="relative flex cursor-pointer select-none items-center justify-between gap-3 rounded-sm py-2 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-muted data-[highlighted]:text-foreground"
+            class="relative flex cursor-pointer select-none items-center justify-between gap-3 rounded-sm py-2 pl-2.5 pr-8 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground"
           >
-            <SelectItemText class="truncate">{{ store.name }}</SelectItemText>
-            <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <SelectItemText class="truncate">{{
+              store.name.trim() || "Toko belum diberi nama"
+            }}</SelectItemText>
+            <span
+              class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
+            >
               {{ store.role }}
             </span>
-            <SelectItemIndicator class="absolute right-2.5 inline-flex items-center">
+            <SelectItemIndicator
+              class="absolute right-2.5 inline-flex items-center"
+            >
               <Check class="size-3.5 text-primary" />
             </SelectItemIndicator>
           </SelectItem>

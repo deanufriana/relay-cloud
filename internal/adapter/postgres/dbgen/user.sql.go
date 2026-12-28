@@ -65,7 +65,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (
   id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
+RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub
 `
 
 type CreateUserParams struct {
@@ -107,12 +107,40 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GoogleSub,
+	)
+	return i, err
+}
+
+const getUserByGoogleSub = `-- name: GetUserByGoogleSub :one
+SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
+WHERE google_sub = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByGoogleSub, googleSub)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.FullName,
+		&i.PasswordHash,
+		&i.Phone,
+		&i.AvatarUrl,
+		&i.IsSuperAdmin,
+		&i.Status,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
+SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -133,12 +161,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
+SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
 WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND deleted_at IS NULL
 `
 
@@ -161,8 +190,29 @@ func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GoogleSub,
 	)
 	return i, err
+}
+
+const linkUserGoogleSub = `-- name: LinkUserGoogleSub :execrows
+UPDATE users
+SET google_sub = $2, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL AND (google_sub IS NULL OR google_sub = $2)
+`
+
+type LinkUserGoogleSubParams struct {
+	ID        pgtype.UUID
+	GoogleSub pgtype.Text
+}
+
+// Link a Google subject only if unbound or already bound to the same subject.
+func (q *Queries) LinkUserGoogleSub(ctx context.Context, arg LinkUserGoogleSubParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkUserGoogleSub, arg.ID, arg.GoogleSub)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listUsersByStore = `-- name: ListUsersByStore :many
@@ -294,7 +344,7 @@ UPDATE users SET
   password_hash = COALESCE($7, password_hash),
   updated_at    = now()
 WHERE id = $8 AND deleted_at IS NULL
-RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
+RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub
 `
 
 type UpdateUserParams struct {
@@ -334,6 +384,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.GoogleSub,
 	)
 	return i, err
 }

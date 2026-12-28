@@ -123,6 +123,13 @@ async function saveSettings() {
       },
     });
     hydrate(updated);
+    const activeStoreId = auth.activeStore?.id ?? auth.accessibleStores[0]?.id;
+    if (activeStoreId) {
+      auth.updateStore(activeStoreId, {
+        name: updated.store.name,
+        timezone: updated.store.timezone,
+      });
+    }
     toast.success("Pengaturan toko berhasil disimpan.");
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan.";

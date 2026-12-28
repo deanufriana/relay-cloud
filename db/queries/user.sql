@@ -14,6 +14,16 @@ WHERE id = $1 AND deleted_at IS NULL;
 SELECT * FROM users
 WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND deleted_at IS NULL;
 
+-- name: GetUserByGoogleSub :one
+SELECT * FROM users
+WHERE google_sub = $1 AND deleted_at IS NULL;
+
+-- Link a Google subject only if unbound or already bound to the same subject.
+-- name: LinkUserGoogleSub :execrows
+UPDATE users
+SET google_sub = $2, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL AND (google_sub IS NULL OR google_sub = $2);
+
 -- name: UpdateUser :one
 UPDATE users SET
   username      = COALESCE(sqlc.narg('username'), username),

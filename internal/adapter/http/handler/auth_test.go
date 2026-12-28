@@ -12,14 +12,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"tunaique-cloud/internal/repository"
 	"tunaique-cloud/internal/usecase"
 )
 
 type stubAuthUsecase struct {
 	usecase.AuthUsecase
-	loginFn   func(ctx context.Context, in usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
-	refreshFn func(ctx context.Context, token string, auth usecase.AuthInput) (*usecase.AuthResult, error)
-	logoutFn  func(ctx context.Context, token string, auth usecase.AuthInput) error
+	registerFn func(ctx context.Context, in usecase.RegisterInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	loginFn    func(ctx context.Context, in usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	refreshFn  func(ctx context.Context, token string, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	logoutFn   func(ctx context.Context, token string, auth usecase.AuthInput) error
+}
+
+func (s *stubAuthUsecase) Register(ctx context.Context, in usecase.RegisterInput, auth usecase.AuthInput) (*usecase.AuthResult, error) {
+	return s.registerFn(ctx, in, auth)
 }
 
 func (s *stubAuthUsecase) Login(ctx context.Context, in usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error) {
@@ -203,5 +209,28 @@ func TestAuthHandlerCookiesAndCSRF(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.True(t, got.IP.IsValid())
 		assert.Equal(t, "198.51.100.42", got.IP.String())
+	})
+
+	t.Run("register accepts omitted store name", func(t *testing.T) {
+		var got usecase.RegisterInput
+		h := NewAuthHandler(&stubAuthUsecase{
+			registerFn: func(_ context.Context, in usecase.RegisterInput, _ usecase.AuthInput) (*usecase.AuthResult, error) {
+				got = in
+				return &usecase.AuthResult{AccessToken: "at-1", RefreshToken: "rt-1"}, nil
+			},
+		}, usecase.NewIdempotencyGuard(repository.Repository{}, time.Hour), 24*time.Hour, false)
+
+		r := gin.New()
+		r.POST("/api/v1/auth/register", h.Register)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register",
+			bytes.NewBufferString(`{"store":{"timezone":"Asia/Jakarta"},"owner":{"fullName":"Budi","username":"budi","email":"budi@toko.id","password":"password123"}}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		assert.Equal(t, "", got.Store.Name)
+		assert.Equal(t, "budi", got.Owner.Username)
 	})
 }

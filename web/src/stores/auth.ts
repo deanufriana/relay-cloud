@@ -67,6 +67,9 @@ export const useAuthStore = defineStore("auth", () => {
     return best;
   });
   const defaultAppRoute = computed(() => "/app/overview");
+  const needsStoreSetup = computed(() =>
+    Boolean(activeStore.value && activeStore.value.name.trim() === ""),
+  );
 
   function hasMinRole(min: Role): boolean {
     return roleAtLeast(activeRole.value, min);
@@ -75,6 +78,11 @@ export const useAuthStore = defineStore("auth", () => {
   function updateUser(patch: Partial<AuthUser>) {
     if (!user.value) return;
     user.value = { ...user.value, ...patch };
+    persist();
+  }
+
+  function updateStore(storeId: string, patch: Partial<AuthStore>) {
+    stores.value = stores.value.map((s) => (s.id === storeId ? { ...s, ...patch } : s));
     persist();
   }
 
@@ -128,6 +136,26 @@ export const useAuthStore = defineStore("auth", () => {
     });
     hydrateFromResult(res);
     return res;
+  }
+
+  async function loginWithGoogle(idToken: string): Promise<AuthResult> {
+    const res = await rawRequest<AuthResult>("/auth/google", {
+      method: "POST",
+      body: { idToken },
+      idempotent: false,
+    });
+    hydrateFromResult(res);
+    return res;
+  }
+
+  async function fetchAuthConfig(): Promise<{ googleClientId: string }> {
+    try {
+      return await rawRequest<{ googleClientId: string }>("/auth/config", {
+        method: "GET",
+      });
+    } catch {
+      return { googleClientId: "" };
+    }
   }
 
   function selectStore(storeId: string) {
@@ -188,11 +216,15 @@ export const useAuthStore = defineStore("auth", () => {
     activeStore,
     activeRole,
     defaultAppRoute,
+    needsStoreSetup,
     hasMinRole,
     updateUser,
+    updateStore,
     isAuthenticated,
     canAccessConsole,
     login,
+    loginWithGoogle,
+    fetchAuthConfig,
     selectStore,
     refresh,
     logout,

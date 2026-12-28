@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { nextTick, onMounted, ref } from "vue";
+import Button from "@/components/ui/Button.vue";
+import { isMockMode } from "@/lib/api";
+import { loadGoogleIdentity } from "@/lib/google";
+import { useAuthStore } from "@/stores/auth";
+
+const props = withDefaults(
+  defineProps<{
+    mode?: "login" | "signup";
+    disabled?: boolean;
+  }>(),
+  {
+    mode: "login",
+    disabled: false,
+  },
+);
+
+const emit = defineEmits<{
+  credential: [idToken: string];
+}>();
+
+const auth = useAuthStore();
+const clientId = ref("");
+const buttonEl = ref<HTMLElement | null>(null);
+
+onMounted(async () => {
+  if (isMockMode) {
+    clientId.value = "mock-google-client-id";
+    return;
+  }
+  const cfg = await auth.fetchAuthConfig();
+  const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
+  const resolved = cfg.googleClientId || envClientId;
+  if (!resolved) return;
+
+  clientId.value = resolved;
+  await nextTick();
+  if (!buttonEl.value) return;
+
+  try {
+    const accounts = await loadGoogleIdentity();
+    accounts.id.initialize({
+      client_id: resolved,
+      callback: (res) => {
+        if (res.credential) {
+          emit("credential", res.credential);
+        }
+      },
+    });
+    accounts.id.renderButton(buttonEl.value, {
+      theme: "outline",
+      size: "large",
+      text: props.mode === "signup" ? "signup_with" : "continue_with",
+      shape: "rectangular",
+      width: Math.min(360, buttonEl.value.clientWidth || 320),
+      locale: "id",
+    });
+  } catch {
+    // Keep standard email/password auth usable if Google's script is blocked or offline.
+    clientId.value = "";
+  }
+});
+</script>
+
+<template>
+  <div v-if="clientId" class="flex flex-col gap-3">
+    <div class="relative flex items-center gap-3 text-xs text-muted-foreground">
+      <div class="h-px flex-1 bg-border" />
+      <span>atau</span>
+      <div class="h-px flex-1 bg-border" />
+    </div>
+    <Button
+      v-if="isMockMode"
+      type="button"
+      variant="outline"
+      size="lg"
+      class="w-full"
+      :disabled="disabled"
+      @click="emit('credential', 'mock-google-id-token')"
+    >
+      {{ mode === "signup" ? "Daftar dengan Google (Mock)" : "Lanjutkan dengan Google (Mock)" }}
+    </Button>
+    <div v-else ref="buttonEl" class="flex w-full justify-center" />
+  </div>
+</template>
