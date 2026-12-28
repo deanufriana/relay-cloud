@@ -133,8 +133,8 @@ func TestAdminDirectoryListsTenantsWithLicenceAndSync(t *testing.T) {
 	}
 
 	lic := first["license"].(map[string]any)
-	if lic["present"] != true || lic["plan"] != "trial" {
-		t.Errorf("licence = %v, want a trial (signup writes it eagerly)", lic)
+	if lic["present"] != true || lic["plan"] != "standard" || lic["mode"] != "offline" {
+		t.Errorf("licence = %v, want free offline (signup writes it eagerly)", lic)
 	}
 	// BR-005: the state and the access status are separate answers, and a future licence is not
 	// called a grace period.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
 )
 
 // registerBody builds a valid public-signup body with unique handles.
@@ -56,28 +57,25 @@ func TestRegistrationProvisionsStoreOwnerAndTrial(t *testing.T) {
 	token := tokenOf(t, body)
 	storeID := storeIDOf(t, body)
 
-	// The trial is written eagerly, not lazily on the first licence read.
+	// The free 1-terminal offline licence is written eagerly, not lazily on the first licence read.
 	lic, err := h.dbx.Repository().License.GetLive(t.Context(), mustUUID(t, storeID))
 	if err != nil {
-		t.Fatalf("trial licence missing after signup: %v", err)
+		t.Fatalf("free licence missing after signup: %v", err)
 	}
-	if string(lic.Plan) != "trial" {
-		t.Errorf("plan = %s, want trial", lic.Plan)
+	if string(lic.Plan) != "standard" {
+		t.Errorf("plan = %s, want standard", lic.Plan)
 	}
-	if string(lic.Mode) != "online" {
-		t.Errorf("mode = %s, want online", lic.Mode)
+	if string(lic.Mode) != "offline" {
+		t.Errorf("mode = %s, want offline", lic.Mode)
 	}
-	if lic.DeviceSeats != 1 {
-		t.Errorf("deviceSeats = %d, want 1 (TrialSeats)", lic.DeviceSeats)
+	if lic.DeviceSeats != domain.FreeSeats {
+		t.Errorf("deviceSeats = %d, want %d (FreeSeats)", lic.DeviceSeats, domain.FreeSeats)
 	}
-	if lic.ExpiresAt == nil {
-		t.Fatal("trial has no expiry")
+	if lic.ExpiresAt != nil {
+		t.Errorf("free licence should be perpetual, got expiresAt = %v", lic.ExpiresAt)
 	}
-	if got := lic.ExpiresAt.Sub(lic.StartsAt); got.Hours() != 30*24 {
-		t.Errorf("trial length = %v, want exactly 30x24h", got)
-	}
-	if lic.GraceDeadline() == nil {
-		t.Error("trial should carry a grace deadline")
+	if lic.GraceDeadline() != nil {
+		t.Error("perpetual free licence should not carry a grace deadline")
 	}
 
 	// Seeded catalogue and the owner membership exist.

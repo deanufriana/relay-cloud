@@ -55,9 +55,9 @@ const previewFaq: FaqItem[] = [
   {
     id: "offline-upgrade",
     question:
-      "Bisakah saya mulai dari Beli Putus Offline lalu upgrade ke Online?",
+      "Bisakah saya mulai gratis 1 terminal offline lalu upgrade ke Cloud Online?",
     answer:
-      'Ya. Anda dapat beralih ke langganan Online kapan saja tanpa instal ulang aplikasi. Cukup tekan "Periksa Lisensi" di Pengaturan setelah paket diaktifkan.',
+      'Ya. Anda dapat beralih ke langganan Cloud Online kapan saja tanpa instal ulang aplikasi. Cukup tekan "Periksa Lisensi" di Pengaturan setelah paket diaktifkan.',
   },
   {
     id: "expired-floor",
@@ -93,7 +93,7 @@ const previewFaq: FaqItem[] = [
             class="h-1.5 w-1.5 rounded-full bg-emerald-700"
             aria-hidden="true"
           />
-          Beli Putus Offline &amp; Cloud Multi-Cabang
+          Gratis 1 Terminal Offline &amp; Cloud Multi-Cabang
         </p>
         <h1
           class="mx-auto max-w-3xl text-balance text-4xl font-bold tracking-[-0.03em] leading-[1.06] text-foreground sm:text-5xl lg:text-6xl"
@@ -103,9 +103,9 @@ const previewFaq: FaqItem[] = [
         <p
           class="mx-auto mt-5 max-w-2xl text-base md:text-lg leading-relaxed text-muted-foreground"
         >
-          Wi-Fi mati atau langganan telat bayar, kasir tetap jalan. Mulai dari
-          beli putus tanpa biaya bulanan, atau sinkronkan semua cabang saat
-          bisnis berkembang.
+          Wi-Fi mati atau langganan telat bayar, kasir tetap jalan. Mulai
+          gratis selamanya untuk 1 terminal kasir, atau sinkronkan semua cabang
+          saat bisnis berkembang.
         </p>
 
         <div
@@ -119,7 +119,7 @@ const previewFaq: FaqItem[] = [
           </RouterLink>
           <RouterLink to="/pricing" class="w-full sm:w-auto">
             <Button variant="outline" size="lg" class="w-full sm:w-auto px-6">
-              Lihat Paket Beli Putus
+              Lihat Paket Harga
             </Button>
           </RouterLink>
         </div>
@@ -550,8 +550,8 @@ TOTAL           85.000</pre
               Mulai sesuai kebutuhan toko Anda.
             </h2>
             <p class="mt-2 text-muted-foreground">
-              Pilih Beli Putus (Offline) atau Langganan Cloud (Online) dengan
-              uji coba gratis 30 hari.
+              Mulai gratis untuk 1 terminal offline, atau aktifkan Langganan
+              Cloud dengan uji coba gratis 30 hari.
             </p>
           </div>
           <RouterLink to="/pricing">
@@ -567,7 +567,7 @@ TOTAL           85.000</pre
             class="flex flex-col justify-between gap-6 rounded-xl border border-border bg-card p-6 md:p-8 shadow-xs"
           >
             <div class="space-y-4">
-              <StatusBadge status="perpetual" label="Beli Putus · Offline" />
+              <StatusBadge status="perpetual" label="Gratis · Offline" />
               <h3 class="text-2xl font-bold text-foreground">
                 {{ offlinePlans[0].name }}
               </h3>

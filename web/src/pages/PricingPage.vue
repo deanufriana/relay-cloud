@@ -63,8 +63,8 @@ function scrollToSlide(idx: number) {
             Harga transparan untuk setiap tahap bisnis Anda.
           </h1>
           <p class="mt-4 text-base text-muted-foreground">
-            Mulai dari Beli Putus Offline untuk satu toko, atau aktifkan Cloud Online untuk
-            sinkronisasi multi-cabang.
+            Mulai gratis selamanya untuk 1 terminal kasir offline, atau aktifkan Cloud Online untuk
+            backup otomatis dan multi-cabang.
           </p>
 
           <!-- Billing Cycle Toggle -->
@@ -125,7 +125,7 @@ function scrollToSlide(idx: number) {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge
                 :status="plan.mode === 'offline' ? 'perpetual' : 'active'"
-                :label="plan.mode === 'offline' ? 'Perpetual Offline' : 'Cloud Online'"
+                :label="plan.mode === 'offline' ? 'Gratis Selamanya' : 'Cloud Online'"
               />
               <Badge
                 v-if="plan.badge"
@@ -242,8 +242,7 @@ function scrollToSlide(idx: number) {
 
         <!-- Custom Request / Discount Note -->
         <p class="mt-6 text-center text-sm text-muted-foreground">
-          Perpanjangan opsional dukungan Beli Putus Rp 450.000 / thn setelah tahun pertama. Butuh
-          paket khusus atau diskon? Hubungi
+          Butuh paket khusus, beli putus multi-terminal, atau diskon UMKM? Hubungi
           <a
             :href="`mailto:${brand.supportEmail}`"
             class="font-medium text-primary dark:text-foreground hover:underline"
@@ -259,16 +258,16 @@ function scrollToSlide(idx: number) {
         >
           <Info class="h-5 w-5 shrink-0 text-primary mt-0.5" />
           <p class="text-sm leading-relaxed text-foreground">
-            <strong>Mulai dari Beli Putus Offline sekarang.</strong> Upgrade ke Online kapan pun
-            toko Anda siap ekspansi tanpa instal ulang aplikasi. Data penjualan lama tetap tersimpan
-            aman secara lokal tanpa mengganggu nomor urut faktur cloud.
+            <strong>Mulai gratis dengan 1 terminal offline sekarang.</strong> Upgrade ke Cloud Online
+            kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi. Data penjualan lama tetap
+            tersimpan aman secara lokal tanpa mengganggu nomor urut faktur cloud.
           </p>
         </div>
 
         <!-- Comparison Table -->
         <div id="comparison" class="mt-16">
           <h2 class="text-2xl font-semibold tracking-tight text-foreground mb-6">
-            Perbandingan Lengkap: Offline (Beli Putus) vs Online (Langganan)
+            Perbandingan Lengkap: Gratis (1 Terminal Offline) vs Cloud Online
           </h2>
           <div class="overflow-x-auto rounded-xl border border-border bg-card">
             <table class="w-full min-w-160 text-left text-sm">
@@ -277,8 +276,8 @@ function scrollToSlide(idx: number) {
               >
                 <tr>
                   <th class="px-5 py-3.5 font-semibold">Aspek</th>
-                  <th class="px-5 py-3.5 font-semibold">Offline (Beli Putus)</th>
-                  <th class="px-5 py-3.5 font-semibold">Online (Langganan)</th>
+                  <th class="px-5 py-3.5 font-semibold">Gratis (Offline)</th>
+                  <th class="px-5 py-3.5 font-semibold">Cloud Online</th>
                   <th class="px-5 py-3.5 font-semibold">Manfaat</th>
                 </tr>
               </thead>

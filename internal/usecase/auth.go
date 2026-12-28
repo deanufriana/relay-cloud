@@ -260,9 +260,9 @@ func (s *authService) provisionStoreAndOwner(ctx context.Context, store domain.S
 		if err := seedStore(ctx, repos, store.ID); err != nil {
 			return err
 		}
-		trial := domain.NewTrialLicense(store.ID, time.Now().UTC())
-		if _, err := repos.License.Create(ctx, trial); err != nil {
-			return fmt.Errorf("create trial licence: %w", err)
+		free := domain.NewFreeLicense(store.ID, time.Now().UTC())
+		if _, err := repos.License.Create(ctx, free); err != nil {
+			return fmt.Errorf("create free licence: %w", err)
 		}
 		if err := audit(ctx, repos, auth, repository.AuditEntry{
 			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
@@ -273,10 +273,10 @@ func (s *authService) provisionStoreAndOwner(ctx context.Context, store domain.S
 		}
 		return audit(ctx, repos, auth, repository.AuditEntry{
 			ID: uuid.NewV7(), StoreID: &store.ID, ActorID: &owner.ID,
-			Action: "license.grant", EntityType: "license", EntityID: &trial.ID,
+			Action: "license.grant", EntityType: "license", EntityID: &free.ID,
 			After: jsonRaw(map[string]any{
-				"plan": string(trial.Plan), "mode": string(trial.Mode),
-				"deviceSeats": trial.DeviceSeats, "trialDays": domain.TrialDays,
+				"plan": string(free.Plan), "mode": string(free.Mode),
+				"deviceSeats": free.DeviceSeats, "perpetual": true, "tier": "free",
 			}),
 		})
 	})

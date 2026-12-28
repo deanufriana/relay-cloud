@@ -24,9 +24,11 @@ const (
 )
 
 const (
-	TrialDays     = 30
-	TrialSeats    = 1
-	StandardSeats = 2
+	FreeSeats       = 1
+	TrialDays       = 30
+	TrialSeats      = 1
+	StandardSeats   = 2
+	FreeOfflineNote = "free-1-terminal"
 )
 
 type LicenseState string
@@ -102,6 +104,22 @@ type LicenseStatus struct {
 	ExpiresAt   *time.Time
 	GraceUntil  time.Time // zero while active
 	IssuedAt    time.Time
+}
+
+// NewFreeLicense grants the perpetual free 1-terminal offline tier.
+// It uses PlanStandard + ModeOffline + nil ExpiresAt so existing desktop clients
+// treat it as a never-expiring offline licence without requiring a schema change.
+func NewFreeLicense(storeID uuid.UUID, now time.Time) License {
+	return License{
+		ID:          uuid.New(),
+		StoreID:     storeID,
+		Plan:        PlanStandard,
+		Mode:        ModeOffline,
+		DeviceSeats: FreeSeats,
+		StartsAt:    now,
+		ExpiresAt:   nil,
+		AdminNote:   FreeOfflineNote,
+	}
 }
 
 func NewTrialLicense(storeID uuid.UUID, now time.Time) License {

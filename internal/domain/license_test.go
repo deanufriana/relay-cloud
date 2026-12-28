@@ -144,3 +144,34 @@ func TestTrialIsThirtyDaysAndOneSeat(t *testing.T) {
 		t.Errorf("a fresh trial reads %q, want %q", got, LicenseActive)
 	}
 }
+
+func TestFreeLicenseIsPerpetualOfflineAndOneSeat(t *testing.T) {
+	now := at(2026, time.October, 6)
+	lic := NewFreeLicense(licStore, now)
+
+	if lic.Plan != PlanStandard {
+		t.Errorf("Plan = %q, want %q", lic.Plan, PlanStandard)
+	}
+	if lic.Mode != ModeOffline {
+		t.Errorf("Mode = %q, want %q", lic.Mode, ModeOffline)
+	}
+	if lic.DeviceSeats != FreeSeats {
+		t.Errorf("DeviceSeats = %d, want %d", lic.DeviceSeats, FreeSeats)
+	}
+	if lic.ExpiresAt != nil {
+		t.Errorf("ExpiresAt = %v, want nil (perpetual)", lic.ExpiresAt)
+	}
+	if lic.GraceDeadline() != nil {
+		t.Errorf("GraceDeadline() = %v, want nil (perpetual)", lic.GraceDeadline())
+	}
+	if lic.AdminNote != FreeOfflineNote {
+		t.Errorf("AdminNote = %q, want %q", lic.AdminNote, FreeOfflineNote)
+	}
+	if lic.StoreID != licStore {
+		t.Errorf("StoreID = %s, want the store it was created for", lic.StoreID)
+	}
+	// Never expires even far in the future.
+	if got := lic.State(now.AddDate(10, 0, 0)); got != LicenseActive {
+		t.Errorf("free licence 10 years later reads %q, want %q", got, LicenseActive)
+	}
+}

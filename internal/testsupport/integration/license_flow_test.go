@@ -74,16 +74,19 @@ func TestLicenseStatusCreatesTrialAndHoldsOneSeat(t *testing.T) {
 		t.Fatalf("status = %d: %v", status, body)
 	}
 	if body["state"] != "active" {
-		t.Errorf("state = %v, want active for a fresh trial", body["state"])
+		t.Errorf("state = %v, want active for a fresh free licence", body["state"])
 	}
-	if body["plan"] != "trial" {
-		t.Errorf("plan = %v, want trial", body["plan"])
+	if body["plan"] != "standard" {
+		t.Errorf("plan = %v, want standard", body["plan"])
+	}
+	if body["mode"] != "offline" {
+		t.Errorf("mode = %v, want offline", body["mode"])
 	}
 	if body["seat"] != "assigned" {
 		t.Errorf("seat = %v, want assigned on the first call", body["seat"])
 	}
 	if body["deviceSeats"].(float64) != 1 {
-		t.Errorf("deviceSeats = %v, want the one-seat trial", body["deviceSeats"])
+		t.Errorf("deviceSeats = %v, want the one-seat free licence", body["deviceSeats"])
 	}
 	if body["activeSeats"].(float64) != 1 {
 		t.Errorf("activeSeats = %v, want 1", body["activeSeats"])
@@ -167,8 +170,8 @@ func TestLicenseClaimIsSignedAndVerifiable(t *testing.T) {
 	if err := json.Unmarshal(payload, &signed); err != nil {
 		t.Fatalf("payload is not JSON: %v", err)
 	}
-	if signed.StoreID != e.storeID || signed.Plan != "trial" || signed.Seats != 1 {
-		t.Errorf("signed payload = %+v, want the store, the trial plan and one seat", signed)
+	if signed.StoreID != e.storeID || signed.Plan != "standard" || signed.Seats != 1 {
+		t.Errorf("signed payload = %+v, want the store, the standard (free) plan and one seat", signed)
 	}
 
 	// Tampering with one byte must break it.
@@ -313,14 +316,14 @@ func TestLicenseRevokeEndsItAndAudits(t *testing.T) {
 		t.Fatalf("revoke = %d: %v", status, body)
 	}
 
-	// A revoked licence is gone: the next status call starts a fresh trial, because a store
-	// with no live licence is a store that has never had one.
+	// A revoked licence is gone: the next status call grants the free 1-terminal offline licence,
+	// because a store with no live licence defaults to free offline.
 	status, after := e.status(t, e.ownerToken, e.device())
 	if status != http.StatusOK {
 		t.Fatalf("status after revoke = %d: %v", status, after)
 	}
-	if after["plan"] != "trial" {
-		t.Errorf("plan after revoke = %v, want a fresh trial", after["plan"])
+	if after["plan"] != "standard" || after["mode"] != "offline" {
+		t.Errorf("licence after revoke = %v, want free offline (standard/offline)", after)
 	}
 	_, audit := e.h.doInStore(http.MethodGet, "/api/v1/admin/stores/"+e.storeID+"/audit?action=license.revoke",
 		e.adminToken, e.storeID, nil)

@@ -18,23 +18,22 @@ export interface PricingPlan {
 
 export const offlinePlans: PricingPlan[] = [
   {
-    id: "perpetual-offline",
+    id: "free-offline",
     mode: "offline",
-    name: "Beli Putus (Offline)",
-    badge: "Sekali Bayar",
-    description: "100% offline, tanpa biaya bulanan.",
-    priceLabel: "Rp 1.950.000",
-    addonPriceLabel: "+Rp 950.000 / terminal tambahan",
-    billingNote: "Termasuk 1 thn dukungan & update · Gratis 6 bln Cloud Online",
-    seats: "Hingga 3 terminal kasir",
+    name: "Gratis (1 Terminal)",
+    badge: "Selamanya Gratis",
+    description: "100% offline untuk 1 kasir, tanpa biaya bulanan.",
+    priceLabel: "Rp 0",
+    billingNote: "Gratis selamanya · Tanpa kartu kredit · Upgrade kapan saja",
+    seats: "1 terminal kasir",
     features: [
-      "Bonus 6 bulan gratis Cloud Online",
       "Jalan penuh tanpa internet (SQLite lokal)",
       "Printer thermal 58/80mm & barcode scanner",
       "Backup & restore JSON satu klik",
       "Data modal (HPP) tersimpan lokal",
+      "Struk dengan footer kecil \"Dicetak dengan Tunaique\"",
     ],
-    ctaLabel: "Mulai Paket Beli Putus",
+    ctaLabel: "Mulai Gratis Sekarang",
     ctaTo: "/signup",
   },
 ];
@@ -95,9 +94,9 @@ export interface ComparisonRow {
 export const comparisonRows: ComparisonRow[] = [
   {
     aspect: "Model Pembayaran",
-    offline: "Sekali bayar seumur hidup (Perpetual)",
+    offline: "Gratis selamanya (1 terminal offline)",
     online: "Berlangganan berkala (Bulanan / Tahunan)",
-    benefit: "Offline hemat jangka panjang; Online modal awal ringan.",
+    benefit: "Mulai tanpa risiko; bayar hanya saat butuh cloud atau tambah kasir.",
   },
   {
     aspect: "Ketergantungan Internet",
@@ -113,7 +112,7 @@ export const comparisonRows: ComparisonRow[] = [
   },
   {
     aspect: "Multi-Device / Multi-Cabang",
-    offline: "Terbatas per perangkat fisik",
+    offline: "1 perangkat kasir fisik",
     online: "Real-time terpusat antar-terminal & cabang",
     benefit: "Pemilik bisa pantau omzet dari rumah / smartphone.",
   },

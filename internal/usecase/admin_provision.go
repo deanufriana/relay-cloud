@@ -107,10 +107,9 @@ func (s *adminService) ProvisionTenant(
 		store.TaxRateBP = bp
 	}
 
-	// A provisioned tenant gets the same 30-day trial a public signup gets, unless the operator
-	// attached an entitlement. Silent "no licence" was the gap: a store created for an offline
-	// sale had nothing to trade against until someone remembered to grant it.
-	entitlement := domain.NewTrialLicense(store.ID, s.now())
+	// A provisioned tenant gets the same free 1-terminal offline licence a public signup gets,
+	// unless the operator attached an entitlement.
+	entitlement := domain.NewFreeLicense(store.ID, s.now())
 	if in.License != nil {
 		requested, err := buildLicense(store.ID, *in.License, s.now())
 		if err != nil {
