@@ -48,8 +48,9 @@ onMounted(async () => {
         }
       },
     });
+    const isDark = document.documentElement.classList.contains("dark");
     accounts.id.renderButton(buttonEl.value, {
-      theme: "outline",
+      theme: isDark ? "filled_black" : "outline",
       size: "large",
       text: props.mode === "signup" ? "signup_with" : "continue_with",
       shape: "rectangular",
@@ -81,6 +82,6 @@ onMounted(async () => {
     >
       {{ mode === "signup" ? "Daftar dengan Google (Mock)" : "Lanjutkan dengan Google (Mock)" }}
     </Button>
-    <div v-else ref="buttonEl" class="flex w-full justify-center" />
+    <div v-else ref="buttonEl" class="flex w-full justify-center" style="color-scheme: light" />
   </div>
 </template>
