@@ -69,6 +69,33 @@ if [ "$rc" -ne 0 ]; then
     fail=1
 fi
 
+# Compile-check integration tests without needing Postgres so missing imports
+# or signature mismatches fail before push.
+out=$(go test -tags=integration -c ./internal/testsupport/integration -o /dev/null 2>&1); rc=$?
+if [ "$rc" -ne 0 ]; then
+    red "integration test compile:"
+    echo "$out" | indent
+    fail=1
+fi
+
+# ---------------------------------------------------------------- sqlc ----
+# Only run when db/ or sqlc.yaml is staged so unrelated commits stay fast.
+if git diff --cached --name-only --diff-filter=ACMR -- db/ sqlc.yaml | grep -q .; then
+    if command -v sqlc >/dev/null 2>&1; then
+        out=$(make verify-sqlc 2>&1); rc=$?
+        if [ "$rc" -ne 0 ]; then
+            red "make verify-sqlc:"
+            echo "$out" | indent
+            echo "  fix with: make generate"
+            fail=1
+        fi
+    else
+        red "sqlc is not installed, and db/ or sqlc.yaml changed."
+        echo "  fix with: make tools"
+        fail=1
+    fi
+fi
+
 # --------------------------------------------------------- golangci-lint ----
 # Reported, never silently skipped. A gate that quietly does nothing is how the CI
 # lint job went unrun for a year before this was pinned.
@@ -89,11 +116,58 @@ else
     fail=1
 fi
 
+# ----------------------------------------------------------------- web ----
+# Run `vp check --fix` only when staged files live under web/, and re-stage
+# only those already-staged files so Go-only commits stay fast and unstaged
+# work is never pulled into the commit.
+staged_web=()
+while IFS= read -r -d '' file; do
+    staged_web+=("$file")
+done < <(git diff --cached --name-only -z --diff-filter=ACMR -- web/)
+
+if [ "${#staged_web[@]}" -gt 0 ]; then
+    vp_bin=""
+    if [ -x web/node_modules/.bin/vp ]; then
+        vp_bin="./node_modules/.bin/vp"
+    elif command -v vp >/dev/null 2>&1; then
+        vp_bin="vp"
+    fi
+
+    if [ -z "$vp_bin" ]; then
+        red "web vp check --fix:"
+        echo "  vp not found; run npm ci inside web/ or install vite-plus"
+        fail=1
+    else
+        out=$(cd web && "$vp_bin" check --fix 2>&1); rc=$?
+        if [ "$rc" -ne 0 ]; then
+            red "web vp check --fix:"
+            echo "$out" | indent
+            fail=1
+        else
+            git add -- "${staged_web[@]}"
+        fi
+
+        out=$(cd web && "$vp_bin" run type-check 2>&1); rc=$?
+        if [ "$rc" -ne 0 ]; then
+            red "web vp run type-check:"
+            echo "$out" | indent
+            fail=1
+        fi
+
+        out=$(cd web && "$vp_bin" test --run 2>&1); rc=$?
+        if [ "$rc" -ne 0 ]; then
+            red "web vp test --run:"
+            echo "$out" | indent
+            fail=1
+        fi
+    fi
+fi
+
 if [ "$fail" -ne 0 ]; then
     red ""
     red "commit blocked. Fix the above, or use --no-verify if you are certain."
     exit 1
 fi
 
-dim "pre-commit ok: gofmt, go vet, go test -short$(command -v golangci-lint >/dev/null 2>&1 && echo ", golangci-lint")"
+dim "pre-commit ok: gofmt, go vet, go test -short, integration compile$(command -v golangci-lint >/dev/null 2>&1 && echo ", golangci-lint")$([ "${#staged_web[@]}" -gt 0 ] && echo ", web (vp check --fix, type-check, test)")"
 exit 0
