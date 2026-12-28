@@ -355,7 +355,7 @@ func TestGoogleIDTokenVerifier_VerifyAndCooldown(t *testing.T) {
 		},
 	})
 
-	verifier := NewGoogleIDTokenVerifier("client-123")
+	verifier := NewGoogleIDTokenVerifier("client-123", "desktop-456")
 	verifier.jwksURL = "https://jwks.test/certs"
 	verifier.http = &http.Client{
 		Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
@@ -392,6 +392,9 @@ func TestGoogleIDTokenVerifier_VerifyAndCooldown(t *testing.T) {
 	}
 	if got.Sub != "sub-42" || got.Email != "user@gmail.com" {
 		t.Errorf("unexpected identity: %+v", got)
+	}
+	if _, err := verifier.Verify(context.Background(), sign("kid-1", "desktop-456", true)); err != nil {
+		t.Errorf("Verify desktop audience token failed: %v", err)
 	}
 	if _, err := verifier.Verify(context.Background(), sign("kid-1", "wrong-aud", true)); err == nil {
 		t.Error("expected error for wrong audience")

@@ -41,7 +41,8 @@ type GoogleLoginRequest struct {
 }
 
 type AuthConfigResponse struct {
-	GoogleClientID string `json:"googleClientId"`
+	GoogleClientID        string `json:"googleClientId"`
+	GoogleDesktopClientID string `json:"googleDesktopClientId"`
 }
 
 type RefreshRequest struct {

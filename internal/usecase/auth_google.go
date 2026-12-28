@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,11 +51,16 @@ func (s *authService) GoogleClientID() string {
 	return strings.TrimSpace(s.cfg.GoogleClientID)
 }
 
+// GoogleDesktopClientID returns the configured Google OAuth Desktop Client ID, or "" when disabled.
+func (s *authService) GoogleDesktopClientID() string {
+	return strings.TrimSpace(s.cfg.GoogleDesktopClientID)
+}
+
 // GoogleLogin authenticates an existing active user via a verified Google ID token,
 // or creates a new owner account and unnamed store with a trial license when registration is open.
 // First login by a matching verified email links the Google subject to that user.
 func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth AuthInput) (*AuthResult, error) {
-	if s.cfg.GoogleVerifier == nil || s.GoogleClientID() == "" {
+	if s.cfg.GoogleVerifier == nil || (s.GoogleClientID() == "" && s.GoogleDesktopClientID() == "") {
 		return nil, domain.NewValidation("Google Sign-In is not configured")
 	}
 	idToken := strings.TrimSpace(in.IDToken)
@@ -195,9 +201,9 @@ func deriveGoogleUsername(localPart string) string {
 // GoogleIDTokenVerifier verifies RS256 Google ID tokens against Google's JWKS endpoint
 // with in-memory key caching and automatic refresh on unknown kid.
 type GoogleIDTokenVerifier struct {
-	clientID string
-	jwksURL  string
-	http     *http.Client
+	clientIDs []string
+	jwksURL   string
+	http      *http.Client
 
 	refreshMu   sync.Mutex
 	mu          sync.RWMutex
@@ -206,12 +212,19 @@ type GoogleIDTokenVerifier struct {
 	lastRefresh time.Time
 }
 
-func NewGoogleIDTokenVerifier(clientID string) *GoogleIDTokenVerifier {
+func NewGoogleIDTokenVerifier(clientIDs ...string) *GoogleIDTokenVerifier {
+	allowed := make([]string, 0, len(clientIDs))
+	for _, id := range clientIDs {
+		trimmed := strings.TrimSpace(id)
+		if trimmed != "" && !slices.Contains(allowed, trimmed) {
+			allowed = append(allowed, trimmed)
+		}
+	}
 	return &GoogleIDTokenVerifier{
-		clientID: strings.TrimSpace(clientID),
-		jwksURL:  defaultGoogleJWKSURL,
-		http:     &http.Client{Timeout: 5 * time.Second},
-		keys:     make(map[string]*rsa.PublicKey),
+		clientIDs: allowed,
+		jwksURL:   defaultGoogleJWKSURL,
+		http:      &http.Client{Timeout: 5 * time.Second},
+		keys:      make(map[string]*rsa.PublicKey),
 	}
 }
 
@@ -224,7 +237,7 @@ type googleClaims struct {
 }
 
 func (v *GoogleIDTokenVerifier) Verify(ctx context.Context, idToken string) (GoogleIdentity, error) {
-	if v.clientID == "" {
+	if len(v.clientIDs) == 0 {
 		return GoogleIdentity{}, errors.New("google client id not configured")
 	}
 
@@ -238,9 +251,14 @@ func (v *GoogleIDTokenVerifier) Verify(ctx context.Context, idToken string) (Goo
 			return nil, errors.New("missing kid header")
 		}
 		return v.publicKey(ctx, kid)
-	}, jwt.WithAudience(v.clientID), jwt.WithExpirationRequired())
+	}, jwt.WithExpirationRequired())
 	if err != nil || !tok.Valid {
 		return GoogleIdentity{}, fmt.Errorf("invalid google id token: %w", err)
+	}
+	if !slices.ContainsFunc(claims.Audience, func(aud string) bool {
+		return slices.Contains(v.clientIDs, aud)
+	}) {
+		return GoogleIdentity{}, errors.New("unexpected audience")
 	}
 	if claims.Issuer != "https://accounts.google.com" && claims.Issuer != "accounts.google.com" {
 		return GoogleIdentity{}, fmt.Errorf("unexpected issuer: %q", claims.Issuer)

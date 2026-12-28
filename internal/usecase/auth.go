@@ -110,12 +110,13 @@ type MembershipDTO struct {
 }
 
 type AuthConfig struct {
-	AllowRegistration bool
-	AllowWhenNoStores bool
-	RefreshTTL        time.Duration
-	CredentialTTL     time.Duration
-	GoogleClientID    string
-	GoogleVerifier    GoogleVerifier
+	AllowRegistration     bool
+	AllowWhenNoStores     bool
+	RefreshTTL            time.Duration
+	CredentialTTL         time.Duration
+	GoogleClientID        string
+	GoogleDesktopClientID string
+	GoogleVerifier        GoogleVerifier
 }
 
 type AuthUsecase interface {
@@ -123,6 +124,7 @@ type AuthUsecase interface {
 	Login(ctx context.Context, in LoginInput, auth AuthInput) (*AuthResult, error)
 	GoogleLogin(ctx context.Context, in GoogleLoginInput, auth AuthInput) (*AuthResult, error)
 	GoogleClientID() string
+	GoogleDesktopClientID() string
 	Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error)
 	Logout(ctx context.Context, refreshToken string, auth AuthInput) error
 	Me(ctx context.Context, userID uuid.UUID) (*MeResult, error)
