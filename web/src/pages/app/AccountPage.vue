@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
-import { KeyRound, UserCircle } from "@lucide/vue";
+import { nextTick, onMounted, reactive, ref } from "vue";
+import { KeyRound, Link2, UserCircle } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
+import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
-import { ApiError } from "@/lib/api";
+import { ApiError, isMockMode } from "@/lib/api";
+import { loadGoogleIdentity } from "@/lib/google";
 import type { AuthUser } from "@/lib/types";
 
 const auth = useAuthStore();
@@ -33,6 +35,57 @@ const passwords = reactive({
   confirmPassword: "",
 });
 
+const googleLinked = ref(Boolean(auth.user?.googleLinked));
+const googleClientId = ref("");
+const googleButtonEl = ref<HTMLElement | null>(null);
+const googleError = ref("");
+
+async function renderGoogleButton() {
+  if (isMockMode || googleLinked.value || !googleClientId.value) return;
+  await nextTick();
+  if (!googleButtonEl.value) return;
+  try {
+    const accounts = await loadGoogleIdentity();
+    accounts.id.initialize({
+      client_id: googleClientId.value,
+      callback: (res) => {
+        if (res.credential) {
+          void linkGoogle(res.credential);
+        }
+      },
+    });
+    googleButtonEl.value.innerHTML = "";
+    accounts.id.renderButton(googleButtonEl.value, {
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "rectangular",
+      width: Math.min(320, googleButtonEl.value.clientWidth || 280),
+      locale: "id",
+    });
+  } catch {
+    googleClientId.value = "";
+  }
+}
+
+async function linkGoogle(idToken: string) {
+  googleError.value = "";
+  try {
+    const updated = await auth.api<AuthUser>("/auth/google/link", {
+      method: "POST",
+      body: { idToken },
+    });
+    googleLinked.value = Boolean(updated.googleLinked ?? true);
+    auth.updateUser({
+      googleLinked: googleLinked.value,
+      avatarUrl: updated.avatarUrl ?? auth.user?.avatarUrl,
+    });
+    toast.success("Akun Google berhasil terhubung.");
+  } catch (err) {
+    googleError.value = err instanceof ApiError ? err.message : "Gagal menghubungkan akun Google.";
+  }
+}
+
 async function loadMe() {
   loadingProfile.value = true;
   try {
@@ -43,11 +96,20 @@ async function loadMe() {
       profile.username = u.username;
       profile.email = u.email;
       profile.phone = u.phone ?? "";
+      googleLinked.value = Boolean(u.googleLinked);
+      auth.updateUser({ googleLinked: googleLinked.value });
     }
   } catch {
     // fallback to locally cached user
   } finally {
     loadingProfile.value = false;
+  }
+
+  if (!isMockMode) {
+    const cfg = await auth.fetchAuthConfig();
+    const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
+    googleClientId.value = cfg.googleClientId || envClientId;
+    await renderGoogleButton();
   }
 }
 
@@ -175,6 +237,44 @@ onMounted(loadMe);
           </Button>
         </div>
       </form>
+    </section>
+
+    <!-- Google Sign-In Sync Card -->
+    <section class="rounded-lg border border-border bg-card p-6 shadow-2xs space-y-5">
+      <div class="flex items-center justify-between gap-3 border-b border-border pb-4">
+        <div class="flex items-center gap-3">
+          <div
+            class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+          >
+            <Link2 class="h-5 w-5" />
+          </div>
+          <div>
+            <h2 class="font-semibold text-foreground">Login dengan Google</h2>
+            <p class="text-xs text-muted-foreground">
+              Hubungkan akun Google Anda agar dapat masuk dengan satu klik.
+            </p>
+          </div>
+        </div>
+        <Badge :variant="googleLinked ? 'default' : 'muted'">
+          {{ googleLinked ? "Terhubung" : "Belum terhubung" }}
+        </Badge>
+      </div>
+
+      <Alert v-if="googleError" variant="destructive">
+        {{ googleError }}
+      </Alert>
+
+      <p v-if="googleLinked" class="text-sm text-muted-foreground">
+        Akun Anda telah tersinkronisasi dengan Google. Anda dapat langsung menggunakan tombol
+        <span class="font-medium text-foreground">Masuk dengan Google</span> saat login.
+      </p>
+
+      <div v-else class="space-y-3">
+        <p v-if="!googleClientId" class="text-sm text-muted-foreground">
+          Login dengan Google belum diaktifkan pada server ini.
+        </p>
+        <div v-else ref="googleButtonEl" class="flex justify-start" />
+      </div>
     </section>
 
     <!-- Password Card -->

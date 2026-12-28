@@ -207,6 +207,24 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
+func (h *AuthHandler) LinkGoogle(c *gin.Context) {
+	ctx := c.Request.Context()
+	actor := middleware.MustActor(c)
+
+	var in dto.GoogleLoginRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+
+	user, err := h.auth.LinkGoogle(ctx, actor.UserID, in.IDToken, authInput(c))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, user)
+}
+
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	ctx := c.Request.Context()
 

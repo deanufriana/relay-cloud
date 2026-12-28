@@ -147,7 +147,8 @@ func authUserFrom(u domain.User) AuthUser {
 	return AuthUser{
 		ID: u.ID, Username: u.Username, Email: u.Email, FullName: u.FullName,
 		Phone: u.Phone, AvatarURL: u.AvatarURL, IsSuperAdmin: u.IsSuperAdmin,
-		Status: u.Status, LastLoginAt: u.LastLoginAt,
+		GoogleLinked: u.GoogleSub != "",
+		Status:       u.Status, LastLoginAt: u.LastLoginAt,
 	}
 }
 

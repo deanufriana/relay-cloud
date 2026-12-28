@@ -23,6 +23,7 @@ export interface AuthUser {
   phone?: string;
   avatarUrl?: string;
   isSuperAdmin: boolean;
+  googleLinked?: boolean;
   status: string;
   lastLoginAt?: string | null;
 }

@@ -79,6 +79,7 @@ type AuthUser struct {
 	Phone        string     `json:"phone"`
 	AvatarURL    string     `json:"avatarUrl,omitempty"`
 	IsSuperAdmin bool       `json:"isSuperAdmin"`
+	GoogleLinked bool       `json:"googleLinked"`
 	Status       string     `json:"status"`
 	LastLoginAt  *time.Time `json:"lastLoginAt,omitempty"`
 }
@@ -123,6 +124,7 @@ type AuthUsecase interface {
 	Register(ctx context.Context, in RegisterInput, auth AuthInput) (*AuthResult, error)
 	Login(ctx context.Context, in LoginInput, auth AuthInput) (*AuthResult, error)
 	GoogleLogin(ctx context.Context, in GoogleLoginInput, auth AuthInput) (*AuthResult, error)
+	LinkGoogle(ctx context.Context, userID uuid.UUID, idToken string, auth AuthInput) (*AuthUser, error)
 	GoogleClientID() string
 	GoogleDesktopClientID() string
 	Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error)

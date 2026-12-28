@@ -22,6 +22,27 @@ export const useOpsAuthStore = defineStore("opsAuth", () => {
     user.value = null;
   }
 
+  async function finalizeSession(res: AuthResult): Promise<boolean> {
+    const me = await rawRequest<MeResponse>("/auth/me", {
+      method: "GET",
+      tokenOverride: res.accessToken,
+    });
+
+    if (!me.user?.isSuperAdmin) {
+      await rawRequest("/auth/logout", {
+        method: "POST",
+        body: {},
+        tokenOverride: res.accessToken,
+        idempotent: false,
+      }).catch(() => undefined);
+      return false;
+    }
+
+    accessToken.value = res.accessToken;
+    user.value = me.user;
+    return true;
+  }
+
   async function login(handle: string, password: string): Promise<boolean> {
     clear();
     try {
@@ -30,28 +51,35 @@ export const useOpsAuthStore = defineStore("opsAuth", () => {
         body: { username: handle, password },
         idempotent: false,
       });
-
-      const me = await rawRequest<MeResponse>("/auth/me", {
-        method: "GET",
-        tokenOverride: res.accessToken,
-      });
-
-      if (!me.user?.isSuperAdmin) {
-        await rawRequest("/auth/logout", {
-          method: "POST",
-          body: {},
-          tokenOverride: res.accessToken,
-          idempotent: false,
-        }).catch(() => undefined);
-        return false;
-      }
-
-      accessToken.value = res.accessToken;
-      user.value = me.user;
-      return true;
+      return await finalizeSession(res);
     } catch {
       clear();
       return false;
+    }
+  }
+
+  async function loginWithGoogle(idToken: string): Promise<boolean> {
+    clear();
+    try {
+      const res = await rawRequest<AuthResult>("/auth/google", {
+        method: "POST",
+        body: { idToken },
+        idempotent: false,
+      });
+      return await finalizeSession(res);
+    } catch {
+      clear();
+      return false;
+    }
+  }
+
+  async function fetchAuthConfig(): Promise<{ googleClientId: string }> {
+    try {
+      return await rawRequest<{ googleClientId: string }>("/auth/config", {
+        method: "GET",
+      });
+    } catch {
+      return { googleClientId: "" };
     }
   }
 
@@ -77,6 +105,8 @@ export const useOpsAuthStore = defineStore("opsAuth", () => {
     user,
     isAuthenticated,
     login,
+    loginWithGoogle,
+    fetchAuthConfig,
     logout,
     clear,
     api,

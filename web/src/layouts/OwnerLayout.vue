@@ -147,6 +147,17 @@ const visibleNavGroups = computed(() =>
     .filter((group) => group.items.length > 0),
 );
 
+const avatarBroken = ref(false);
+const userAvatarUrl = computed(() => {
+  const url = auth.user?.avatarUrl?.trim();
+  return url && !avatarBroken.value ? url : "";
+});
+watch(
+  () => auth.user?.avatarUrl,
+  () => {
+    avatarBroken.value = false;
+  },
+);
 const userInitials = computed(() => {
   const name = auth.user?.fullName?.trim();
   if (!name) return "RP";
@@ -179,7 +190,9 @@ async function onLogout() {
 <template>
   <div class="min-h-screen flex bg-background text-foreground">
     <!-- Desktop Sidebar -->
-    <aside class="hidden lg:flex w-60 shrink-0 flex-col border-r border-border bg-card">
+    <aside
+      class="hidden lg:flex sticky top-0 h-screen w-60 shrink-0 flex-col border-r border-border bg-card"
+    >
       <div class="flex h-14 items-center px-5 border-b border-border">
         <RouterLink to="/app/overview">
           <BrandLogo />
@@ -213,9 +226,17 @@ async function onLogout() {
       <div class="border-t border-border p-3 space-y-2">
         <div class="flex items-center gap-2.5 rounded-sm bg-muted/40 px-2.5 py-2">
           <div
-            class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-xs font-semibold text-primary"
+            class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-primary-soft text-xs font-semibold text-primary"
           >
-            {{ userInitials }}
+            <img
+              v-if="userAvatarUrl"
+              :src="userAvatarUrl"
+              :alt="auth.user?.fullName || 'Avatar'"
+              referrerpolicy="no-referrer"
+              class="size-full object-cover"
+              @error="avatarBroken = true"
+            />
+            <span v-else>{{ userInitials }}</span>
           </div>
           <div class="min-w-0 flex-1 leading-tight">
             <p class="truncate text-xs font-medium text-foreground">{{ auth.user?.fullName }}</p>

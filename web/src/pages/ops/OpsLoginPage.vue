@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Lock } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
@@ -9,6 +9,7 @@ import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { isMockMode } from "@/lib/api";
+import { loadGoogleIdentity } from "@/lib/google";
 
 const router = useRouter();
 const opsAuth = useOpsAuthStore();
@@ -17,6 +18,8 @@ const handle = ref("");
 const password = ref("");
 const loading = ref(false);
 const error = ref("");
+const googleClientId = ref("");
+const googleButtonEl = ref<HTMLElement | null>(null);
 
 async function onSubmit() {
   error.value = "";
@@ -32,6 +35,55 @@ async function onSubmit() {
     loading.value = false;
   }
 }
+
+async function onGoogleCredential(idToken: string) {
+  error.value = "";
+  loading.value = true;
+  try {
+    const ok = await opsAuth.loginWithGoogle(idToken);
+    if (!ok) {
+      error.value = "Akun Google tidak memiliki akses operasional internal.";
+      return;
+    }
+    await router.replace("/internal/ops/tenants");
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(async () => {
+  if (isMockMode) return;
+  const cfg = await opsAuth.fetchAuthConfig();
+  const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
+  const clientId = cfg.googleClientId || envClientId;
+  if (!clientId) return;
+
+  googleClientId.value = clientId;
+  await nextTick();
+  if (!googleButtonEl.value) return;
+
+  try {
+    const accounts = await loadGoogleIdentity();
+    accounts.id.initialize({
+      client_id: clientId,
+      callback: (res) => {
+        if (res.credential) {
+          void onGoogleCredential(res.credential);
+        }
+      },
+    });
+    accounts.id.renderButton(googleButtonEl.value, {
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "rectangular",
+      width: Math.min(320, googleButtonEl.value.clientWidth || 320),
+      locale: "id",
+    });
+  } catch {
+    googleClientId.value = "";
+  }
+});
 </script>
 
 <template>
@@ -66,6 +118,15 @@ async function onSubmit() {
         <Button type="submit" class="w-full" :disabled="loading">
           {{ loading ? "Memverifikasi..." : "Masuk" }}
         </Button>
+
+        <div v-if="googleClientId" class="flex flex-col gap-3">
+          <div class="relative flex items-center gap-3 text-xs text-muted-foreground">
+            <div class="h-px flex-1 bg-border" />
+            <span>atau</span>
+            <div class="h-px flex-1 bg-border" />
+          </div>
+          <div ref="googleButtonEl" class="flex w-full justify-center" />
+        </div>
 
         <div
           v-if="isMockMode"

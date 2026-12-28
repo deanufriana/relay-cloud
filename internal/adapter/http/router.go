@@ -202,6 +202,7 @@ func New(d Deps) *gin.Engine {
 	authed := v1.Group("", auth, middleware.RateLimit(userLimiter, middleware.UserKey))
 	authed.POST("/auth/logout", maxBodyMiddleware(maxBody), hs.auth.Logout)
 	authed.POST("/auth/change-password", maxBodyMiddleware(maxBody), hs.auth.ChangePassword)
+	authed.POST("/auth/google/link", maxBodyMiddleware(maxBody), hs.auth.LinkGoogle)
 	authed.GET("/auth/me", hs.auth.Me)
 
 	if d.Config.Auth.DevResetTokenLogging && !d.Config.IsProduction() {

@@ -202,7 +202,7 @@ paths:
         a tenant because there is no tenant yet.
       security: []
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       x-implementation: done
       requestBody:
         required: true
@@ -311,6 +311,36 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /auth/google/link:
+    post:
+      tags: [Auth]
+      summary: Link a Google account to the current user.
+      description: Verifies a Google ID token and binds it to the authenticated user.
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  type: string
+      responses:
+        "200":
+          description: Linked user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 
   /auth/refresh:
     post:
@@ -615,7 +645,7 @@ paths:
       tags: [Users]
       summary: List the members of the caller's store. Offset paginated.
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: search
           in: query
           schema: { type: string }
@@ -814,7 +844,7 @@ paths:
       tags: [Categories]
       summary: List categories. Offset paginated.
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       x-implementation: done
@@ -859,7 +889,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/CategoryRequest" }
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Updated.
@@ -876,7 +906,7 @@ paths:
         historical receipts and reports keep working.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "204":
           description: Deleted.
@@ -889,7 +919,7 @@ paths:
       summary: List units.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: search
           in: query
           schema: { type: string }
@@ -943,7 +973,7 @@ paths:
               properties:
                 name: { type: string }
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Updated.
@@ -955,7 +985,7 @@ paths:
       summary: Soft-delete a unit.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "204":
           description: Deleted.
@@ -966,7 +996,7 @@ paths:
       tags: [Products]
       summary: List products with filters. Offset paginated.
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: search
           in: query
           description: Trigram match on name and code; an exact barcode match wins.
@@ -1025,7 +1055,7 @@ paths:
         Returns shared product identity (name, code/suggested SKU) for a barcode.
         Useful for pre-filling product details when adding new products across stores.
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: barcode
           in: query
           required: true
@@ -1053,7 +1083,7 @@ paths:
       summary: Read a product.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -1075,7 +1105,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ProductRequest" }
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Updated.
@@ -1094,7 +1124,7 @@ paths:
         receipts and profit stay correct; line items carry their own snapshots.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Soft-deleted.
@@ -1121,7 +1151,7 @@ paths:
         money has changed hands, so the server refuses instead.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1152,7 +1182,7 @@ paths:
       summary: Products where `stock < min_stock`.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: limit
           in: query
           description: Limit number of returned items (default 100, max 500).
@@ -1230,7 +1260,7 @@ paths:
         makes an oversell recoverable rather than merely detectable.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -1254,7 +1284,7 @@ paths:
         numbers, not text, so an operator's own SUM still works.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: search
           in: query
           description: Trigram match on name and code; an exact barcode match wins.
@@ -1291,7 +1321,7 @@ paths:
         `Idempotency-Key`.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1422,7 +1452,7 @@ paths:
         `409 PRICE_CHANGED` carrying `currentPrice`.
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1452,7 +1482,7 @@ paths:
         hides entries. This endpoint therefore takes `cursor` + `limit` and reports no
         total (§8.4).
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - name: status
@@ -1493,7 +1523,7 @@ paths:
       summary: Read a transaction with items, refunds and stock movements.
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -1519,7 +1549,7 @@ paths:
         immutable (§6.2). Requires `Idempotency-Key`.
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
@@ -1555,7 +1585,7 @@ paths:
         refund of the same quantity is rejected rather than double-refunded.
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -1601,7 +1631,7 @@ paths:
         deferred (§3).
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Receipt.
@@ -1619,7 +1649,7 @@ paths:
       summary: Export the filtered transaction list.
       x-implementation: complete
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - name: status
@@ -1814,7 +1844,7 @@ paths:
       summary: List expense categories.
       x-implementation: done
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -1879,7 +1909,7 @@ paths:
         denormalised copy to drift (§5.4).
       x-implementation: phase-7
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -1900,7 +1930,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/SettingsUpdateRequest" }
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: Updated.
@@ -1929,7 +1959,7 @@ paths:
         is required, because a licence is held by a machine rather than by a person.
       operationId: getLicenseStatus
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: X-Device-Id
           in: header
           required: true
@@ -1952,7 +1982,7 @@ paths:
         terminal seat. Intended for admin/owner web console views.
       operationId: getLicenseSummary
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: The store-level licence summary.
@@ -1975,7 +2005,7 @@ paths:
         are never orphaned. Every call is written to the audit log beside every other change.
       operationId: activateLicense
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: X-Device-Id
           in: header
           required: false
@@ -2026,7 +2056,7 @@ paths:
         naming the store in the body would be a way to spend someone else's key on your licence.
       operationId: redeemLicenseKey
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
         - name: X-Device-Id
           in: header
           required: false
@@ -2109,7 +2139,8 @@ paths:
           schema: { type: string, maxLength: 120 }
         - name: licenseState
           in: query
-          schema: { type: string, enum: [none, scheduled, active, grace, expired] }
+          schema:
+            { type: string, enum: [none, scheduled, active, grace, expired] }
         - name: mode
           in: query
           schema: { type: string, enum: [offline, online] }
@@ -2466,7 +2497,7 @@ paths:
         One call for the whole dashboard: today against yesterday, and a trailing 30 business
         days of context. "Today" is resolved in the store's timezone, not the server's.
       parameters:
-        - $ref: '#/components/parameters/StoreIdHeader'
+        - $ref: "#/components/parameters/StoreIdHeader"
       responses:
         "200":
           description: OK.
@@ -2589,7 +2620,8 @@ paths:
                 properties:
                   data:
                     type: array
-                    items: { $ref: "#/components/schemas/CashierPerformanceRow" }
+                    items:
+                      { $ref: "#/components/schemas/CashierPerformanceRow" }
         "403":
           $ref: "#/components/responses/Forbidden"
 
@@ -3724,7 +3756,8 @@ components:
         blockedCount: { type: integer }
         staleCount: { type: integer }
         lastSyncAt: { type: string, format: date-time, nullable: true }
-        syncStatus: { type: string, enum: [none, blocked, never, stale, healthy] }
+        syncStatus:
+          { type: string, enum: [none, blocked, never, stale, healthy] }
 
     AdminStoreDetail:
       type: object
@@ -4302,7 +4335,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/TransactionItem" }
 
-
     TransactionDetail:
       allOf:
         - $ref: "#/components/schemas/Transaction"
@@ -4426,7 +4458,8 @@ components:
             logoUrl: { type: string }
             timezone: { type: string }
             currency: { type: string }
-            invoiceFormat: { type: string, examples: ["INV-{YYYYMMDD}-{seq:4}"] }
+            invoiceFormat:
+              { type: string, examples: ["INV-{YYYYMMDD}-{seq:4}"] }
             invoiceSeqWidth: { type: integer, minimum: 1, maximum: 10 }
         tax:
           type: object
@@ -4504,7 +4537,20 @@ components:
       enum: [held, assigned, exhausted]
     LicenseStatusResponse:
       type: object
-      required: [storeId, deviceId, plan, state, seat, deviceSeats, activeSeats, startsAt, issuedAt, publicKey, claim]
+      required:
+        [
+          storeId,
+          deviceId,
+          plan,
+          state,
+          seat,
+          deviceSeats,
+          activeSeats,
+          startsAt,
+          issuedAt,
+          publicKey,
+          claim,
+        ]
       properties:
         storeId: { type: string, format: uuid }
         deviceId: { type: string, format: uuid }
@@ -4536,7 +4582,7 @@ components:
           description: Raw Ed25519 key, base64url. The app embeds it to verify `claim`.
         claim:
           type: string
-          description: "`base64url(payload) + \".\" + base64url(ed25519 signature)`."
+          description: '`base64url(payload) + "." + base64url(ed25519 signature)`.'
     LicenseSummaryResponse:
       type: object
       required: [storeId, plan, mode, state, deviceSeats, activeSeats, startsAt]

@@ -138,6 +138,61 @@ func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth
 	return s.issue(ctx, user.ID, auth)
 }
 
+// LinkGoogle binds a verified Google identity to the currently authenticated user.
+func (s *authService) LinkGoogle(ctx context.Context, userID uuid.UUID, idToken string, auth AuthInput) (*AuthUser, error) {
+	if s.cfg.GoogleVerifier == nil || s.GoogleClientID() == "" {
+		return nil, domain.NewValidation("Google Sign-In is not configured")
+	}
+	idToken = strings.TrimSpace(idToken)
+	if idToken == "" {
+		return nil, domain.NewValidation("idToken is required",
+			domain.FieldError{Field: "idToken", Message: "is required"})
+	}
+
+	ident, err := s.cfg.GoogleVerifier.Verify(ctx, idToken)
+	if err != nil {
+		return nil, domain.ErrInvalidCredentials
+	}
+	if !ident.EmailVerified || ident.Sub == "" {
+		return nil, domain.ErrInvalidCredentials
+	}
+
+	// Refuse if this Google account is already linked to a different user.
+	if existing, err := s.repos.User.GetByGoogleSub(ctx, ident.Sub); err == nil {
+		if existing.ID != userID {
+			return nil, &domain.StateConflictError{Message: "this Google account is already linked to another user"}
+		}
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return nil, err
+	}
+
+	user, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !user.Active() {
+		return nil, domain.ErrUnauthenticated
+	}
+
+	if err := s.repos.User.LinkGoogleSub(ctx, userID, ident.Sub); err != nil {
+		return nil, err
+	}
+	user.GoogleSub = ident.Sub
+	if user.AvatarURL == "" && ident.AvatarURL != "" {
+		if updated, err := s.repos.User.Update(ctx, userID, repository.UserPatch{AvatarURL: &ident.AvatarURL}); err == nil {
+			user = updated
+		}
+	}
+
+	_ = audit(ctx, s.repos, auth, repository.AuditEntry{
+		ID: uuid.NewV7(), ActorID: &userID, Action: "auth.google_link",
+		EntityType: "user", EntityID: &userID,
+		After: jsonRaw(map[string]any{"email": strings.ToLower(strings.TrimSpace(ident.Email))}),
+	})
+	res := authUserFrom(user)
+	return &res, nil
+}
+
 func (s *authService) provisionGoogleUser(ctx context.Context, ident GoogleIdentity, email string, auth AuthInput) (domain.User, error) {
 	var pwBuf [32]byte
 	if _, err := rand.Read(pwBuf[:]); err != nil {
