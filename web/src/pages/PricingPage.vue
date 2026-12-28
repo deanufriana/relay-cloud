@@ -258,9 +258,9 @@ function scrollToSlide(idx: number) {
         >
           <Info class="h-5 w-5 shrink-0 text-primary mt-0.5" />
           <p class="text-sm leading-relaxed text-foreground">
-            <strong>Mulai gratis dengan 1 terminal offline sekarang.</strong> Upgrade ke Cloud Online
-            kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi. Data penjualan lama tetap
-            tersimpan aman secara lokal tanpa mengganggu nomor urut faktur cloud.
+            <strong>Mulai gratis dengan 1 terminal offline sekarang.</strong> Upgrade ke Cloud
+            Online kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi. Data penjualan
+            lama tetap tersimpan aman secara lokal tanpa mengganggu nomor urut faktur cloud.
           </p>
         </div>
 

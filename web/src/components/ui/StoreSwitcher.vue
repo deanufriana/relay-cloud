@@ -41,17 +41,10 @@ function onUpdate(val: unknown) {
           aria-hidden="true"
           class="size-3.5 shrink-0 text-muted-foreground"
         />
-        <Store
-          v-else
-          aria-hidden="true"
-          class="size-3.5 shrink-0 text-muted-foreground"
-        />
+        <Store v-else aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
         <SelectValue class="truncate" />
       </span>
-      <ChevronsUpDown
-        aria-hidden="true"
-        class="size-3.5 shrink-0 text-muted-foreground"
-      />
+      <ChevronsUpDown aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
     </SelectTrigger>
 
     <SelectPortal>
@@ -70,9 +63,7 @@ function onUpdate(val: unknown) {
               <SelectItemText>
                 Semua Cabang ({{ props.allCount ?? props.stores.length }})
               </SelectItemText>
-              <SelectItemIndicator
-                class="absolute right-2.5 inline-flex items-center"
-              >
+              <SelectItemIndicator class="absolute right-2.5 inline-flex items-center">
                 <Check class="size-3.5 text-primary" />
               </SelectItemIndicator>
             </SelectItem>
@@ -88,14 +79,10 @@ function onUpdate(val: unknown) {
             <SelectItemText class="truncate">{{
               store.name.trim() || "Toko belum diberi nama"
             }}</SelectItemText>
-            <span
-              class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground"
-            >
+            <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
               {{ store.role }}
             </span>
-            <SelectItemIndicator
-              class="absolute right-2.5 inline-flex items-center"
-            >
+            <SelectItemIndicator class="absolute right-2.5 inline-flex items-center">
               <Check class="size-3.5 text-primary" />
             </SelectItemIndicator>
           </SelectItem>

@@ -31,7 +31,7 @@ export const offlinePlans: PricingPlan[] = [
       "Printer thermal 58/80mm & barcode scanner",
       "Backup & restore JSON satu klik",
       "Data modal (HPP) tersimpan lokal",
-      "Struk dengan footer kecil \"Dicetak dengan Tunaique\"",
+      'Struk dengan footer kecil "Dicetak dengan Tunaique"',
     ],
     ctaLabel: "Mulai Gratis Sekarang",
     ctaTo: "/signup",
