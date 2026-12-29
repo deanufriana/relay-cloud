@@ -183,6 +183,7 @@ func (h *AuthHandler) Config(c *gin.Context) {
 	httpx.OK(c, dto.AuthConfigResponse{
 		GoogleClientID:        h.auth.GoogleClientID(),
 		GoogleDesktopClientID: h.auth.GoogleDesktopClientID(),
+		GoogleAndroidClientID: h.auth.GoogleAndroidClientID(),
 	})
 }
 

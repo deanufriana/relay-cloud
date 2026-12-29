@@ -59,8 +59,8 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 	metrics.RegisterGaugeFunc("db_pool_idle_conns", func() float64 { return float64(pool.Stat().IdleConns()) })
 
 	var googleVerifier usecase.GoogleVerifier
-	if cfg.Auth.GoogleClientID != "" || cfg.Auth.GoogleDesktopClientID != "" {
-		googleVerifier = usecase.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID, cfg.Auth.GoogleDesktopClientID)
+	if cfg.Auth.GoogleClientID != "" || cfg.Auth.GoogleDesktopClientID != "" || cfg.Auth.GoogleAndroidClientID != "" {
+		googleVerifier = usecase.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID, cfg.Auth.GoogleDesktopClientID, cfg.Auth.GoogleAndroidClientID)
 	}
 
 	return httpapi.Deps{
@@ -72,6 +72,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 			CredentialTTL:         cfg.Sync.CredentialTTL,
 			GoogleClientID:        cfg.Auth.GoogleClientID,
 			GoogleDesktopClientID: cfg.Auth.GoogleDesktopClientID,
+			GoogleAndroidClientID: cfg.Auth.GoogleAndroidClientID,
 			GoogleVerifier:        googleVerifier,
 		}),
 		Store:        usecase.NewStoreService(repos, dbx),

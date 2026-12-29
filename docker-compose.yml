@@ -63,6 +63,7 @@ services:
       # Google Sign-In OAuth client IDs (empty disables Google Sign-In).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_DESKTOP_CLIENT_ID: ${GOOGLE_DESKTOP_CLIENT_ID:-}
+      GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /app/data/media
       # Static desktop-updater tree. Artifacts are published on the host first; the

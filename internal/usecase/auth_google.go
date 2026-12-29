@@ -56,11 +56,16 @@ func (s *authService) GoogleDesktopClientID() string {
 	return strings.TrimSpace(s.cfg.GoogleDesktopClientID)
 }
 
+// GoogleAndroidClientID returns the configured Google OAuth Android Client ID, or "" when disabled.
+func (s *authService) GoogleAndroidClientID() string {
+	return strings.TrimSpace(s.cfg.GoogleAndroidClientID)
+}
+
 // GoogleLogin authenticates an existing active user via a verified Google ID token,
 // or creates a new owner account and unnamed store with a trial license when registration is open.
 // First login by a matching verified email links the Google subject to that user.
 func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth AuthInput) (*AuthResult, error) {
-	if s.cfg.GoogleVerifier == nil || (s.GoogleClientID() == "" && s.GoogleDesktopClientID() == "") {
+	if s.cfg.GoogleVerifier == nil || (s.GoogleClientID() == "" && s.GoogleDesktopClientID() == "" && s.GoogleAndroidClientID() == "") {
 		return nil, domain.NewValidation("Google Sign-In is not configured")
 	}
 	idToken := strings.TrimSpace(in.IDToken)

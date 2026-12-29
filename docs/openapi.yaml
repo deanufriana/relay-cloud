@@ -266,11 +266,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [googleClientId, googleDesktopClientId]
+                required: [googleClientId, googleDesktopClientId, googleAndroidClientId]
                 properties:
                   googleClientId:
                     type: string
                   googleDesktopClientId:
+                    type: string
+                  googleAndroidClientId:
                     type: string
 
   /auth/google:

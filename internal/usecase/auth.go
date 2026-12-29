@@ -117,6 +117,7 @@ type AuthConfig struct {
 	CredentialTTL         time.Duration
 	GoogleClientID        string
 	GoogleDesktopClientID string
+	GoogleAndroidClientID string
 	GoogleVerifier        GoogleVerifier
 }
 
@@ -127,6 +128,7 @@ type AuthUsecase interface {
 	LinkGoogle(ctx context.Context, userID uuid.UUID, idToken string, auth AuthInput) (*AuthUser, error)
 	GoogleClientID() string
 	GoogleDesktopClientID() string
+	GoogleAndroidClientID() string
 	Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error)
 	Logout(ctx context.Context, refreshToken string, auth AuthInput) error
 	Me(ctx context.Context, userID uuid.UUID) (*MeResult, error)

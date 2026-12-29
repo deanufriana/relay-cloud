@@ -116,6 +116,7 @@ type Auth struct {
 	DevResetTokenLogging          bool   `env:"DEV_RESET_TOKEN_LOGGING" envDefault:"false"`
 	GoogleClientID                string `env:"GOOGLE_CLIENT_ID"`         // Web OAuth client ID (empty disables web Google Sign-In)
 	GoogleDesktopClientID         string `env:"GOOGLE_DESKTOP_CLIENT_ID"` // Desktop OAuth client ID (optional, for tunaique-pos)
+	GoogleAndroidClientID         string `env:"GOOGLE_ANDROID_CLIENT_ID"` // Android OAuth client ID (optional, for Android app)
 }
 
 type Storage struct {
