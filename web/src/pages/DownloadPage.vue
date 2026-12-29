@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { Download, Monitor, Laptop, AlertCircle } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
+import InstallationGuide from "@/components/marketing/InstallationGuide.vue";
 import { brand } from "@/config/brand";
 import { isMockMode } from "@/lib/api";
 import { fetchLatestReleaseManifest } from "@/lib/releases";
@@ -127,6 +128,17 @@ const platforms = computed(() => {
             </a>
           </div>
         </div>
+
+        <p class="mt-5 text-center text-xs text-muted-foreground">
+          Mengalami kendala saat membuka aplikasi?
+          <a
+            href="#panduan-instalasi"
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            >Lihat panduan instalasi</a
+          >
+        </p>
+
+        <InstallationGuide />
       </div>
     </section>
   </MarketingLayout>
