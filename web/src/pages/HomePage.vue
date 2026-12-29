@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import { useI18n } from "vue-i18n";
 import {
   ArrowRight,
   Check,
@@ -21,56 +23,75 @@ import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import Accordion, { type FaqItem } from "@/components/ui/Accordion.vue";
 import { brand } from "@/config/brand";
-import { offlinePlans, onlinePlans } from "@/config/pricing";
+import { localizePath } from "@/i18n";
 
-const vsCloudRows = [
-  {
-    situation: "Internet toko putus saat ramai",
-    other: "Transaksi tertunda / error",
-    tunaique: "Tetap melayani tanpa jeda",
-  },
-  {
-    situation: "Telat perpanjang langganan",
-    other: "Kasir langsung dikunci",
-    tunaique: "Tetap jalan di mode lokal",
-  },
-  {
-    situation: "Punya 1 toko, tak mau biaya bulanan",
-    other: "Wajib langganan tiap bulan",
-    tunaique: "Tersedia Beli Putus sekali bayar",
-  },
-  {
-    situation: "Kasir lihat harga modal (HPP)",
-    other: "Sering bocor / perlu paket mahal",
-    tunaique: "Otomatis tersembunyi per role",
-  },
-  {
-    situation: "Ingin ambil data sendiri",
-    other: "Terbatas / dikunci di cloud",
-    tunaique: "Backup & ekspor JSON/Excel kapan saja",
-  },
-] as const;
+const { locale, t } = useI18n();
+const lp = (path: string) => localizePath(path, locale.value === "en" ? "en" : "id");
 
-const previewFaq: FaqItem[] = [
+const vsCloudRows = computed(() => [
+  {
+    key: "internetDown",
+    situation: t("marketing.home.comparison.rows.internetDown.situation"),
+    other: t("marketing.home.comparison.rows.internetDown.other"),
+    tunaique: t("marketing.home.comparison.rows.internetDown.tunaique"),
+  },
+  {
+    key: "lateRenewal",
+    situation: t("marketing.home.comparison.rows.lateRenewal.situation"),
+    other: t("marketing.home.comparison.rows.lateRenewal.other"),
+    tunaique: t("marketing.home.comparison.rows.lateRenewal.tunaique"),
+  },
+  {
+    key: "singleStore",
+    situation: t("marketing.home.comparison.rows.singleStore.situation"),
+    other: t("marketing.home.comparison.rows.singleStore.other"),
+    tunaique: t("marketing.home.comparison.rows.singleStore.tunaique"),
+  },
+  {
+    key: "costLeak",
+    situation: t("marketing.home.comparison.rows.costLeak.situation"),
+    other: t("marketing.home.comparison.rows.costLeak.other"),
+    tunaique: t("marketing.home.comparison.rows.costLeak.tunaique"),
+  },
+  {
+    key: "dataExport",
+    situation: t("marketing.home.comparison.rows.dataExport.situation"),
+    other: t("marketing.home.comparison.rows.dataExport.other"),
+    tunaique: t("marketing.home.comparison.rows.dataExport.tunaique"),
+  },
+]);
+
+const offlinePreviewFeatures = computed(() => [
+  t("marketing.pricing.plans.freeOffline.features.f1"),
+  t("marketing.pricing.plans.freeOffline.features.f2"),
+  t("marketing.pricing.plans.freeOffline.features.f3"),
+  t("marketing.pricing.plans.freeOffline.features.f4"),
+]);
+
+const onlinePreviewFeatures = computed(() => [
+  t("marketing.pricing.plans.onlineBranch.features.f1"),
+  t("marketing.pricing.plans.onlineBranch.features.f2"),
+  t("marketing.pricing.plans.onlineBranch.features.f3"),
+  t("marketing.pricing.plans.onlineBranch.features.f4"),
+]);
+
+const previewFaq = computed<FaqItem[]>(() => [
   {
     id: "offline-upgrade",
-    question: "Bisakah saya mulai gratis 1 terminal offline lalu upgrade ke Cloud Online?",
-    answer:
-      'Ya. Anda dapat beralih ke langganan Cloud Online kapan saja tanpa instal ulang aplikasi. Cukup tekan "Periksa Lisensi" di Pengaturan setelah paket diaktifkan.',
+    question: t("marketing.home.faq.items.offlineUpgrade.question"),
+    answer: t("marketing.home.faq.items.offlineUpgrade.answer"),
   },
   {
     id: "expired-floor",
-    question: "Apa yang terjadi jika langganan Online saya terlambat diperpanjang?",
-    answer:
-      "Kasir toko TIDAK pernah dikunci. Sistem otomatis turun ke mode lokal sehingga kasir tetap melayani pembeli hingga langganan diperpanjang.",
+    question: t("marketing.home.faq.items.expiredFloor.question"),
+    answer: t("marketing.home.faq.items.expiredFloor.answer"),
   },
   {
     id: "hardware",
-    question: "Printer thermal dan scanner barcode apa yang didukung?",
-    answer:
-      "Printer thermal 58mm dan 80mm melalui dialog cetak sistem operasi, serta USB barcode scanner mode keyboard wedge (otomatis diakhiri Enter).",
+    question: t("marketing.home.faq.items.hardware.question"),
+    answer: t("marketing.home.faq.items.hardware.answer"),
   },
-];
+]);
 </script>
 
 <template>
@@ -86,41 +107,39 @@ const previewFaq: FaqItem[] = [
           class="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-muted-foreground shadow-2xs"
         >
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-700" aria-hidden="true" />
-          Gratis 1 Terminal Offline &amp; Cloud Multi-Cabang
+          {{ t("marketing.home.hero.badge") }}
         </p>
         <h1
           class="mx-auto max-w-3xl text-balance text-4xl font-bold tracking-[-0.03em] leading-[1.06] text-foreground sm:text-5xl lg:text-6xl"
         >
-          Kasir Modern yang Tetap Jalan Tanpa Internet.
+          {{ t("marketing.home.hero.title") }}
         </h1>
         <p
           class="mx-auto mt-5 max-w-2xl text-base md:text-lg leading-relaxed text-muted-foreground"
         >
-          Wi-Fi mati atau langganan telat bayar, kasir tetap jalan. Mulai gratis selamanya untuk 1
-          terminal kasir, atau sinkronkan semua cabang saat bisnis berkembang.
+          {{ t("marketing.home.hero.subtitle") }}
         </p>
 
         <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <RouterLink to="/signup" class="w-full sm:w-auto">
+          <RouterLink :to="lp('/signup')" class="w-full sm:w-auto">
             <Button size="lg" class="w-full sm:w-auto px-6">
-              Coba Gratis 30 Hari
+              {{ t("marketing.home.hero.ctaPrimary") }}
               <ArrowRight class="h-4 w-4" />
             </Button>
           </RouterLink>
-          <RouterLink to="/pricing" class="w-full sm:w-auto">
+          <RouterLink :to="lp('/pricing')" class="w-full sm:w-auto">
             <Button variant="outline" size="lg" class="w-full sm:w-auto px-6">
-              Lihat Paket Harga
+              {{ t("marketing.home.hero.ctaSecondary") }}
             </Button>
           </RouterLink>
         </div>
 
         <p class="mt-3 text-xs text-muted-foreground">
-          Tanpa kartu kredit · Data 100% milik Anda · Bisa ekspor kapan saja
+          {{ t("marketing.home.hero.trustLine") }}
         </p>
 
         <p class="mt-5 text-xs font-medium tracking-wide text-muted-foreground">
-          Windows · macOS · Data Tersimpan Aman di Komputer · Printer Thermal 58/80mm · Barcode
-          Scanner USB
+          {{ t("marketing.home.hero.platformsLine") }}
         </p>
 
         <div class="mt-10 md:mt-14 mx-auto max-w-7xl">
@@ -129,16 +148,16 @@ const previewFaq: FaqItem[] = [
           >
             <span class="inline-flex items-center gap-1.5 font-medium text-foreground">
               <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-              Demo Interaktif
+              {{ t("marketing.home.hero.demoBadge") }}
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Klik menu, tekan
+              {{ t("marketing.home.hero.demoHintBefore") }}
               <kbd
                 class="inline-flex items-center justify-center rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs leading-none text-foreground align-middle"
                 >F8</kbd
               >
-              untuk bayar, atau coba ganti mode Online/Offline
+              {{ t("marketing.home.hero.demoHintAfter") }}
             </span>
           </p>
           <PosPreviewFrame />
@@ -153,11 +172,10 @@ const previewFaq: FaqItem[] = [
           <h2
             class="text-balance text-3xl font-semibold tracking-tight leading-[1.15] text-foreground md:text-4xl"
           >
-            Bayar sekali untuk toko pertama. Naik ke Cloud saat siap buka cabang.
+            {{ t("marketing.home.split.title") }}
           </h2>
           <p class="mt-3 text-muted-foreground">
-            Tidak ada kasir terhenti saat Wi-Fi toko mati, dan tidak ada biaya bulanan terpaksa di
-            awal.
+            {{ t("marketing.home.split.subtitle") }}
           </p>
         </div>
 
@@ -172,12 +190,10 @@ const previewFaq: FaqItem[] = [
               <StatusBadge status="local" />
             </div>
             <h3 class="text-xl font-semibold tracking-tight text-foreground">
-              Mode Offline · Beli Putus
+              {{ t("marketing.home.split.offlineTitle") }}
             </h3>
             <p class="text-sm leading-relaxed text-muted-foreground">
-              Data toko tersimpan aman langsung di komputer kasir. Tidak butuh internet untuk
-              transaksi, cetak struk tetap jalan, backup file kapan saja, dan kasir tidak pernah
-              dikunci meski langganan berakhir.
+              {{ t("marketing.home.split.offlineDesc") }}
             </p>
           </div>
 
@@ -191,12 +207,10 @@ const previewFaq: FaqItem[] = [
               <StatusBadge status="synced" />
             </div>
             <h3 class="text-xl font-semibold tracking-tight text-foreground">
-              Mode Cloud · Multi-Cabang
+              {{ t("marketing.home.split.cloudTitle") }}
             </h3>
             <p class="text-sm leading-relaxed text-muted-foreground">
-              Sinkronisasi otomatis saat internet kembali, pantau stok dan omzet seluruh cabang dari
-              laptop atau HP, plus backup cloud otomatis. Bisa aktifkan kapan saja tanpa instal
-              ulang atau pindah data.
+              {{ t("marketing.home.split.cloudDesc") }}
             </p>
           </div>
         </div>
@@ -210,10 +224,10 @@ const previewFaq: FaqItem[] = [
           <h2
             class="text-balance text-3xl font-semibold tracking-tight leading-[1.15] text-foreground md:text-4xl"
           >
-            Cegah kebocoran kasir sebelum terjadi.
+            {{ t("marketing.home.features.title") }}
           </h2>
           <p class="mt-3 text-muted-foreground">
-            Dibangun untuk kecepatan antrean meja kasir sekaligus menjaga margin pemilik toko.
+            {{ t("marketing.home.features.subtitle") }}
           </p>
         </div>
 
@@ -225,26 +239,31 @@ const previewFaq: FaqItem[] = [
             <div class="space-y-2">
               <Keyboard class="h-5 w-5 text-primary" />
               <h3 class="text-lg font-semibold text-foreground">
-                Checkout Kilat Barcode &amp; Pintasan Keyboard
+                {{ t("marketing.home.features.keyboardTitle") }}
               </h3>
               <p class="text-sm text-muted-foreground">
-                Dirancang agar kasir menyelesaikan transaksi tanpa menyentuh mouse—mendukung USB
-                barcode scanner dan tombol bayar cepat.
+                {{ t("marketing.home.features.keyboardDesc") }}
               </p>
             </div>
             <div class="flex flex-wrap gap-2 text-xs font-mono">
-              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5"
-                >F2 · Cari / Scan</span
-              >
-              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5"
-                >F8 · Bayar</span
-              >
-              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5"
-                >Esc · Kosongkan</span
-              >
-              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">Pas</span>
-              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">50rb</span>
-              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">100rb</span>
+              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5">{{
+                t("marketing.home.features.keySearch")
+              }}</span>
+              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5">{{
+                t("marketing.home.features.keyPay")
+              }}</span>
+              <span class="rounded-sm border border-border bg-muted/60 px-2.5 py-1.5">{{
+                t("marketing.home.features.keyClear")
+              }}</span>
+              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">{{
+                t("marketing.home.features.keyExact")
+              }}</span>
+              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">{{
+                t("marketing.home.features.key50k")
+              }}</span>
+              <span class="rounded-sm border border-border bg-background px-2.5 py-1.5">{{
+                t("marketing.home.features.key100k")
+              }}</span>
             </div>
           </div>
 
@@ -254,10 +273,11 @@ const previewFaq: FaqItem[] = [
           >
             <div class="space-y-2">
               <Printer class="h-5 w-5 text-primary" />
-              <h3 class="text-lg font-semibold text-foreground">Struk Thermal 58mm &amp; 80mm</h3>
+              <h3 class="text-lg font-semibold text-foreground">
+                {{ t("marketing.home.features.receiptTitle") }}
+              </h3>
               <p class="text-sm text-muted-foreground">
-                Tata letak monospace tajam dengan pembulatan ke bawah yang transparan dan nomor
-                faktur yang selalu dapat dilacak.
+                {{ t("marketing.home.features.receiptDesc") }}
               </p>
             </div>
             <pre
@@ -266,8 +286,8 @@ const previewFaq: FaqItem[] = [
 TUNAIQUE STORE
 INV-T01-20261226-0042
 ----------------------
-Es Kopi x2      50.000
-Croissant x1    35.000
+{{ t("marketing.home.features.receiptSampleItem1").padEnd(16) }}50.000
+{{ t("marketing.home.features.receiptSampleItem2").padEnd(16) }}35.000
 ----------------------
 TOTAL           85.000</pre>
           </div>
@@ -279,21 +299,28 @@ TOTAL           85.000</pre>
             <div class="space-y-2">
               <Store class="h-5 w-5 text-primary" />
               <h3 class="text-base font-semibold text-foreground">
-                Multi-Cabang &amp; Multi-Perangkat
+                {{ t("marketing.home.features.multiBranchTitle") }}
               </h3>
               <p class="text-sm text-muted-foreground">
-                Pantau omzet tiap cabang atau ringkasan seluruh toko serta kontribusi setiap
-                terminal kasir.
+                {{ t("marketing.home.features.multiBranchDesc") }}
               </p>
             </div>
             <div class="divide-y divide-border rounded-sm border border-border bg-muted/30 text-xs">
               <div class="flex items-center justify-between px-3 py-2">
-                <span class="text-muted-foreground">Cabang 1</span>
-                <span class="font-mono font-medium tabular-nums text-foreground">Rp 4,2 jt</span>
+                <span class="text-muted-foreground">{{
+                  t("marketing.home.features.branch1")
+                }}</span>
+                <span class="font-mono font-medium tabular-nums text-foreground">{{
+                  t("marketing.home.features.branch1Revenue")
+                }}</span>
               </div>
               <div class="flex items-center justify-between px-3 py-2">
-                <span class="text-muted-foreground">Cabang 2</span>
-                <span class="font-mono font-medium tabular-nums text-foreground">Rp 3,8 jt</span>
+                <span class="text-muted-foreground">{{
+                  t("marketing.home.features.branch2")
+                }}</span>
+                <span class="font-mono font-medium tabular-nums text-foreground">{{
+                  t("marketing.home.features.branch2Revenue")
+                }}</span>
               </div>
             </div>
           </div>
@@ -305,28 +332,27 @@ TOTAL           85.000</pre>
             <div class="space-y-2">
               <ShieldCheck class="h-5 w-5 text-primary" />
               <h3 class="text-base font-semibold text-foreground">
-                Cegah Kebocoran &amp; Jaga Margin
+                {{ t("marketing.home.features.securityTitle") }}
               </h3>
               <p class="text-sm text-muted-foreground">
-                Void dan refund wajib PIN Supervisor, harga jual tak bisa turun di bawah batas aman,
-                dan modal (HPP) tersembunyi dari kasir.
+                {{ t("marketing.home.features.securityDesc") }}
               </p>
             </div>
             <div class="flex flex-wrap gap-1.5 text-xs font-medium">
               <span
                 class="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-foreground"
               >
-                PIN Supervisor
+                {{ t("marketing.home.features.badgePin") }}
               </span>
               <span
                 class="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-foreground"
               >
-                Batas Harga Bawah
+                {{ t("marketing.home.features.badgeFloorPrice") }}
               </span>
               <span
                 class="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-foreground"
               >
-                HPP Tersembunyi
+                {{ t("marketing.home.features.badgeHiddenCost") }}
               </span>
             </div>
           </div>
@@ -337,10 +363,11 @@ TOTAL           85.000</pre>
           >
             <div class="space-y-2">
               <DatabaseBackup class="h-5 w-5 text-primary" />
-              <h3 class="text-base font-semibold text-foreground">Data 100% Milik Anda</h3>
+              <h3 class="text-base font-semibold text-foreground">
+                {{ t("marketing.home.features.ownershipTitle") }}
+              </h3>
               <p class="text-sm text-muted-foreground">
-                Ekspor katalog, riwayat, dan backup toko ke file Excel/JSON kapan saja—aman di mode
-                offline maupun online.
+                {{ t("marketing.home.features.ownershipDesc") }}
               </p>
             </div>
             <div>
@@ -348,7 +375,9 @@ TOTAL           85.000</pre>
                 class="inline-flex items-center gap-1.5 rounded-sm border border-border bg-muted/40 px-2.5 py-1.5 font-mono text-xs text-foreground"
               >
                 backup-toko.json
-                <span class="font-sans text-muted-foreground">· 1 Klik</span>
+                <span class="font-sans text-muted-foreground">{{
+                  t("marketing.home.features.oneClick")
+                }}</span>
               </span>
             </div>
           </div>
@@ -365,19 +394,17 @@ TOTAL           85.000</pre>
               </div>
               <div>
                 <h3 class="text-base font-semibold text-foreground">
-                  Tak Perlu Beli Mesin Kasir Baru
+                  {{ t("marketing.home.features.hardwareTitle") }}
                 </h3>
                 <p class="text-sm text-muted-foreground">
-                  Langsung jalan ringan di laptop atau PC Windows/macOS yang sudah ada di
-                  toko—bahkan di layar 1024×600. Tinggal colok printer thermal 58/80mm dan barcode
-                  scanner USB.
+                  {{ t("marketing.home.features.hardwareDesc") }}
                 </p>
               </div>
             </div>
-            <RouterLink to="/download" class="shrink-0">
+            <RouterLink :to="lp('/download')" class="shrink-0">
               <Button variant="outline">
                 <Download class="h-4 w-4" />
-                Unduh Installer
+                {{ t("marketing.home.features.downloadInstaller") }}
               </Button>
             </RouterLink>
           </div>
@@ -392,10 +419,10 @@ TOTAL           85.000</pre>
           <h2
             class="text-balance text-3xl font-semibold tracking-tight leading-[1.15] text-foreground md:text-4xl"
           >
-            Tunaique vs. Kasir Cloud Biasa
+            {{ t("marketing.home.comparison.title") }}
           </h2>
           <p class="mt-2 text-muted-foreground">
-            Dirancang untuk situasi nyata di toko—bukan hanya saat koneksi internet sempurna.
+            {{ t("marketing.home.comparison.subtitle") }}
           </p>
         </div>
 
@@ -403,21 +430,31 @@ TOTAL           85.000</pre>
         <div class="space-y-3 sm:hidden">
           <div
             v-for="row in vsCloudRows"
-            :key="row.situation"
+            :key="row.key"
             class="rounded-xl border border-border bg-card p-4 shadow-xs space-y-2.5 text-sm"
           >
             <p class="font-semibold text-foreground">{{ row.situation }}</p>
             <div class="space-y-1.5 text-xs">
               <p class="flex items-start gap-2 text-muted-foreground">
                 <X class="mt-0.5 size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
-                <span><strong class="font-medium">Cloud biasa:</strong> {{ row.other }}</span>
+                <span
+                  ><strong class="font-medium">{{
+                    t("marketing.home.comparison.colOtherShort")
+                  }}</strong>
+                  {{ row.other }}</span
+                >
               </p>
               <p class="flex items-start gap-2 font-medium text-foreground">
                 <Check
                   class="mt-0.5 size-3.5 shrink-0 text-emerald-700 dark:text-emerald-400"
                   aria-hidden="true"
                 />
-                <span><strong class="font-semibold">Tunaique:</strong> {{ row.tunaique }}</span>
+                <span
+                  ><strong class="font-semibold">{{
+                    t("marketing.home.comparison.colTunaiqueShort")
+                  }}</strong>
+                  {{ row.tunaique }}</span
+                >
               </p>
             </div>
           </div>
@@ -433,22 +470,22 @@ TOTAL           85.000</pre>
                 <th
                   class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                 >
-                  Situasi di Toko
+                  {{ t("marketing.home.comparison.colSituation") }}
                 </th>
                 <th
                   class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                 >
-                  Kasir Cloud Biasa
+                  {{ t("marketing.home.comparison.colOther") }}
                 </th>
                 <th
                   class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-primary dark:text-foreground"
                 >
-                  Tunaique
+                  {{ t("marketing.home.comparison.colTunaique") }}
                 </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
-              <tr v-for="row in vsCloudRows" :key="row.situation">
+              <tr v-for="row in vsCloudRows" :key="row.key">
                 <td class="px-5 py-4 font-medium text-foreground">
                   {{ row.situation }}
                 </td>
@@ -480,16 +517,15 @@ TOTAL           85.000</pre>
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h2 class="text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-              Mulai sesuai kebutuhan toko Anda.
+              {{ t("marketing.home.pricing.title") }}
             </h2>
             <p class="mt-2 text-muted-foreground">
-              Mulai gratis untuk 1 terminal offline, atau aktifkan Langganan Cloud dengan uji coba
-              gratis 30 hari.
+              {{ t("marketing.home.pricing.subtitle") }}
             </p>
           </div>
-          <RouterLink to="/pricing">
+          <RouterLink :to="lp('/pricing')">
             <Button variant="outline">
-              Bandingkan Semua Fitur
+              {{ t("marketing.home.pricing.compareAll") }}
               <ArrowRight class="h-4 w-4" />
             </Button>
           </RouterLink>
@@ -500,27 +536,21 @@ TOTAL           85.000</pre>
             class="flex flex-col justify-between gap-6 rounded-xl border border-border bg-card p-6 md:p-8 shadow-xs"
           >
             <div class="space-y-4">
-              <StatusBadge status="perpetual" label="Gratis · Offline" />
+              <StatusBadge status="perpetual" :label="t('marketing.home.pricing.offlineBadge')" />
               <h3 class="text-2xl font-bold text-foreground">
-                {{ offlinePlans[0].name }}
+                {{ t("marketing.pricing.plans.freeOffline.name") }}
               </h3>
               <p class="text-sm text-muted-foreground">
-                {{ offlinePlans[0].description }}
+                {{ t("marketing.pricing.plans.freeOffline.description") }}
               </p>
               <div>
                 <p class="font-mono text-lg font-semibold text-foreground">
-                  {{ offlinePlans[0].priceLabel }}
-                </p>
-                <p
-                  v-if="offlinePlans[0].addonPriceLabel"
-                  class="mt-0.5 text-xs font-medium text-primary dark:text-foreground"
-                >
-                  {{ offlinePlans[0].addonPriceLabel }}
+                  {{ t("marketing.pricing.plans.freeOffline.priceLabel") }}
                 </p>
               </div>
               <ul class="space-y-2 pt-2 text-sm text-muted-foreground">
                 <li
-                  v-for="feat in offlinePlans[0].features.slice(0, 4)"
+                  v-for="feat in offlinePreviewFeatures"
                   :key="feat"
                   class="flex items-start gap-2"
                 >
@@ -532,8 +562,10 @@ TOTAL           85.000</pre>
                 </li>
               </ul>
             </div>
-            <RouterLink to="/pricing" class="w-full sm:w-auto">
-              <Button variant="outline" class="w-full sm:w-auto">Lihat Detail Paket</Button>
+            <RouterLink :to="lp('/pricing')" class="w-full sm:w-auto">
+              <Button variant="outline" class="w-full sm:w-auto">{{
+                t("marketing.home.pricing.viewDetails")
+              }}</Button>
             </RouterLink>
           </div>
 
@@ -541,34 +573,29 @@ TOTAL           85.000</pre>
             class="flex flex-col justify-between gap-6 rounded-2xl border border-border-subtle bg-surface-elevated p-6 md:p-8 shadow-lg"
           >
             <div class="space-y-4">
-              <StatusBadge status="active" label="Langganan · Online" />
+              <StatusBadge status="active" :label="t('marketing.home.pricing.onlineBadge')" />
               <h3 class="text-2xl font-bold text-foreground">
-                {{ onlinePlans[1].name }}
+                {{ t("marketing.pricing.plans.onlineBranch.name") }}
               </h3>
               <p class="text-sm text-muted-foreground">
-                {{ onlinePlans[1].description }}
+                {{ t("marketing.pricing.plans.onlineBranch.description") }}
               </p>
               <div>
                 <p class="font-mono text-lg font-semibold text-foreground">
-                  {{ onlinePlans[1].priceLabel }}
+                  {{ t("marketing.pricing.plans.onlineBranch.priceLabel") }}
                 </p>
-                <p
-                  v-if="onlinePlans[1].annualPriceLabel && onlinePlans[1].annualSavingsLabel"
-                  class="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                >
-                  Tahunan {{ onlinePlans[1].annualPriceLabel }} ·
-                  {{ onlinePlans[1].annualSavingsLabel }}
+                <p class="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  {{ t("marketing.home.pricing.annualPrefix") }}
+                  {{ t("marketing.pricing.plans.onlineBranch.annualPriceLabel") }} ·
+                  {{ t("marketing.pricing.plans.onlineBranch.annualSavingsLabel") }}
                 </p>
-                <p
-                  v-if="onlinePlans[1].addonPriceLabel"
-                  class="mt-0.5 text-xs font-medium text-primary dark:text-foreground"
-                >
-                  {{ onlinePlans[1].addonPriceLabel }}
+                <p class="mt-0.5 text-xs font-medium text-primary dark:text-foreground">
+                  {{ t("marketing.pricing.plans.onlineBranch.addonPriceLabel") }}
                 </p>
               </div>
               <ul class="space-y-2 pt-2 text-sm text-muted-foreground">
                 <li
-                  v-for="feat in onlinePlans[1].features.slice(0, 4)"
+                  v-for="feat in onlinePreviewFeatures"
                   :key="feat"
                   class="flex items-start gap-2"
                 >
@@ -580,8 +607,8 @@ TOTAL           85.000</pre>
                 </li>
               </ul>
             </div>
-            <RouterLink to="/signup" class="w-full sm:w-auto">
-              <Button class="w-full sm:w-auto">Coba Gratis 30 Hari</Button>
+            <RouterLink :to="lp('/signup')" class="w-full sm:w-auto">
+              <Button class="w-full sm:w-auto">{{ t("marketing.home.pricing.ctaTrial") }}</Button>
             </RouterLink>
           </div>
         </div>
@@ -593,15 +620,14 @@ TOTAL           85.000</pre>
       <div class="mx-auto max-w-3xl px-4 md:px-6 space-y-8">
         <div class="text-center space-y-2">
           <h2 class="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">
-            Pertanyaan yang sering diajukan
+            {{ t("marketing.home.faq.title") }}
           </h2>
           <p class="text-sm text-muted-foreground">
-            Lihat jawaban lengkap di halaman
+            {{ t("marketing.home.faq.subtitlePrefix") }}
             <RouterLink
-              to="/help"
+              :to="lp('/help')"
               class="text-primary dark:text-foreground hover:underline font-medium"
-              >Bantuan &amp; FAQ</RouterLink
-            >.
+              >{{ t("marketing.home.faq.linkText") }}</RouterLink>.
           </p>
         </div>
 
@@ -618,23 +644,22 @@ TOTAL           85.000</pre>
           <h2
             class="text-balance text-2xl font-semibold tracking-tight text-foreground md:text-3xl"
           >
-            Siap pakai Tunaique di toko Anda?
+            {{ t("marketing.home.cta.title") }}
           </h2>
           <p class="mx-auto max-w-xl text-sm md:text-base text-muted-foreground">
-            Coba gratis selama 30 hari penuh di perangkat kasir Anda sendiri. Tanpa kartu kredit,
-            data tetap 100% milik Anda.
+            {{ t("marketing.home.cta.subtitle") }}
           </p>
           <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-            <RouterLink to="/signup" class="w-full sm:w-auto">
+            <RouterLink :to="lp('/signup')" class="w-full sm:w-auto">
               <Button size="lg" class="w-full sm:w-auto px-6">
-                Coba Gratis 30 Hari
+                {{ t("marketing.home.cta.primary") }}
                 <ArrowRight class="h-4 w-4" />
               </Button>
             </RouterLink>
             <a :href="`mailto:${brand.supportEmail}`" class="w-full sm:w-auto">
               <Button variant="outline" size="lg" class="w-full sm:w-auto px-6">
                 <Mail class="h-4 w-4" />
-                Hubungi via Email
+                {{ t("marketing.home.cta.secondary") }}
               </Button>
             </a>
           </div>

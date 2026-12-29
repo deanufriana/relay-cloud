@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { KeyRound, Laptop, Store as StoreIcon } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
@@ -15,6 +16,7 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { DeviceDTO, Envelope, LicenseStatusDTO } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 const devices = ref<DeviceDTO[]>([]);
@@ -48,7 +50,7 @@ async function loadBranches() {
 async function submitRedeem() {
   const key = licenseKey.value.trim();
   if (!key) {
-    redeemError.value = "Kode lisensi wajib diisi.";
+    redeemError.value = t("owner.branches.redeem.keyRequired");
     return;
   }
   redeemBusy.value = true;
@@ -61,9 +63,9 @@ async function submitRedeem() {
     licenseStatus.value = updated;
     redeemOpen.value = false;
     licenseKey.value = "";
-    toast.success("Lisensi berhasil diaktifkan.");
+    toast.success(t("owner.branches.redeem.success"));
   } catch (err) {
-    redeemError.value = err instanceof ApiError ? err.message : "Gagal mengaktifkan kode lisensi.";
+    redeemError.value = err instanceof ApiError ? err.message : t("owner.branches.redeem.error");
   } finally {
     redeemBusy.value = false;
   }
@@ -74,10 +76,10 @@ async function confirmRevoke() {
   try {
     await auth.api("/license/revoke", { method: "POST" });
     revokeOpen.value = false;
-    toast.success("Lisensi telah dicabut.");
+    toast.success(t("owner.branches.revoke.success"));
     await loadBranches();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal mencabut lisensi.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.branches.revoke.error"));
   } finally {
     revokeBusy.value = false;
   }
@@ -90,18 +92,20 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Cabang &amp; Lisensi</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.branches.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Status lisensi, kuota terminal kasir, dan aktivitas sinkronisasi cabang.
+          {{ t("owner.branches.subtitle") }}
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button v-if="isOwner" class="gap-1.5" @click="redeemOpen = true">
           <KeyRound class="h-4 w-4" />
-          Redeem Kode Lisensi
+          {{ t("owner.branches.redeemButton") }}
         </Button>
         <a :href="`mailto:${brand.supportEmail}`">
-          <Button variant="outline">Ajukan Upgrade Paket</Button>
+          <Button variant="outline">{{ t("owner.branches.upgradeButton") }}</Button>
         </a>
       </div>
     </div>
@@ -142,24 +146,24 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
             class="grid grid-cols-2 gap-2 rounded-sm bg-muted/40 p-3 text-xs"
           >
             <div>
-              <p class="text-muted-foreground">Paket &amp; Mode</p>
+              <p class="text-muted-foreground">{{ t("owner.branches.planAndMode") }}</p>
               <p class="font-semibold uppercase text-foreground">
                 {{ licenseStatus.plan || "—" }} · {{ licenseStatus.mode || "online" }}
               </p>
             </div>
             <div>
-              <p class="text-muted-foreground">Kuota Perangkat</p>
+              <p class="text-muted-foreground">{{ t("owner.branches.deviceQuota") }}</p>
               <p class="font-mono font-semibold text-foreground">
                 {{ licenseStatus.activeSeats ?? devices.length }} /
                 {{ licenseStatus.deviceSeats ?? "—" }}
               </p>
             </div>
             <div class="col-span-2">
-              <p class="text-muted-foreground">Berlaku Hingga</p>
+              <p class="text-muted-foreground">{{ t("owner.branches.validUntil") }}</p>
               <p class="font-medium text-foreground">
                 {{
                   licenseStatus.perpetual
-                    ? "Seumur hidup (Perpetual)"
+                    ? t("owner.branches.perpetual")
                     : licenseStatus.expiresAt
                       ? formatDateTime(licenseStatus.expiresAt)
                       : "—"
@@ -170,14 +174,18 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
 
           <div class="border-t border-border pt-3 space-y-2">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Terminal Terdaftar ({{ loading ? "—" : devices.length }})
+              {{
+                t("owner.branches.registeredTerminals", {
+                  count: loading ? "—" : devices.length,
+                })
+              }}
             </p>
             <EmptyState
               v-if="devices.length === 0"
               compact
               :icon="Laptop"
-              title="Belum ada terminal terdaftar"
-              description="Masuk melalui aplikasi desktop Tunaique untuk mendaftarkan terminal kasir cabang ini."
+              :title="t('owner.branches.emptyTerminalsTitle')"
+              :description="t('owner.branches.emptyTerminalsDescription')"
             />
             <ul v-else class="space-y-1.5">
               <li
@@ -206,7 +214,7 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
               class="text-destructive hover:text-destructive"
               @click="revokeOpen = true"
             >
-              Cabut Lisensi
+              {{ t("owner.branches.revokeButton") }}
             </Button>
           </div>
         </template>
@@ -214,28 +222,37 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
     </div>
 
     <!-- Redeem Dialog -->
-    <Dialog :open="redeemOpen" title="Aktivasi Kode Lisensi" @update:open="redeemOpen = $event">
+    <Dialog
+      :open="redeemOpen"
+      :title="t('owner.branches.redeem.title')"
+      @update:open="redeemOpen = $event"
+    >
       <form class="space-y-4" @submit.prevent="submitRedeem">
         <p class="text-xs text-muted-foreground">
-          Masukkan kode aktivasi yang Anda terima untuk mengaktifkan atau memperpanjang paket cabang
-          ini. (Mode mock menerima <span class="font-mono">RLY-DEMO-2026</span>.)
+          {{ t("owner.branches.redeem.descriptionPrefix") }}
+          <span class="font-mono">RLY-DEMO-2026</span
+          >{{ t("owner.branches.redeem.descriptionSuffix") }}
         </p>
         <Alert v-if="redeemError" variant="destructive">
           {{ redeemError }}
         </Alert>
-        <Field v-slot="{ id }" label="Kode Lisensi">
+        <Field v-slot="{ id }" :label="t('owner.branches.redeem.keyLabel')">
           <Input
             :id="id"
             v-model="licenseKey"
-            placeholder="RLY-XXXX-XXXX"
+            :placeholder="t('owner.branches.redeem.keyPlaceholder')"
             class="font-mono uppercase"
             required
           />
         </Field>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" @click="redeemOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="redeemOpen = false">
+            {{ t("owner.branches.redeem.cancel") }}
+          </Button>
           <Button type="submit" :disabled="redeemBusy">
-            {{ redeemBusy ? "Memverifikasi..." : "Aktifkan" }}
+            {{
+              redeemBusy ? t("owner.branches.redeem.verifying") : t("owner.branches.redeem.submit")
+            }}
           </Button>
         </div>
       </form>
@@ -244,14 +261,18 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
     <!-- Revoke Confirm -->
     <Dialog
       :open="revokeOpen"
-      title="Cabut Lisensi Cabang"
-      description="Fitur manajemen akan ditutup sementara hingga lisensi baru diaktifkan. Penjualan kasir tetap berjalan."
+      :title="t('owner.branches.revoke.title')"
+      :description="t('owner.branches.revoke.description')"
       @update:open="revokeOpen = $event"
     >
       <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="revokeOpen = false">Batal</Button>
+        <Button type="button" variant="outline" @click="revokeOpen = false">
+          {{ t("owner.branches.revoke.cancel") }}
+        </Button>
         <Button type="button" variant="destructive" :disabled="revokeBusy" @click="confirmRevoke">
-          {{ revokeBusy ? "Memproses..." : "Cabut Lisensi" }}
+          {{
+            revokeBusy ? t("owner.branches.revoke.processing") : t("owner.branches.revoke.confirm")
+          }}
         </Button>
       </div>
     </Dialog>

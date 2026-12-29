@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download, Eye, Printer, ReceiptText, Search } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
@@ -15,6 +16,7 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime, formatIDR } from "@/lib/utils";
 import type { Envelope, TransactionDTO } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 
@@ -49,7 +51,7 @@ async function loadTransactions() {
     const res = await auth.api<Envelope<TransactionDTO>>(`/transactions?${qs.toString()}`);
     transactions.value = res.data ?? [];
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat daftar transaksi.";
+    error.value = err instanceof ApiError ? err.message : t("owner.transactions.loadError");
   } finally {
     loading.value = false;
   }
@@ -75,7 +77,7 @@ function printReceipt() {
   if (!receiptHtml.value || typeof window === "undefined") return;
   const win = window.open("", "_blank", "width=380,height=640");
   if (!win) {
-    toast.error("Izinkan pop-up browser untuk mencetak struk.");
+    toast.error(t("owner.transactions.popupBlockedError"));
     return;
   }
   win.document.write(receiptHtml.value);
@@ -100,15 +102,15 @@ async function submitVoid() {
   try {
     const updated = await auth.api<TransactionDTO>(`/transactions/${selectedTxn.value.id}/void`, {
       method: "POST",
-      body: { reason: voidReason.value.trim() || "Void transaksi" },
+      body: { reason: voidReason.value.trim() || t("owner.transactions.void.defaultReason") },
     });
     selectedTxn.value = updated;
     voidOpen.value = false;
     voidReason.value = "";
-    toast.success(`Transaksi ${updated.invoiceNo} berhasil di-void.`);
+    toast.success(t("owner.transactions.void.success", { invoice: updated.invoiceNo }));
     await loadTransactions();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal void transaksi.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.transactions.void.error"));
   } finally {
     actionLoading.value = false;
   }
@@ -117,7 +119,7 @@ async function submitVoid() {
 async function submitRefund() {
   if (!selectedTxn.value) return;
   if (!refundReason.value.trim()) {
-    toast.error("Alasan refund wajib diisi.");
+    toast.error(t("owner.transactions.refund.reasonRequired"));
     return;
   }
   const items = Object.entries(refundQtyMap)
@@ -134,10 +136,10 @@ async function submitRefund() {
     });
     selectedTxn.value = updated;
     refundOpen.value = false;
-    toast.success(`Refund untuk ${updated.invoiceNo} berhasil diproses.`);
+    toast.success(t("owner.transactions.refund.success", { invoice: updated.invoiceNo }));
     await loadTransactions();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal memproses refund.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.transactions.refund.error"));
   } finally {
     actionLoading.value = false;
   }
@@ -153,9 +155,9 @@ async function exportExcel() {
     a.download = `transaksi-${new Date().toISOString().slice(0, 10)}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Data transaksi berhasil diekspor.");
+    toast.success(t("owner.transactions.exportSuccess"));
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal mengekspor transaksi.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.transactions.exportError"));
   }
 }
 
@@ -166,14 +168,16 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Riwayat Transaksi</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.transactions.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Lihat detail penjualan, cetak ulang struk, atau kelola void dan refund.
+          {{ t("owner.transactions.subtitle") }}
         </p>
       </div>
       <Button v-if="isAdmin" variant="outline" class="gap-1.5" @click="exportExcel">
         <Download class="h-4 w-4" />
-        Export Excel
+        {{ t("owner.transactions.exportExcel") }}
       </Button>
     </div>
 
@@ -182,7 +186,7 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
       <div class="flex-1 max-w-md">
         <Input
           v-model="search"
-          placeholder="Cari nomor invoice atau kasir..."
+          :placeholder="t('owner.transactions.searchPlaceholder')"
           @keydown.enter.prevent="loadTransactions"
         >
           <template #prefix>
@@ -190,14 +194,18 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           </template>
         </Input>
       </div>
-      <Select v-model="statusFilter" aria-label="Filter status">
-        <option value="">Semua Status</option>
-        <option value="completed">Selesai</option>
-        <option value="partially_refunded">Refund Sebagian</option>
-        <option value="refunded">Refund</option>
-        <option value="voided">Void</option>
+      <Select v-model="statusFilter" :aria-label="t('owner.transactions.statusFilterAria')">
+        <option value="">{{ t("owner.transactions.statusAll") }}</option>
+        <option value="completed">{{ t("owner.transactions.statusCompleted") }}</option>
+        <option value="partially_refunded">
+          {{ t("owner.transactions.statusPartiallyRefunded") }}
+        </option>
+        <option value="refunded">{{ t("owner.transactions.statusRefunded") }}</option>
+        <option value="voided">{{ t("owner.transactions.statusVoided") }}</option>
       </Select>
-      <Button variant="outline" @click="loadTransactions">Cari</Button>
+      <Button variant="outline" @click="loadTransactions">
+        {{ t("owner.transactions.searchButton") }}
+      </Button>
     </div>
 
     <Alert v-if="error" variant="destructive">
@@ -210,19 +218,23 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           class="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground"
         >
           <tr>
-            <th class="px-4 py-3 font-medium">Invoice</th>
-            <th class="px-4 py-3 font-medium">Waktu</th>
-            <th class="px-4 py-3 font-medium">Kasir</th>
-            <th class="px-4 py-3 font-medium">Metode</th>
-            <th class="px-4 py-3 font-medium text-right">Total</th>
-            <th class="px-4 py-3 font-medium">Status</th>
-            <th class="px-4 py-3 font-medium text-right">Aksi</th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.invoice") }}</th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.time") }}</th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.cashier") }}</th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.method") }}</th>
+            <th class="px-4 py-3 font-medium text-right">
+              {{ t("owner.transactions.table.total") }}
+            </th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.status") }}</th>
+            <th class="px-4 py-3 font-medium text-right">
+              {{ t("owner.transactions.table.actions") }}
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
           <tr v-if="loading">
             <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">
-              Memuat transaksi...
+              {{ t("owner.transactions.loading") }}
             </td>
           </tr>
           <tr v-else-if="transactions.length === 0">
@@ -230,8 +242,8 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
               <EmptyState
                 v-if="search.trim() || statusFilter"
                 :icon="Search"
-                title="Tidak ada transaksi yang cocok"
-                description="Ubah kata kunci pencarian atau reset filter status untuk melihat transaksi lain."
+                :title="t('owner.transactions.emptyFilteredTitle')"
+                :description="t('owner.transactions.emptyFilteredDescription')"
               >
                 <Button
                   variant="outline"
@@ -242,36 +254,36 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
                     loadTransactions();
                   "
                 >
-                  Reset Filter
+                  {{ t("owner.transactions.resetFilter") }}
                 </Button>
               </EmptyState>
               <EmptyState
                 v-else
                 :icon="ReceiptText"
-                title="Belum ada transaksi"
-                description="Transaksi dari kasir desktop akan muncul di sini setelah tersinkronisasi."
+                :title="t('owner.transactions.emptyTitle')"
+                :description="t('owner.transactions.emptyDescription')"
               />
             </td>
           </tr>
-          <tr v-for="t in transactions" :key="t.id" class="hover:bg-muted/30">
-            <td class="px-4 py-3 font-mono font-medium text-foreground">{{ t.invoiceNo }}</td>
+          <tr v-for="txn in transactions" :key="txn.id" class="hover:bg-muted/30">
+            <td class="px-4 py-3 font-mono font-medium text-foreground">{{ txn.invoiceNo }}</td>
             <td class="px-4 py-3 text-muted-foreground whitespace-nowrap">
-              {{ formatDateTime(t.createdAt) }}
+              {{ formatDateTime(txn.createdAt) }}
             </td>
-            <td class="px-4 py-3 text-foreground">{{ t.cashierName }}</td>
+            <td class="px-4 py-3 text-foreground">{{ txn.cashierName }}</td>
             <td class="px-4 py-3 uppercase text-xs font-mono text-muted-foreground">
-              {{ t.paymentMethod }}
+              {{ txn.paymentMethod }}
             </td>
             <td class="px-4 py-3 text-right font-mono font-semibold text-foreground">
-              {{ formatIDR(t.total) }}
+              {{ formatIDR(txn.total) }}
             </td>
             <td class="px-4 py-3">
-              <StatusBadge :status="t.status" />
+              <StatusBadge :status="txn.status" />
             </td>
             <td class="px-4 py-3 text-right">
-              <Button variant="ghost" size="sm" class="gap-1" @click="openDetail(t)">
+              <Button variant="ghost" size="sm" class="gap-1" @click="openDetail(txn)">
                 <Eye class="h-3.5 w-3.5" />
-                Detail
+                {{ t("owner.transactions.table.detail") }}
               </Button>
             </td>
           </tr>
@@ -282,14 +294,20 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
     <!-- Detail Modal -->
     <Dialog
       :open="detailOpen"
-      :title="selectedTxn ? `Transaksi ${selectedTxn.invoiceNo}` : 'Detail Transaksi'"
+      :title="
+        selectedTxn
+          ? t('owner.transactions.detail.titleWithInvoice', { invoice: selectedTxn.invoiceNo })
+          : t('owner.transactions.detail.titleFallback')
+      "
       class="max-w-2xl"
       @update:open="detailOpen = $event"
     >
       <div v-if="selectedTxn" class="space-y-4 text-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-muted/40 p-3">
           <div>
-            <p class="text-xs text-muted-foreground">Kasir · Metode</p>
+            <p class="text-xs text-muted-foreground">
+              {{ t("owner.transactions.detail.cashierMethod") }}
+            </p>
             <p class="font-medium text-foreground">
               {{ selectedTxn.cashierName }} ·
               <span class="uppercase">{{ selectedTxn.paymentMethod }}</span>
@@ -301,10 +319,10 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
         <table class="w-full text-xs border border-border rounded-sm overflow-hidden">
           <thead class="bg-muted/40 text-left text-muted-foreground">
             <tr>
-              <th class="px-3 py-2">Item</th>
-              <th class="px-3 py-2 text-right">Qty</th>
-              <th class="px-3 py-2 text-right">Harga</th>
-              <th class="px-3 py-2 text-right">Subtotal</th>
+              <th class="px-3 py-2">{{ t("owner.transactions.detail.item") }}</th>
+              <th class="px-3 py-2 text-right">{{ t("owner.transactions.detail.qty") }}</th>
+              <th class="px-3 py-2 text-right">{{ t("owner.transactions.detail.price") }}</th>
+              <th class="px-3 py-2 text-right">{{ t("owner.transactions.detail.subtotal") }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
@@ -312,7 +330,7 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
               <td class="px-3 py-2">
                 {{ item.productName }}
                 <span v-if="item.refundedQty > 0" class="ml-1 text-amber-600">
-                  (refund {{ item.refundedQty }})
+                  {{ t("owner.transactions.detail.refundCount", { qty: item.refundedQty }) }}
                 </span>
               </td>
               <td class="px-3 py-2 text-right font-mono">{{ item.qty }}</td>
@@ -324,28 +342,28 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
 
         <div class="space-y-1 text-xs ml-auto max-w-xs">
           <div class="flex justify-between text-muted-foreground">
-            <span>Subtotal</span>
+            <span>{{ t("owner.transactions.detail.subtotal") }}</span>
             <span class="font-mono">{{ formatIDR(selectedTxn.subtotal) }}</span>
           </div>
           <div v-if="selectedTxn.discountAmount > 0" class="flex justify-between text-emerald-700">
-            <span>Diskon</span>
+            <span>{{ t("owner.transactions.detail.discount") }}</span>
             <span class="font-mono">-{{ formatIDR(selectedTxn.discountAmount) }}</span>
           </div>
           <div v-if="selectedTxn.taxAmount > 0" class="flex justify-between text-muted-foreground">
-            <span>Pajak</span>
+            <span>{{ t("owner.transactions.detail.tax") }}</span>
             <span class="font-mono">{{ formatIDR(selectedTxn.taxAmount) }}</span>
           </div>
           <div
             v-if="selectedTxn.roundingDiscount > 0"
             class="flex justify-between text-emerald-700"
           >
-            <span>Pembulatan</span>
+            <span>{{ t("owner.transactions.detail.rounding") }}</span>
             <span class="font-mono">-{{ formatIDR(selectedTxn.roundingDiscount) }}</span>
           </div>
           <div
             class="flex justify-between text-sm font-bold text-foreground border-t border-border pt-1.5"
           >
-            <span>Total</span>
+            <span>{{ t("owner.transactions.detail.total") }}</span>
             <span class="font-mono">{{ formatIDR(selectedTxn.total) }}</span>
           </div>
         </div>
@@ -354,7 +372,9 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           v-if="selectedTxn.adjustments?.length"
           class="rounded-sm border border-border p-3 space-y-1.5"
         >
-          <p class="text-xs font-semibold uppercase text-muted-foreground">Riwayat Penyesuaian</p>
+          <p class="text-xs font-semibold uppercase text-muted-foreground">
+            {{ t("owner.transactions.detail.adjustmentsTitle") }}
+          </p>
           <div
             v-for="adj in selectedTxn.adjustments"
             :key="adj.id"
@@ -370,7 +390,7 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
 
         <div class="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
           <Button v-if="receiptHtml" variant="outline" class="gap-1.5" @click="printReceipt">
-            <Printer class="h-4 w-4" /> Cetak Struk
+            <Printer class="h-4 w-4" /> {{ t("owner.transactions.detail.printReceipt") }}
           </Button>
           <template
             v-if="
@@ -378,13 +398,15 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
               (selectedTxn.status === 'completed' || selectedTxn.status === 'partially_refunded')
             "
           >
-            <Button variant="outline" @click="openRefund">Refund</Button>
+            <Button variant="outline" @click="openRefund">
+              {{ t("owner.transactions.detail.refund") }}
+            </Button>
             <Button
               v-if="selectedTxn.status === 'completed'"
               variant="destructive"
               @click="voidOpen = true"
             >
-              Void
+              {{ t("owner.transactions.detail.void") }}
             </Button>
           </template>
         </div>
@@ -392,29 +414,49 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
     </Dialog>
 
     <!-- Void Dialog -->
-    <Dialog :open="voidOpen" title="Void Transaksi" @update:open="voidOpen = $event">
+    <Dialog
+      :open="voidOpen"
+      :title="t('owner.transactions.void.title')"
+      @update:open="voidOpen = $event"
+    >
       <form class="space-y-4" @submit.prevent="submitVoid">
         <p class="text-sm text-muted-foreground">
-          Void akan membatalkan transaksi ini dan mengembalikan stok produk ke inventaris.
+          {{ t("owner.transactions.void.description") }}
         </p>
-        <Field v-slot="{ id }" label="Alasan Void">
-          <Input :id="id" v-model="voidReason" required placeholder="Contoh: Salah input pesanan" />
+        <Field v-slot="{ id }" :label="t('owner.transactions.void.reasonLabel')">
+          <Input
+            :id="id"
+            v-model="voidReason"
+            required
+            :placeholder="t('owner.transactions.void.reasonPlaceholder')"
+          />
         </Field>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" @click="voidOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="voidOpen = false">
+            {{ t("owner.transactions.void.cancel") }}
+          </Button>
           <Button type="submit" variant="destructive" :disabled="actionLoading">
-            {{ actionLoading ? "Memproses..." : "Konfirmasi Void" }}
+            {{
+              actionLoading
+                ? t("owner.transactions.void.processing")
+                : t("owner.transactions.void.confirm")
+            }}
           </Button>
         </div>
       </form>
     </Dialog>
 
     <!-- Refund Dialog -->
-    <Dialog :open="refundOpen" title="Refund Transaksi" @update:open="refundOpen = $event">
+    <Dialog
+      :open="refundOpen"
+      :title="t('owner.transactions.refund.title')"
+      @update:open="refundOpen = $event"
+    >
       <form class="space-y-4" @submit.prevent="submitRefund">
         <p class="text-xs text-muted-foreground">
-          Biarkan semua qty 0 untuk <strong>refund penuh</strong>, atau isi jumlah item tertentu
-          untuk refund sebagian.
+          {{ t("owner.transactions.refund.descriptionPrefix") }}
+          <strong>{{ t("owner.transactions.refund.descriptionBold") }}</strong
+          >{{ t("owner.transactions.refund.descriptionSuffix") }}
         </p>
         <ul
           v-if="selectedTxn?.items?.length"
@@ -428,7 +470,11 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
             <div>
               <p class="font-medium text-foreground">{{ item.productName }}</p>
               <p class="text-muted-foreground">
-                Sisa bisa refund: {{ item.qty - item.refundedQty }}
+                {{
+                  t("owner.transactions.refund.remainingRefundable", {
+                    qty: item.qty - item.refundedQty,
+                  })
+                }}
               </p>
             </div>
             <Input
@@ -440,13 +486,24 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
             />
           </li>
         </ul>
-        <Field v-slot="{ id }" label="Alasan Refund">
-          <Input :id="id" v-model="refundReason" required placeholder="Contoh: Produk rusak" />
+        <Field v-slot="{ id }" :label="t('owner.transactions.refund.reasonLabel')">
+          <Input
+            :id="id"
+            v-model="refundReason"
+            required
+            :placeholder="t('owner.transactions.refund.reasonPlaceholder')"
+          />
         </Field>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" @click="refundOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="refundOpen = false">
+            {{ t("owner.transactions.refund.cancel") }}
+          </Button>
           <Button type="submit" :disabled="actionLoading">
-            {{ actionLoading ? "Memproses..." : "Proses Refund" }}
+            {{
+              actionLoading
+                ? t("owner.transactions.refund.processing")
+                : t("owner.transactions.refund.submit")
+            }}
           </Button>
         </div>
       </form>

@@ -36,6 +36,17 @@ export default defineConfig({
   },
   ssgOptions: {
     formatting: "none",
-    includedRoutes: () => ["/", "/pricing", "/download", "/signup", "/help"],
+    includedRoutes: () => [
+      "/",
+      "/pricing",
+      "/download",
+      "/signup",
+      "/help",
+      "/en",
+      "/en/pricing",
+      "/en/download",
+      "/en/signup",
+      "/en/help",
+    ],
   },
 });

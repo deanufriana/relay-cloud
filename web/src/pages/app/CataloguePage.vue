@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Pencil, Plus, Ruler, Tags, Trash2 } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
@@ -12,6 +13,7 @@ import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import type { CategoryDTO, Envelope, UnitDTO } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 
@@ -45,7 +47,7 @@ async function loadData() {
     categories.value = catRes.data ?? [];
     units.value = unitRes.data ?? [];
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat katalog.";
+    error.value = err instanceof ApiError ? err.message : t("owner.catalogue.loadError");
   } finally {
     loading.value = false;
   }
@@ -68,7 +70,7 @@ function openEdit(id: string, name: string) {
 async function saveItem() {
   const name = itemName.value.trim();
   if (!name) {
-    formError.value = "Nama wajib diisi.";
+    formError.value = t("owner.catalogue.form.nameRequired");
     return;
   }
   saving.value = true;
@@ -80,18 +82,26 @@ async function saveItem() {
         method: "PATCH",
         body: { name },
       });
-      toast.success(tab.value === "categories" ? "Kategori diperbarui." : "Satuan diperbarui.");
+      toast.success(
+        tab.value === "categories"
+          ? t("owner.catalogue.form.categoryUpdated")
+          : t("owner.catalogue.form.unitUpdated"),
+      );
     } else {
       await auth.api(base, {
         method: "POST",
         body: { name },
       });
-      toast.success(tab.value === "categories" ? "Kategori ditambahkan." : "Satuan ditambahkan.");
+      toast.success(
+        tab.value === "categories"
+          ? t("owner.catalogue.form.categoryAdded")
+          : t("owner.catalogue.form.unitAdded"),
+      );
     }
     modalOpen.value = false;
     await loadData();
   } catch (err) {
-    formError.value = err instanceof ApiError ? err.message : "Gagal menyimpan data.";
+    formError.value = err instanceof ApiError ? err.message : t("owner.catalogue.form.saveError");
   } finally {
     saving.value = false;
   }
@@ -103,11 +113,11 @@ async function confirmDelete() {
   const base = tab.value === "categories" ? "/categories" : "/units";
   try {
     await auth.api(`${base}/${deleteTarget.value.id}`, { method: "DELETE" });
-    toast.success("Data berhasil dihapus.");
+    toast.success(t("owner.catalogue.delete.success"));
     deleteTarget.value = null;
     await loadData();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal menghapus data.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.catalogue.delete.error"));
   } finally {
     deleting.value = false;
   }
@@ -120,14 +130,16 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Kategori &amp; Satuan</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.catalogue.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Kelompokkan produk agar pencarian dan laporan inventaris lebih rapi.
+          {{ t("owner.catalogue.subtitle") }}
         </p>
       </div>
       <Button v-if="canWrite" class="gap-1.5" @click="openCreate">
         <Plus class="h-4 w-4" />
-        {{ tab === "categories" ? "Tambah Kategori" : "Tambah Satuan" }}
+        {{ tab === "categories" ? t("owner.catalogue.addCategory") : t("owner.catalogue.addUnit") }}
       </Button>
     </div>
 
@@ -142,7 +154,7 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
         ]"
         @click="tab = 'categories'"
       >
-        Kategori ({{ categories.length }})
+        {{ t("owner.catalogue.tabCategories", { count: categories.length }) }}
       </button>
       <button
         type="button"
@@ -154,7 +166,7 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
         ]"
         @click="tab = 'units'"
       >
-        Satuan ({{ units.length }})
+        {{ t("owner.catalogue.tabUnits", { count: units.length }) }}
       </button>
     </div>
 
@@ -168,15 +180,19 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
           class="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground"
         >
           <tr>
-            <th class="px-4 py-3 font-medium">Nama</th>
-            <th v-if="tab === 'categories'" class="px-4 py-3 font-medium">Slug</th>
-            <th v-if="canWrite" class="px-4 py-3 font-medium text-right">Aksi</th>
+            <th class="px-4 py-3 font-medium">{{ t("owner.catalogue.table.name") }}</th>
+            <th v-if="tab === 'categories'" class="px-4 py-3 font-medium">
+              {{ t("owner.catalogue.table.slug") }}
+            </th>
+            <th v-if="canWrite" class="px-4 py-3 font-medium text-right">
+              {{ t("owner.catalogue.table.actions") }}
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
           <tr v-if="loading">
             <td :colspan="canWrite ? 3 : 2" class="px-4 py-8 text-center text-muted-foreground">
-              Memuat data...
+              {{ t("owner.catalogue.loading") }}
             </td>
           </tr>
           <template v-else-if="tab === 'categories'">
@@ -185,12 +201,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                 <EmptyState
                   compact
                   :icon="Tags"
-                  title="Belum ada kategori"
-                  description="Buat kategori untuk mengelompokkan produk di kasir dan laporan."
+                  :title="t('owner.catalogue.emptyCategoriesTitle')"
+                  :description="t('owner.catalogue.emptyCategoriesDescription')"
                 >
                   <Button v-if="canWrite" size="sm" @click="openCreate">
                     <Plus class="size-3.5" />
-                    Tambah Kategori
+                    {{ t("owner.catalogue.addCategory") }}
                   </Button>
                 </EmptyState>
               </td>
@@ -219,12 +235,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                 <EmptyState
                   compact
                   :icon="Ruler"
-                  title="Belum ada satuan"
-                  description="Tambahkan satuan seperti pcs, kg, atau dus untuk produk Anda."
+                  :title="t('owner.catalogue.emptyUnitsTitle')"
+                  :description="t('owner.catalogue.emptyUnitsDescription')"
                 >
                   <Button v-if="canWrite" size="sm" @click="openCreate">
                     <Plus class="size-3.5" />
-                    Tambah Satuan
+                    {{ t("owner.catalogue.addUnit") }}
                   </Button>
                 </EmptyState>
               </td>
@@ -256,11 +272,11 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
       :title="
         editingId
           ? tab === 'categories'
-            ? 'Edit Kategori'
-            : 'Edit Satuan'
+            ? t('owner.catalogue.form.editCategoryTitle')
+            : t('owner.catalogue.form.editUnitTitle')
           : tab === 'categories'
-            ? 'Tambah Kategori'
-            : 'Tambah Satuan'
+            ? t('owner.catalogue.form.addCategoryTitle')
+            : t('owner.catalogue.form.addUnitTitle')
       "
       @update:open="modalOpen = $event"
     >
@@ -268,13 +284,20 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
         <Alert v-if="formError" variant="destructive">
           {{ formError }}
         </Alert>
-        <Field v-slot="{ id }" label="Nama">
-          <Input :id="id" v-model="itemName" required placeholder="Contoh: Kopi / Pcs" />
+        <Field v-slot="{ id }" :label="t('owner.catalogue.form.nameLabel')">
+          <Input
+            :id="id"
+            v-model="itemName"
+            required
+            :placeholder="t('owner.catalogue.form.namePlaceholder')"
+          />
         </Field>
         <div class="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" @click="modalOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="modalOpen = false">
+            {{ t("owner.catalogue.form.cancel") }}
+          </Button>
           <Button type="submit" :disabled="saving">
-            {{ saving ? "Menyimpan..." : "Simpan" }}
+            {{ saving ? t("owner.catalogue.form.saving") : t("owner.catalogue.form.save") }}
           </Button>
         </div>
       </form>
@@ -283,14 +306,18 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
     <!-- Delete Confirm -->
     <Dialog
       :open="Boolean(deleteTarget)"
-      title="Hapus Data"
-      :description="`Yakin ingin menghapus '${deleteTarget?.name ?? ''}'?`"
+      :title="t('owner.catalogue.delete.title')"
+      :description="t('owner.catalogue.delete.description', { name: deleteTarget?.name ?? '' })"
       @update:open="if (!$event) deleteTarget = null;"
     >
       <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="deleteTarget = null">Batal</Button>
+        <Button type="button" variant="outline" @click="deleteTarget = null">
+          {{ t("owner.catalogue.delete.cancel") }}
+        </Button>
         <Button type="button" variant="destructive" :disabled="deleting" @click="confirmDelete">
-          {{ deleting ? "Menghapus..." : "Hapus" }}
+          {{
+            deleting ? t("owner.catalogue.delete.deleting") : t("owner.catalogue.delete.confirm")
+          }}
         </Button>
       </div>
     </Dialog>

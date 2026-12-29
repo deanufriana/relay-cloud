@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { Check, Copy, Info, Laptop, Monitor, Terminal } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+
+const { t } = useI18n();
 
 const activeTab = ref<"macos" | "windows">("macos");
 const copied = ref(false);
@@ -52,11 +55,10 @@ async function copyCommand() {
     <div class="mx-auto max-w-2xl">
       <div class="text-center space-y-2">
         <h2 class="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">
-          Panduan Instalasi
+          {{ t("marketing.installation.title") }}
         </h2>
         <p class="text-sm md:text-base text-muted-foreground">
-          Ikuti langkah singkat berikut sesuai sistem operasi perangkat Anda agar Tunaique berjalan
-          lancar sejak pertama kali dibuka.
+          {{ t("marketing.installation.subtitle") }}
         </p>
       </div>
 
@@ -65,16 +67,16 @@ async function copyCommand() {
           <Info class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
         </template>
         <p class="text-sm leading-relaxed text-foreground">
-          <strong class="font-semibold">Tenang, aplikasi ini aman digunakan.</strong>
-          Peringatan keamanan hanya muncul pada pembukaan pertama karena installer saat ini belum
-          menggunakan sertifikat <em>code-signing</em> Apple atau Microsoft—bukan karena aplikasi
-          rusak atau berbahaya.
+          <strong class="font-semibold">{{ t("marketing.installation.alertStrong") }}</strong>
+          {{ t("marketing.installation.alertBefore") }}
+          <em>{{ t("marketing.installation.alertEm") }}</em>
+          {{ t("marketing.installation.alertAfter") }}
         </p>
       </Alert>
 
       <TabsRoot v-model="activeTab" class="mt-6">
         <TabsList
-          aria-label="Pilih sistem operasi"
+          :aria-label="t('marketing.installation.osAria')"
           class="grid grid-cols-2 rounded-sm border border-border bg-muted/40 p-0.5 text-sm font-medium"
         >
           <TabsTrigger
@@ -106,19 +108,21 @@ async function copyCommand() {
                 >1</span
               >
               <div class="min-w-0 space-y-1 text-sm leading-relaxed">
-                <p class="font-semibold text-foreground">Unduh dan pasang aplikasi</p>
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.macos.step1Title") }}
+                </p>
                 <p class="text-muted-foreground">
-                  Unduh file
+                  {{ t("marketing.installation.macos.step1Part1") }}
                   <code
                     class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
                     >.dmg</code
                   >
-                  dari rilis terbaru, buka file tersebut, lalu seret
+                  {{ t("marketing.installation.macos.step1Part2") }}
                   <code
                     class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
                     >Tunaique.app</code
                   >
-                  ke dalam folder
+                  {{ t("marketing.installation.macos.step1Part3") }}
                   <code
                     class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
                     >Applications</code
@@ -135,12 +139,14 @@ async function copyCommand() {
               >
               <div class="min-w-0 space-y-1 text-sm leading-relaxed">
                 <p class="font-semibold text-foreground">
-                  Jika muncul peringatan "Tunaique is damaged and can't be opened"
+                  {{ t("marketing.installation.macos.step2Title") }}
                 </p>
                 <p class="text-muted-foreground">
-                  Pesan ini disebabkan oleh atribut karantina <em>Gatekeeper</em> pada macOS untuk
-                  aplikasi unduhan yang belum ditandatangani (<em>unsigned</em>). Aplikasinya tidak
-                  rusak dan dapat langsung dijalankan setelah langkah berikutnya.
+                  {{ t("marketing.installation.macos.step2Part1") }}
+                  <em>{{ t("marketing.installation.macos.step2Em1") }}</em>
+                  {{ t("marketing.installation.macos.step2Part2")
+                  }}<em>{{ t("marketing.installation.macos.step2Em2") }}</em
+                  >{{ t("marketing.installation.macos.step2Part3") }}
                 </p>
               </div>
             </li>
@@ -154,10 +160,10 @@ async function copyCommand() {
               <div class="min-w-0 flex-1 space-y-3 text-sm leading-relaxed">
                 <div class="space-y-1">
                   <p class="font-semibold text-foreground">
-                    Jalankan perintah satu kali melalui Terminal
+                    {{ t("marketing.installation.macos.step3Title") }}
                   </p>
                   <p class="text-muted-foreground">
-                    Salin perintah di bawah ini untuk menghapus tanda karantina dari macOS:
+                    {{ t("marketing.installation.macos.step3Desc") }}
                   </p>
                 </div>
 
@@ -176,8 +182,8 @@ async function copyCommand() {
                     class="shrink-0 bg-background"
                     :aria-label="
                       copied
-                        ? 'Perintah Terminal telah disalin'
-                        : 'Salin perintah Terminal ke clipboard'
+                        ? t('marketing.installation.macos.copiedAria')
+                        : t('marketing.installation.macos.copyAria')
                     "
                     @click="copyCommand"
                   >
@@ -187,38 +193,51 @@ async function copyCommand() {
                       aria-hidden="true"
                     />
                     <Copy v-else class="size-3.5" aria-hidden="true" />
-                    <span>{{ copied ? "Tersalin!" : "Salin" }}</span>
+                    <span>{{
+                      copied
+                        ? t("marketing.installation.macos.copied")
+                        : t("marketing.installation.macos.copy")
+                    }}</span>
                   </Button>
                 </div>
                 <span class="sr-only" aria-live="polite">
-                  {{ copied ? "Perintah Terminal berhasil disalin ke clipboard." : "" }}
+                  {{ copied ? t("marketing.installation.macos.copiedLive") : "" }}
                 </span>
 
                 <p
                   class="rounded-sm bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-muted-foreground"
                 >
-                  <strong class="font-medium text-foreground">Tips membuka Terminal:</strong>
-                  Tekan
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.macos.tipStrong")
+                  }}</strong>
+                  {{ t("marketing.installation.macos.tipPart1") }}
                   <kbd
                     class="inline-flex items-center justify-center rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] leading-none text-foreground align-middle"
                     >Cmd + Space</kbd
-                  >, ketik <code class="font-mono text-foreground">Terminal</code>, lalu tekan
+                  >{{ t("marketing.installation.macos.tipPart2") }}
+                  <code class="font-mono text-foreground">Terminal</code
+                  >{{ t("marketing.installation.macos.tipPart3") }}
                   <kbd
                     class="inline-flex items-center justify-center rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] leading-none text-foreground align-middle"
                     >Enter</kbd
-                  >. Tempel (<em>paste</em>) perintah di atas, tekan
+                  >{{ t("marketing.installation.macos.tipPart4")
+                  }}<em>{{ t("marketing.installation.macos.tipEm") }}</em
+                  >{{ t("marketing.installation.macos.tipPart5") }}
                   <kbd
                     class="inline-flex items-center justify-center rounded-xs border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] leading-none text-foreground align-middle"
                     >Enter</kbd
-                  >, lalu buka Tunaique dari folder <strong>Applications</strong> seperti biasa.
+                  >{{ t("marketing.installation.macos.tipPart6") }}
+                  <strong>{{ t("marketing.installation.macos.tipFolder") }}</strong>
+                  {{ t("marketing.installation.macos.tipPart7") }}
                 </p>
               </div>
             </li>
           </ol>
 
           <p class="mt-5 pt-4 border-t border-border text-xs text-muted-foreground">
-            Langkah ini hanya perlu dilakukan <strong>satu kali</strong> saat instalasi awal.
-            Pembaruan otomatis di dalam aplikasi berikutnya tidak akan memerlukannya lagi.
+            {{ t("marketing.installation.macos.notePart1") }}
+            <strong>{{ t("marketing.installation.macos.noteStrong") }}</strong>
+            {{ t("marketing.installation.macos.notePart2") }}
           </p>
         </TabsContent>
 
@@ -235,17 +254,20 @@ async function copyCommand() {
                 >1</span
               >
               <div class="min-w-0 space-y-1 text-sm leading-relaxed">
-                <p class="font-semibold text-foreground">Unduh dan jalankan installer</p>
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.windows.step1Title") }}
+                </p>
                 <p class="text-muted-foreground">
-                  Unduh installer Windows (<code
+                  {{ t("marketing.installation.windows.step1Part1")
+                  }}<code
                     class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
                     >.exe</code
                   >
-                  atau
+                  {{ t("marketing.installation.windows.step1Or") }}
                   <code
                     class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
                     >.msi</code
-                  >), lalu klik dua kali untuk mulai memasang.
+                  >{{ t("marketing.installation.windows.step1Part2") }}
                 </p>
               </div>
             </li>
@@ -258,11 +280,16 @@ async function copyCommand() {
               >
               <div class="min-w-0 space-y-1 text-sm leading-relaxed">
                 <p class="font-semibold text-foreground">
-                  Jika browser memperingatkan file jarang diunduh
+                  {{ t("marketing.installation.windows.step2Title") }}
                 </p>
                 <p class="text-muted-foreground">
-                  Pilih opsi <strong class="font-medium text-foreground">Keep</strong> (atau
-                  <em>Simpan</em>) agar browser tetap menyelesaikan unduhan installer Tunaique.
+                  {{ t("marketing.installation.windows.step2Part1") }}
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.windows.step2Strong")
+                  }}</strong>
+                  {{ t("marketing.installation.windows.step2Part2") }}
+                  <em>{{ t("marketing.installation.windows.step2Em") }}</em
+                  >{{ t("marketing.installation.windows.step2Part3") }}
                 </p>
               </div>
             </li>
@@ -274,20 +301,27 @@ async function copyCommand() {
                 >3</span
               >
               <div class="min-w-0 space-y-1 text-sm leading-relaxed">
-                <p class="font-semibold text-foreground">Jika muncul "Windows protected your PC"</p>
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.windows.step3Title") }}
+                </p>
                 <p class="text-muted-foreground">
-                  Pada jendela Windows Defender SmartScreen, klik
-                  <strong class="font-medium text-foreground">More info</strong>, lalu klik tombol
-                  <strong class="font-medium text-foreground">Run anyway</strong> untuk melanjutkan
-                  instalasi.
+                  {{ t("marketing.installation.windows.step3Part1") }}
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.windows.step3Strong1")
+                  }}</strong>{{ t("marketing.installation.windows.step3Part2") }}
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.windows.step3Strong2")
+                  }}</strong>
+                  {{ t("marketing.installation.windows.step3Part3") }}
                 </p>
               </div>
             </li>
           </ol>
 
           <p class="mt-5 pt-4 border-t border-border text-xs text-muted-foreground">
-            Langkah ini hanya perlu dilakukan <strong>satu kali</strong> saat instalasi awal.
-            Setelah terpasang, Tunaique dapat dibuka langsung seperti aplikasi biasa.
+            {{ t("marketing.installation.windows.notePart1") }}
+            <strong>{{ t("marketing.installation.windows.noteStrong") }}</strong>
+            {{ t("marketing.installation.windows.notePart2") }}
           </p>
         </TabsContent>
       </TabsRoot>

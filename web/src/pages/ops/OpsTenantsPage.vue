@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { watchDebounced } from "@vueuse/core";
 import { Plus, Search, SlidersHorizontal, Store } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
@@ -17,8 +18,16 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { Envelope, TenantSummary } from "@/lib/types";
 
+const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const toast = useToastStore();
+
+const filterChips = computed(() => [
+  { id: "all" as const, label: t("ops.tenants.chipAll") },
+  { id: "online" as const, label: t("ops.tenants.chipOnline") },
+  { id: "perpetual" as const, label: t("ops.tenants.chipPerpetual") },
+  { id: "attention" as const, label: t("ops.tenants.chipAttention") },
+]);
 
 const tenants = ref<TenantSummary[]>([]);
 const search = ref("");
@@ -78,7 +87,7 @@ async function loadTenants() {
     tenants.value = res.data ?? [];
   } catch (err) {
     if (seq !== loadSeq) return;
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat daftar tenant.";
+    error.value = err instanceof ApiError ? err.message : t("ops.tenants.loadError");
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -119,10 +128,10 @@ async function createTenant() {
     createForm.username = "";
     createForm.email = "";
     createForm.password = "";
-    toast.success("Toko baru berhasil dibuat.");
+    toast.success(t("ops.tenants.createSuccess"));
     await loadTenants();
   } catch (err) {
-    createError.value = err instanceof ApiError ? err.message : "Gagal membuat toko manual.";
+    createError.value = err instanceof ApiError ? err.message : t("ops.tenants.createError");
   } finally {
     creating.value = false;
   }
@@ -143,34 +152,31 @@ onMounted(loadTenants);
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Tenants &amp; Stores</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("ops.tenants.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Direktori seluruh tenant Tunaique, status lisensi, dan kuota terminal.
+          {{ t("ops.tenants.subtitle") }}
         </p>
       </div>
       <Button @click="createOpen = true">
         <Plus class="h-4 w-4" />
-        Buat Toko Manual
+        {{ t("ops.tenants.createButton") }}
       </Button>
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="max-w-sm w-full">
-        <Input v-model="search" placeholder="Cari nama toko atau owner..." />
+        <Input v-model="search" :placeholder="t('ops.tenants.searchPlaceholder')" />
       </div>
 
       <div
         class="flex flex-wrap items-center gap-1.5"
         role="group"
-        aria-label="Filter status lisensi"
+        :aria-label="t('ops.tenants.filterAriaLabel')"
       >
         <button
-          v-for="chip in [
-            { id: 'all', label: 'Semua' },
-            { id: 'online', label: 'Online' },
-            { id: 'perpetual', label: 'Perpetual' },
-            { id: 'attention', label: 'Grace / Expired' },
-          ] as const"
+          v-for="chip in filterChips"
           :key="chip.id"
           type="button"
           :aria-pressed="filterChip === chip.id"
@@ -197,13 +203,13 @@ onMounted(loadTenants);
           class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
         >
           <tr>
-            <th class="px-5 py-3">Nama Toko</th>
-            <th class="px-5 py-3">Owner</th>
-            <th class="px-5 py-3">Mode</th>
-            <th class="px-5 py-3">Status Lisensi</th>
-            <th class="px-5 py-3 text-center">Seats</th>
-            <th class="px-5 py-3">Sinkron Terakhir</th>
-            <th class="px-5 py-3 text-right">Aksi</th>
+            <th class="px-5 py-3">{{ t("ops.tenants.colStoreName") }}</th>
+            <th class="px-5 py-3">{{ t("ops.tenants.colOwner") }}</th>
+            <th class="px-5 py-3">{{ t("ops.tenants.colMode") }}</th>
+            <th class="px-5 py-3">{{ t("ops.tenants.colLicenseStatus") }}</th>
+            <th class="px-5 py-3 text-center">{{ t("ops.tenants.colSeats") }}</th>
+            <th class="px-5 py-3">{{ t("ops.tenants.colLastSync") }}</th>
+            <th class="px-5 py-3 text-right">{{ t("ops.tenants.colActions") }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
@@ -219,8 +225,8 @@ onMounted(loadTenants);
               <EmptyState
                 v-if="search || filterChip !== 'all'"
                 :icon="Search"
-                title="Tidak ada tenant yang cocok"
-                description="Ubah kata kunci pencarian atau reset filter untuk melihat semua tenant."
+                :title="t('ops.tenants.emptyFilteredTitle')"
+                :description="t('ops.tenants.emptyFilteredDesc')"
               >
                 <Button
                   variant="outline"
@@ -230,55 +236,55 @@ onMounted(loadTenants);
                     filterChip = 'all';
                   "
                 >
-                  Reset Filter
+                  {{ t("ops.tenants.resetFilter") }}
                 </Button>
               </EmptyState>
               <EmptyState
                 v-else
                 :icon="Store"
-                title="Belum ada tenant terdaftar"
-                description="Buat toko baru secara manual untuk mulai mengelola tenant dan lisensi."
+                :title="t('ops.tenants.emptyTitle')"
+                :description="t('ops.tenants.emptyDesc')"
               >
                 <Button size="sm" @click="createOpen = true">
                   <Plus class="size-3.5" />
-                  Buat Toko Manual
+                  {{ t("ops.tenants.createButton") }}
                 </Button>
               </EmptyState>
             </td>
           </tr>
-          <tr v-for="t in filteredTenants" :key="t.id">
+          <tr v-for="tenant in filteredTenants" :key="tenant.id">
             <td class="px-5 py-3.5">
-              <p class="font-medium text-foreground">{{ t.name }}</p>
-              <p class="text-xs text-muted-foreground">{{ t.city || "—" }}</p>
+              <p class="font-medium text-foreground">{{ tenant.name }}</p>
+              <p class="text-xs text-muted-foreground">{{ tenant.city || "—" }}</p>
             </td>
             <td class="px-5 py-3.5">
-              <p class="text-sm text-foreground">{{ t.owner.fullName }}</p>
-              <p class="text-xs font-mono text-muted-foreground">{{ t.owner.email }}</p>
+              <p class="text-sm text-foreground">{{ tenant.owner.fullName }}</p>
+              <p class="text-xs font-mono text-muted-foreground">{{ tenant.owner.email }}</p>
             </td>
             <td class="px-5 py-3.5 uppercase font-mono text-xs text-foreground">
-              {{ t.license.mode }}
+              {{ tenant.license.mode }}
             </td>
             <td class="px-5 py-3.5">
               <StatusBadge
                 :status="
-                  t.license.perpetual
+                  tenant.license.perpetual
                     ? 'perpetual'
-                    : t.license.accessStatus === 'offline_floor'
+                    : tenant.license.accessStatus === 'offline_floor'
                       ? 'floor'
-                      : t.license.state
+                      : tenant.license.state
                 "
               />
             </td>
             <td class="px-5 py-3.5 text-center font-mono text-xs tabular-nums">
-              {{ t.license.activeSeats }} / {{ t.license.deviceSeats }}
+              {{ tenant.license.activeSeats }} / {{ tenant.license.deviceSeats }}
             </td>
             <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">
-              {{ formatDateTime(t.devices.lastSeenAt) }}
+              {{ formatDateTime(tenant.devices.lastSeenAt) }}
             </td>
             <td class="px-5 py-3.5 text-right">
-              <Button variant="outline" size="sm" @click="openDrawer(t)">
+              <Button variant="outline" size="sm" @click="openDrawer(tenant)">
                 <SlidersHorizontal class="h-3.5 w-3.5" />
-                Kelola Lisensi
+                {{ t("ops.tenants.manageLicense") }}
               </Button>
             </td>
           </tr>
@@ -290,46 +296,64 @@ onMounted(loadTenants);
 
     <Dialog
       v-model:open="createOpen"
-      title="Buat Toko Manual"
-      description="Provisioning tenant baru beserta akun owner untuk klien offline atau enterprise."
+      :title="t('ops.tenants.dialogTitle')"
+      :description="t('ops.tenants.dialogDesc')"
     >
       <form class="space-y-4" @submit.prevent="createTenant">
         <Alert v-if="createError" variant="destructive">
           {{ createError }}
         </Alert>
-        <Field v-slot="{ id }" label="Nama Toko *">
-          <Input :id="id" v-model="createForm.storeName" required placeholder="Toko Contoh" />
+        <Field v-slot="{ id }" :label="t('ops.tenants.fieldStoreName')">
+          <Input
+            :id="id"
+            v-model="createForm.storeName"
+            required
+            :placeholder="t('ops.tenants.placeholderStoreName')"
+          />
         </Field>
         <div class="grid grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Kota">
-            <Input :id="id" v-model="createForm.city" placeholder="Jakarta" />
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldCity')">
+            <Input
+              :id="id"
+              v-model="createForm.city"
+              :placeholder="t('ops.tenants.placeholderCity')"
+            />
           </Field>
-          <Field v-slot="{ id }" label="Provinsi">
-            <Input :id="id" v-model="createForm.province" placeholder="DKI Jakarta" />
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldProvince')">
+            <Input
+              :id="id"
+              v-model="createForm.province"
+              :placeholder="t('ops.tenants.placeholderProvince')"
+            />
           </Field>
         </div>
-        <Field v-slot="{ id }" label="Nama Owner *">
-          <Input :id="id" v-model="createForm.fullName" required placeholder="Pemilik Toko" />
+        <Field v-slot="{ id }" :label="t('ops.tenants.fieldOwnerName')">
+          <Input
+            :id="id"
+            v-model="createForm.fullName"
+            required
+            :placeholder="t('ops.tenants.placeholderOwnerName')"
+          />
         </Field>
         <div class="grid grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Username *">
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldUsername')">
             <Input :id="id" v-model="createForm.username" required />
           </Field>
-          <Field v-slot="{ id }" label="Email *">
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldEmail')">
             <Input :id="id" v-model="createForm.email" type="email" required />
           </Field>
         </div>
-        <Field v-slot="{ id }" label="Password Awal *">
+        <Field v-slot="{ id }" :label="t('ops.tenants.fieldInitialPassword')">
           <Input :id="id" v-model="createForm.password" type="password" required />
         </Field>
         <div class="grid grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Mode Lisensi">
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldLicenseMode')">
             <Select :id="id" v-model="createForm.mode" variant="muted" class="w-full">
-              <option value="offline">Offline (Perpetual)</option>
-              <option value="online">Online (Subscription)</option>
+              <option value="offline">{{ t("ops.tenants.optionOffline") }}</option>
+              <option value="online">{{ t("ops.tenants.optionOnline") }}</option>
             </Select>
           </Field>
-          <Field v-slot="{ id }" label="Device Seats">
+          <Field v-slot="{ id }" :label="t('ops.tenants.fieldDeviceSeats')">
             <Input
               :id="id"
               v-model="createForm.deviceSeats"
@@ -341,9 +365,11 @@ onMounted(loadTenants);
           </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" @click="createOpen = false">Batal</Button>
+          <Button variant="outline" @click="createOpen = false">
+            {{ t("ops.tenants.cancel") }}
+          </Button>
           <Button type="submit" :disabled="creating">
-            {{ creating ? "Membuat..." : "Buat Toko" }}
+            {{ creating ? t("ops.tenants.creating") : t("ops.tenants.createSubmit") }}
           </Button>
         </div>
       </form>

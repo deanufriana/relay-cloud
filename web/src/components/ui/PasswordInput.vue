@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ref, useSlots } from "vue";
 import { Eye, EyeOff } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import { cn } from "@/lib/utils";
+
+const { t } = useI18n();
 
 defineOptions({
   inheritAttrs: false,
@@ -66,7 +69,7 @@ function onInput(event: Event) {
     />
     <button
       type="button"
-      :aria-label="visible ? 'Sembunyikan password' : 'Tampilkan password'"
+      :aria-label="visible ? t('common.password.hide') : t('common.password.show')"
       class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
       @click="visible = !visible"
     >

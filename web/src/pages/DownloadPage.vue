@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Download, Monitor, Laptop, AlertCircle } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
@@ -9,6 +10,8 @@ import { isMockMode } from "@/lib/api";
 import { fetchLatestReleaseManifest } from "@/lib/releases";
 import type { UpdateManifest } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
+
+const { t } = useI18n();
 
 const loading = ref(true);
 const manifest = ref<UpdateManifest | null>(null);
@@ -48,14 +51,14 @@ const platforms = computed(() => {
     {
       id: "windows",
       name: "Windows",
-      subtitle: "Windows 10 / 11 (64-bit)",
+      subtitle: t("marketing.download.windowsSubtitle"),
       icon: Monitor,
       url: findUrl(["windows", "win32", "x86_64-pc-windows"]),
     },
     {
       id: "macos",
       name: "macOS",
-      subtitle: "Apple Silicon & Intel",
+      subtitle: t("marketing.download.macosSubtitle"),
       icon: Laptop,
       url: findUrl(["darwin", "macos", "apple"]),
     },
@@ -69,17 +72,16 @@ const platforms = computed(() => {
       <div class="mx-auto max-w-4xl px-4 md:px-6">
         <div class="text-center max-w-2xl mx-auto">
           <h1 class="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
-            Unduh Tunaique Desktop
+            {{ t("marketing.download.title") }}
           </h1>
           <p class="mt-3 text-muted-foreground">
-            Aplikasi kasir native berkecepatan tinggi dengan SQLite lokal, pintasan keyboard, dan
-            dukungan printer thermal 58/80mm.
+            {{ t("marketing.download.subtitle") }}
           </p>
           <p
             v-if="manifest?.version"
             class="mt-4 inline-flex items-center gap-2 rounded-full bg-primary-soft px-3 py-1 text-xs font-mono font-medium text-primary"
           >
-            Versi terbaru: v{{ manifest.version }}
+            {{ t("marketing.download.latestVersion", { version: manifest.version }) }}
             <span v-if="manifest.pub_date" class="text-muted-foreground">
               · {{ formatDateTime(manifest.pub_date) }}
             </span>
@@ -92,8 +94,7 @@ const platforms = computed(() => {
         >
           <AlertCircle class="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
           <p>
-            Rilis otomatis belum tersedia saat ini. Hubungi tim dukungan kami untuk tautan installer
-            terbaru.
+            {{ t("marketing.download.unavailable") }}
           </p>
         </div>
 
@@ -118,23 +119,27 @@ const platforms = computed(() => {
             <a v-if="platform.url && !loading" :href="platform.url" class="block">
               <Button class="w-full">
                 <Download class="h-4 w-4" />
-                Unduh {{ platform.name }}
+                {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}
               </Button>
             </a>
             <a v-else :href="`mailto:${brand.supportEmail}`" class="block">
               <Button variant="outline" class="w-full" :disabled="loading">
-                {{ loading ? "Memeriksa rilis..." : "Minta Installer" }}
+                {{
+                  loading
+                    ? t("marketing.download.checkingRelease")
+                    : t("marketing.download.requestInstaller")
+                }}
               </Button>
             </a>
           </div>
         </div>
 
         <p class="mt-5 text-center text-xs text-muted-foreground">
-          Mengalami kendala saat membuka aplikasi?
+          {{ t("marketing.download.troubleOpening") }}
           <a
             href="#panduan-instalasi"
             class="font-medium text-primary underline-offset-4 hover:underline"
-            >Lihat panduan instalasi</a
+            >{{ t("marketing.download.viewGuide") }}</a
           >
         </p>
 

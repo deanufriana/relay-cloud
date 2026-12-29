@@ -2,27 +2,33 @@
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Menu, X } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import Button from "@/components/ui/Button.vue";
+import LocaleToggle from "@/components/ui/LocaleToggle.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { brand } from "@/config/brand";
+import { localizePath, type AppLocale } from "@/i18n";
 import { useAuthStore } from "@/stores/auth";
 
+const { locale, t } = useI18n();
 const auth = useAuthStore();
 const mounted = ref(false);
 onMounted(() => {
   mounted.value = true;
 });
 const isLoggedIn = computed(() => mounted.value && auth.isAuthenticated && auth.canAccessConsole);
+const activeLocale = computed<AppLocale>(() => (locale.value === "en" ? "en" : "id"));
+const lp = (path: string) => localizePath(path, activeLocale.value);
 
 const mobileMenuOpen = ref(false);
 
-const navLinks = [
-  { label: "Fitur", to: "/#features" },
-  { label: "Harga", to: "/pricing" },
-  { label: "Unduh", to: "/download" },
-  { label: "Bantuan", to: "/help" },
-];
+const navLinks = computed(() => [
+  { label: t("common.nav.features"), to: lp("/#features") },
+  { label: t("common.nav.pricing"), to: lp("/pricing") },
+  { label: t("common.nav.download"), to: lp("/download") },
+  { label: t("common.nav.help"), to: lp("/help") },
+]);
 </script>
 
 <template>
@@ -32,13 +38,13 @@ const navLinks = [
     >
       <div class="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
         <RouterLink
-          to="/"
+          :to="lp('/')"
           class="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
         >
           <BrandLogo />
         </RouterLink>
 
-        <nav aria-label="Navigasi utama" class="hidden md:flex items-center gap-6">
+        <nav :aria-label="t('common.nav.mainAria')" class="hidden md:flex items-center gap-6">
           <RouterLink
             v-for="link in navLinks"
             :key="link.to"
@@ -50,30 +56,35 @@ const navLinks = [
         </nav>
 
         <div class="flex items-center gap-2">
+          <LocaleToggle />
           <ThemeToggle />
           <template v-if="isLoggedIn">
             <RouterLink :to="auth.defaultAppRoute">
-              <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4"> Buka Console </Button>
+              <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4">
+                {{ t("common.nav.openConsole") }}
+              </Button>
             </RouterLink>
           </template>
           <template v-else>
             <RouterLink
-              to="/login"
+              :to="lp('/login')"
               class="hidden sm:inline-flex items-center px-3 h-9 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              Masuk
+              {{ t("common.nav.login") }}
             </RouterLink>
-            <RouterLink to="/signup">
+            <RouterLink :to="lp('/signup')">
               <Button size="sm" class="h-10 md:h-9 px-3.5 md:px-4">
-                <span class="hidden sm:inline">Coba Gratis 30 Hari</span>
-                <span class="sm:hidden">Coba</span>
+                <span class="hidden sm:inline">{{ t("common.nav.tryFree30Days") }}</span>
+                <span class="sm:hidden">{{ t("common.nav.tryShort") }}</span>
               </Button>
             </RouterLink>
           </template>
           <button
             type="button"
             class="inline-flex md:hidden h-11 w-11 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-            :aria-label="mobileMenuOpen ? 'Tutup menu' : 'Buka menu'"
+            :aria-label="
+              mobileMenuOpen ? t('common.actions.closeMenu') : t('common.actions.openMenu')
+            "
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
             <X v-if="mobileMenuOpen" class="h-5 w-5" />
@@ -97,11 +108,11 @@ const navLinks = [
           {{ link.label }}
         </RouterLink>
         <RouterLink
-          :to="isLoggedIn ? auth.defaultAppRoute : '/login'"
+          :to="isLoggedIn ? auth.defaultAppRoute : lp('/login')"
           class="flex h-11 items-center rounded-sm px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           @click="mobileMenuOpen = false"
         >
-          {{ isLoggedIn ? "Buka Console" : "Masuk Owner Console" }}
+          {{ isLoggedIn ? t("common.nav.openConsole") : t("common.nav.loginOwnerConsole") }}
         </RouterLink>
       </div>
     </header>
@@ -121,51 +132,63 @@ const navLinks = [
           </div>
 
           <div class="space-y-3">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">Produk</h3>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">
+              {{ t("common.footer.product") }}
+            </h3>
             <ul class="space-y-2 text-sm text-muted-foreground">
-              <li><RouterLink to="/#features" class="hover:text-foreground">Fitur</RouterLink></li>
               <li>
-                <RouterLink to="/pricing" class="hover:text-foreground"
-                  >Harga &amp; Paket</RouterLink
-                >
+                <RouterLink :to="lp('/#features')" class="hover:text-foreground">{{
+                  t("common.footer.features")
+                }}</RouterLink>
               </li>
               <li>
-                <RouterLink to="/download" class="hover:text-foreground">Unduh Desktop</RouterLink>
+                <RouterLink :to="lp('/pricing')" class="hover:text-foreground">{{
+                  t("common.footer.pricingPlans")
+                }}</RouterLink>
               </li>
               <li>
-                <RouterLink to="/signup" class="hover:text-foreground"
-                  >Coba Gratis 30 Hari</RouterLink
-                >
+                <RouterLink :to="lp('/download')" class="hover:text-foreground">{{
+                  t("common.footer.downloadDesktop")
+                }}</RouterLink>
+              </li>
+              <li>
+                <RouterLink :to="lp('/signup')" class="hover:text-foreground">{{
+                  t("common.footer.tryFree30Days")
+                }}</RouterLink>
               </li>
             </ul>
           </div>
 
           <div class="space-y-3">
             <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">
-              Sumber Daya
+              {{ t("common.footer.resources") }}
             </h3>
             <ul class="space-y-2 text-sm text-muted-foreground">
               <li>
-                <RouterLink to="/help" class="hover:text-foreground">Bantuan &amp; FAQ</RouterLink>
+                <RouterLink :to="lp('/help')" class="hover:text-foreground">{{
+                  t("common.footer.helpFaq")
+                }}</RouterLink>
               </li>
               <li>
-                <RouterLink to="/pricing#comparison" class="hover:text-foreground"
-                  >Offline vs Online</RouterLink
-                >
+                <RouterLink :to="lp('/pricing#comparison')" class="hover:text-foreground">{{
+                  t("common.footer.offlineVsOnline")
+                }}</RouterLink>
               </li>
               <li>
                 <RouterLink
-                  :to="isLoggedIn ? auth.defaultAppRoute : '/login'"
+                  :to="isLoggedIn ? auth.defaultAppRoute : lp('/login')"
                   class="hover:text-foreground"
                 >
-                  Owner Console
+                  {{ t("common.footer.ownerConsole") }}
                 </RouterLink>
               </li>
             </ul>
           </div>
 
           <div class="space-y-3">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">Dukungan</h3>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-foreground">
+              {{ t("common.footer.support") }}
+            </h3>
             <ul class="space-y-2 text-sm text-muted-foreground">
               <li>
                 <a :href="`mailto:${brand.supportEmail}`" class="hover:text-foreground">
@@ -179,8 +202,15 @@ const navLinks = [
         <div
           class="mt-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-border pt-6 text-xs text-muted-foreground"
         >
-          <p>&copy; {{ brand.copyrightYear }} {{ brand.name }}. Hak cipta dilindungi.</p>
-          <p>Tetap Jalan Tanpa Internet · Sinkron Cloud Multi-Cabang</p>
+          <p>
+            {{
+              t("common.footer.copyright", {
+                year: brand.copyrightYear,
+                name: brand.name,
+              })
+            }}
+          </p>
+          <p>{{ t("common.footer.bottomTagline") }}</p>
         </div>
       </div>
     </footer>

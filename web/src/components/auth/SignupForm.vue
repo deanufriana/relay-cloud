@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { CheckCircle2, Download, Loader2 } from "@lucide/vue";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton.vue";
 import Alert from "@/components/ui/Alert.vue";
@@ -16,6 +17,7 @@ const emit = defineEmits<{
   "switch-to-login": [handle?: string];
 }>();
 
+const { t } = useI18n();
 const router = useRouter();
 const auth = useAuthStore();
 
@@ -50,7 +52,7 @@ async function onGoogleCredential(idToken: string) {
     if (err instanceof ApiError) {
       globalError.value = err.message;
     } else {
-      globalError.value = "Gagal daftar dengan Google. Periksa koneksi Anda.";
+      globalError.value = t("auth.signup.errorGoogle");
     }
   } finally {
     submitting.value = false;
@@ -88,7 +90,7 @@ async function onSubmit() {
       globalError.value = err.message;
       fieldErrors.value = err.fieldErrorMap();
     } else {
-      globalError.value = "Gagal menghubungi server. Coba beberapa saat lagi.";
+      globalError.value = t("auth.signup.errorGeneric");
     }
   } finally {
     submitting.value = false;
@@ -104,13 +106,12 @@ async function onSubmit() {
       <CheckCircle2 class="h-6 w-6" />
     </div>
     <div class="space-y-1">
-      <h2 class="text-lg font-semibold text-foreground">Toko Anda siap digunakan!</h2>
-      <p class="text-sm text-muted-foreground">
-        Akun owner
-        <span class="font-medium text-foreground">{{ created.user.fullName }}</span>
-        telah berhasil dibuat dengan masa uji coba 30 hari. Anda dapat mengatur nama toko setelah
-        masuk ke dashboard.
-      </p>
+      <h2 class="text-lg font-semibold text-foreground">{{ t("auth.signup.successTitle") }}</h2>
+      <i18n-t keypath="auth.signup.successBody" tag="p" class="text-sm text-muted-foreground">
+        <template #name>
+          <span class="font-medium text-foreground">{{ created.user.fullName }}</span>
+        </template>
+      </i18n-t>
     </div>
     <div class="flex flex-col gap-2.5 sm:flex-row">
       <Button
@@ -118,12 +119,12 @@ async function onSubmit() {
         size="lg"
         @click="emit('switch-to-login', created.user.email || form.username)"
       >
-        Masuk Sekarang
+        {{ t("auth.signup.signInNow") }}
       </Button>
       <RouterLink to="/download" class="flex-1">
         <Button variant="outline" class="w-full" size="lg">
           <Download class="h-4 w-4" />
-          Unduh Kasir
+          {{ t("auth.signup.downloadPos") }}
         </Button>
       </RouterLink>
     </div>
@@ -137,7 +138,7 @@ async function onSubmit() {
     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
       <Field
         v-slot="{ id, invalid, describedBy }"
-        label="Nama Owner *"
+        :label="t('auth.signup.fullNameLabel')"
         :error="fieldErrors['owner.fullName']"
         class="sm:col-span-2"
       >
@@ -146,7 +147,7 @@ async function onSubmit() {
           v-model="form.fullName"
           :aria-invalid="invalid"
           :aria-describedby="describedBy"
-          placeholder="Budi Santoso"
+          :placeholder="t('auth.signup.fullNamePlaceholder')"
           required
           autofocus
           autocomplete="name"
@@ -155,7 +156,7 @@ async function onSubmit() {
 
       <Field
         v-slot="{ id, invalid, describedBy }"
-        label="Username *"
+        :label="t('auth.signup.usernameLabel')"
         :error="fieldErrors['owner.username']"
       >
         <Input
@@ -163,7 +164,7 @@ async function onSubmit() {
           v-model="form.username"
           :aria-invalid="invalid"
           :aria-describedby="describedBy"
-          placeholder="budisantoso"
+          :placeholder="t('auth.signup.usernamePlaceholder')"
           required
           autocomplete="username"
         />
@@ -171,7 +172,7 @@ async function onSubmit() {
 
       <Field
         v-slot="{ id, invalid, describedBy }"
-        label="Email *"
+        :label="t('auth.signup.emailLabel')"
         :error="fieldErrors['owner.email']"
       >
         <Input
@@ -180,20 +181,24 @@ async function onSubmit() {
           :aria-invalid="invalid"
           :aria-describedby="describedBy"
           type="email"
-          placeholder="budi@toko.id"
+          :placeholder="t('auth.signup.emailPlaceholder')"
           required
           autocomplete="email"
         />
       </Field>
 
-      <Field label="Password *" :error="fieldErrors['owner.password']" class="sm:col-span-2">
+      <Field
+        :label="t('auth.signup.passwordLabel')"
+        :error="fieldErrors['owner.password']"
+        class="sm:col-span-2"
+      >
         <template #default="{ id, invalid, describedBy }">
           <PasswordInput
             :id="id"
             v-model="form.password"
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
-            placeholder="Minimal 8 karakter"
+            :placeholder="t('auth.signup.passwordPlaceholder')"
             required
             autocomplete="new-password"
           />
@@ -209,37 +214,46 @@ async function onSubmit() {
           >
             {{
               form.password.length >= 8
-                ? "✓ Panjang password sudah memenuhi minimal 8 karakter"
-                : `${form.password.length}/8 karakter`
+                ? t("auth.signup.passwordValid")
+                : t("auth.signup.passwordCount", { count: form.password.length })
             }}
           </p>
         </template>
       </Field>
 
-      <Field v-slot="{ id }" label="No. WhatsApp" class="sm:col-span-2">
-        <Input :id="id" v-model="form.whatsapp" type="tel" placeholder="0812xxxxxxxx" />
+      <Field v-slot="{ id }" :label="t('auth.signup.whatsappLabel')" class="sm:col-span-2">
+        <Input
+          :id="id"
+          v-model="form.whatsapp"
+          type="tel"
+          :placeholder="t('auth.signup.whatsappPlaceholder')"
+        />
       </Field>
 
-      <Field v-slot="{ id }" label="Kota">
-        <Input :id="id" v-model="form.city" placeholder="Jakarta Selatan" />
+      <Field v-slot="{ id }" :label="t('auth.signup.cityLabel')">
+        <Input :id="id" v-model="form.city" :placeholder="t('auth.signup.cityPlaceholder')" />
       </Field>
 
-      <Field v-slot="{ id }" label="Provinsi">
-        <Input :id="id" v-model="form.province" placeholder="DKI Jakarta" />
+      <Field v-slot="{ id }" :label="t('auth.signup.provinceLabel')">
+        <Input
+          :id="id"
+          v-model="form.province"
+          :placeholder="t('auth.signup.provincePlaceholder')"
+        />
       </Field>
     </div>
 
     <Button type="submit" size="lg" class="w-full" :disabled="submitting">
       <Loader2 v-if="submitting" class="size-4 animate-spin" aria-hidden="true" />
-      {{ submitting ? "Membuat toko..." : "Aktifkan Uji Coba 30 Hari" }}
+      {{ submitting ? t("auth.signup.submitting") : t("auth.signup.submit") }}
     </Button>
 
     <GoogleAuthButton mode="signup" :disabled="submitting" @credential="onGoogleCredential" />
 
     <p class="text-center text-xs text-muted-foreground">
-      Sudah punya akun?
+      {{ t("auth.signup.haveAccountPrompt") }}
       <Button variant="link" size="inline" @click="emit('switch-to-login')">
-        Masuk ke Owner Console
+        {{ t("auth.signup.signInOwnerConsole") }}
       </Button>
     </p>
   </form>

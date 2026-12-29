@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { formatIDR } from "@/lib/utils";
+
+const { t } = useI18n();
 
 interface SampleProduct {
   id: string;
@@ -86,7 +89,7 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div
     tabindex="0"
-    aria-label="Pratinjau interaktif kasir Tunaique (tekan F8 untuk bayar, Esc untuk kosongkan)"
+    :aria-label="t('marketing.posPreview.ariaLabel')"
     class="relative rounded-2xl border border-border-subtle bg-surface-elevated shadow-lg overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     @keydown="onKeydown"
   >
@@ -101,7 +104,7 @@ function onKeydown(event: KeyboardEvent) {
           <span class="h-2.5 w-2.5 rounded-full bg-border-subtle" />
         </div>
         <span class="text-xs font-medium text-muted-foreground font-mono">
-          Tunaique Desktop · Terminal 01
+          {{ t("marketing.posPreview.windowTitle") }}
         </span>
       </div>
 
@@ -121,7 +124,7 @@ function onKeydown(event: KeyboardEvent) {
           @click="mode = 'online'"
         >
           <Cloud class="h-3.5 w-3.5" />
-          Online Sync
+          {{ t("marketing.posPreview.onlineSync") }}
         </button>
         <button
           type="button"
@@ -135,7 +138,7 @@ function onKeydown(event: KeyboardEvent) {
           @click="mode = 'offline'"
         >
           <HardDrive class="h-3.5 w-3.5" />
-          Mode Offline
+          {{ t("marketing.posPreview.offlineMode") }}
         </button>
       </div>
     </div>
@@ -152,7 +155,7 @@ function onKeydown(event: KeyboardEvent) {
         ]"
         @click="mobileTab = 'catalog'"
       >
-        Katalog
+        {{ t("marketing.posPreview.tabCatalog") }}
       </button>
       <button
         type="button"
@@ -164,7 +167,7 @@ function onKeydown(event: KeyboardEvent) {
         ]"
         @click="mobileTab = 'cart'"
       >
-        Keranjang ({{ cartItems.length }})
+        {{ t("marketing.posPreview.tabCart", { count: cartItems.length }) }}
       </button>
       <button
         type="button"
@@ -176,7 +179,7 @@ function onKeydown(event: KeyboardEvent) {
         ]"
         @click="mobileTab = 'tender'"
       >
-        Bayar
+        {{ t("marketing.posPreview.tabTender") }}
       </button>
     </div>
 
@@ -187,8 +190,12 @@ function onKeydown(event: KeyboardEvent) {
       <!-- Column 1: Catalog -->
       <div :class="['md:col-span-5 p-4 space-y-2.5', mobileTab !== 'catalog' && 'hidden md:block']">
         <div class="flex items-center justify-between text-xs text-muted-foreground">
-          <span class="font-medium uppercase tracking-wider">Katalog &amp; Barcode</span>
-          <span class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">F2 Cari</span>
+          <span class="font-medium uppercase tracking-wider">{{
+            t("marketing.posPreview.catalogTitle")
+          }}</span>
+          <span class="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">{{
+            t("marketing.posPreview.searchHint")
+          }}</span>
         </div>
         <div class="space-y-1.5">
           <button
@@ -221,7 +228,9 @@ function onKeydown(event: KeyboardEvent) {
         ]"
       >
         <div class="flex items-center justify-between text-xs text-muted-foreground">
-          <span class="font-medium uppercase tracking-wider">Keranjang Aktif</span>
+          <span class="font-medium uppercase tracking-wider">{{
+            t("marketing.posPreview.cartTitle")
+          }}</span>
           <button
             v-if="cartItems.length > 0"
             type="button"
@@ -237,7 +246,7 @@ function onKeydown(event: KeyboardEvent) {
           v-if="cartItems.length === 0"
           class="flex-1 flex items-center justify-center rounded-sm border border-dashed border-border p-4 text-xs text-muted-foreground"
         >
-          Klik item di katalog untuk menambahkan
+          {{ t("marketing.posPreview.emptyCart") }}
         </div>
 
         <div v-else class="flex-1 space-y-2">
@@ -257,7 +266,7 @@ function onKeydown(event: KeyboardEvent) {
             <div class="inline-flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                aria-label="Kurangi"
+                :aria-label="t('marketing.posPreview.decreaseAria')"
                 class="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-background border border-border hover:bg-muted"
                 @click="decItem(item.id)"
               >
@@ -266,7 +275,7 @@ function onKeydown(event: KeyboardEvent) {
               <span class="w-5 text-center font-mono text-xs tabular-nums">{{ item.qty }}</span>
               <button
                 type="button"
-                aria-label="Tambah"
+                :aria-label="t('marketing.posPreview.increaseAria')"
                 class="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-background border border-border hover:bg-muted"
                 @click="addItem(item.id)"
               >
@@ -287,7 +296,7 @@ function onKeydown(event: KeyboardEvent) {
         <div class="space-y-3">
           <div>
             <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Total
+              {{ t("marketing.posPreview.totalLabel") }}
             </p>
             <p class="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground">
               {{ formatIDR(total) }}
@@ -299,25 +308,25 @@ function onKeydown(event: KeyboardEvent) {
               class="rounded-sm border border-border bg-background py-1.5 text-[11px] font-medium hover:bg-muted"
               @click="tendered = total"
             >
-              Pas
+              {{ t("marketing.posPreview.exactBtn") }}
             </button>
             <button
               type="button"
               class="rounded-sm border border-border bg-background py-1.5 font-mono text-[11px] hover:bg-muted"
               @click="tendered = 50000"
             >
-              50rb
+              {{ t("marketing.posPreview.btn50k") }}
             </button>
             <button
               type="button"
               class="rounded-sm border border-border bg-background py-1.5 font-mono text-[11px] hover:bg-muted"
               @click="tendered = 100000"
             >
-              100rb
+              {{ t("marketing.posPreview.btn100k") }}
             </button>
           </div>
           <div class="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Kembali</span>
+            <span>{{ t("marketing.posPreview.changeLabel") }}</span>
             <span class="font-mono tabular-nums font-medium text-foreground">
               {{ formatIDR(change) }}
             </span>
@@ -330,7 +339,7 @@ function onKeydown(event: KeyboardEvent) {
           class="w-full rounded-sm bg-primary px-3 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
           @click="simulatePay"
         >
-          [F8] Bayar Sekarang
+          {{ t("marketing.posPreview.payBtn") }}
         </button>
       </div>
 
@@ -345,11 +354,11 @@ function onKeydown(event: KeyboardEvent) {
           <div class="flex items-center justify-between border-b border-dashed border-border pb-2">
             <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Printer class="h-3.5 w-3.5 text-primary" />
-              Struk Thermal 58mm
+              {{ t("marketing.posPreview.receiptHeader") }}
             </span>
             <button
               type="button"
-              aria-label="Tutup struk"
+              :aria-label="t('marketing.posPreview.closeReceiptAria')"
               class="inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
               @click="showReceipt = false"
             >
@@ -367,15 +376,15 @@ function onKeydown(event: KeyboardEvent) {
             </div>
             <p class="border-t border-dashed border-border pt-2" />
             <div class="flex justify-between font-bold">
-              <span>TOTAL</span>
+              <span>{{ t("marketing.posPreview.receiptTotal") }}</span>
               <span class="tabular-nums">{{ formatIDR(total) }}</span>
             </div>
             <div class="flex justify-between text-muted-foreground">
-              <span>BAYAR</span>
+              <span>{{ t("marketing.posPreview.receiptPaid") }}</span>
               <span class="tabular-nums">{{ formatIDR(tendered) }}</span>
             </div>
             <div class="flex justify-between text-muted-foreground">
-              <span>KEMBALI</span>
+              <span>{{ t("marketing.posPreview.receiptChange") }}</span>
               <span class="tabular-nums">{{ formatIDR(change) }}</span>
             </div>
           </div>
@@ -383,14 +392,18 @@ function onKeydown(event: KeyboardEvent) {
           <div class="flex items-center justify-between pt-1">
             <StatusBadge
               :status="mode === 'online' ? 'synced' : 'local'"
-              :label="mode === 'online' ? 'Tersinkron Cloud' : 'Tersimpan Lokal'"
+              :label="
+                mode === 'online'
+                  ? t('marketing.posPreview.statusSynced')
+                  : t('marketing.posPreview.statusLocal')
+              "
             />
             <button
               type="button"
               class="text-xs font-medium text-primary hover:underline"
               @click="showReceipt = false"
             >
-              Tutup
+              {{ t("marketing.posPreview.closeBtn") }}
             </button>
           </div>
         </div>
@@ -412,12 +425,14 @@ function onKeydown(event: KeyboardEvent) {
         <span>
           {{
             mode === "online"
-              ? "Outbox kosong · Semua transaksi tercadangkan ke cloud"
-              : "Mode offline aktif · Faktur lokal OFF-T01-20261226-0001"
+              ? t("marketing.posPreview.footerOnline")
+              : t("marketing.posPreview.footerOffline")
           }}
         </span>
       </span>
-      <span class="font-mono text-[11px] opacity-90">SQLite Lokal</span>
+      <span class="font-mono text-[11px] opacity-90">{{
+        t("marketing.posPreview.sqliteBadge")
+      }}</span>
     </div>
   </div>
 </template>

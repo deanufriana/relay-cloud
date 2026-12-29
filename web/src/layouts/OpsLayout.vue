@@ -1,18 +1,22 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { Building2, KeyRound, ScrollText, LogOut } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+import LocaleToggle from "@/components/ui/LocaleToggle.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 
+const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const route = useRoute();
 const router = useRouter();
 
-const navItems = [
-  { label: "Tenants & Stores", to: "/internal/ops/tenants", icon: Building2 },
-  { label: "License Keys", to: "/internal/ops/licenses", icon: KeyRound },
-  { label: "Audit Log", to: "/internal/ops/audit", icon: ScrollText },
-];
+const navItems = computed(() => [
+  { label: t("common.opsNav.tenants"), to: "/internal/ops/tenants", icon: Building2 },
+  { label: t("common.opsNav.licenses"), to: "/internal/ops/licenses", icon: KeyRound },
+  { label: t("common.opsNav.audit"), to: "/internal/ops/audit", icon: ScrollText },
+]);
 
 async function onLogout() {
   await opsAuth.logout();
@@ -26,7 +30,9 @@ async function onLogout() {
     <div
       class="flex h-8 items-center justify-between gap-4 bg-foreground px-4 text-xs text-background"
     >
-      <span class="font-mono font-semibold tracking-wider">INTERNAL · SUPER ADMIN</span>
+      <span class="font-mono font-semibold tracking-wider">{{
+        t("common.opsNav.internalBadge")
+      }}</span>
       <div class="flex items-center gap-3">
         <span class="hidden sm:inline font-mono opacity-80">{{ opsAuth.user?.email }}</span>
         <button
@@ -35,7 +41,7 @@ async function onLogout() {
           @click="onLogout"
         >
           <LogOut class="h-3 w-3" />
-          Keluar
+          {{ t("common.actions.logout") }}
         </button>
       </div>
     </div>
@@ -58,7 +64,8 @@ async function onLogout() {
             {{ item.label }}
           </RouterLink>
         </nav>
-        <div class="border-t border-border p-3 flex justify-end">
+        <div class="border-t border-border p-3 flex items-center justify-end gap-1">
+          <LocaleToggle />
           <ThemeToggle />
         </div>
       </aside>

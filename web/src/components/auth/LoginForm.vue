@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { Building2, Loader2, Lock, Store, User } from "@lucide/vue";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton.vue";
 import Alert from "@/components/ui/Alert.vue";
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   "picker-change": [show: boolean];
 }>();
 
+const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
@@ -45,12 +47,12 @@ watch(showPicker, (val) => {
   emit("picker-change", val);
 });
 
-const mockAccounts = [
-  { email: "owner@tunaique.app", label: "owner · 2 cabang" },
-  { email: "single@tunaique.app", label: "owner · 1 cabang" },
-  { email: "siti@tunaique.app", label: "admin · 1 cabang" },
-  { email: "kasir@tunaique.app", label: "kasir · ditolak (khusus desktop)" },
-] as const;
+const mockAccounts = computed(() => [
+  { email: "owner@tunaique.app", label: t("auth.login.mockOwnerTwoBranches") },
+  { email: "single@tunaique.app", label: t("auth.login.mockOwnerOneBranch") },
+  { email: "siti@tunaique.app", label: t("auth.login.mockAdminOneBranch") },
+  { email: "kasir@tunaique.app", label: t("auth.login.mockCashierDenied") },
+]);
 
 function redirectTarget() {
   const raw = route.query.redirect;
@@ -70,9 +72,7 @@ async function finishLogin() {
   if (eligible.length === 0) {
     const hasKasirOnly = auth.stores.length > 0;
     await auth.logout();
-    error.value = hasKasirOnly
-      ? "Portal web hanya untuk Admin dan Owner. Akun kasir silakan masuk melalui aplikasi desktop Tunaique."
-      : "Akun ini belum terhubung ke toko aktif mana pun. Hubungi pemilik toko Anda.";
+    error.value = hasKasirOnly ? t("auth.login.errorKasirOnly") : t("auth.login.errorNoStore");
     return;
   }
 
@@ -95,7 +95,7 @@ async function onSubmit() {
     if (err instanceof ApiError) {
       error.value = err.message;
     } else {
-      error.value = "Gagal masuk. Periksa koneksi Anda.";
+      error.value = t("auth.login.errorGeneric");
     }
   } finally {
     loading.value = false;
@@ -112,7 +112,7 @@ async function onGoogleCredential(idToken: string) {
     if (err instanceof ApiError) {
       error.value = err.message;
     } else {
-      error.value = "Gagal masuk dengan Google. Periksa koneksi Anda.";
+      error.value = t("auth.login.errorGoogle");
     }
   } finally {
     loading.value = false;
@@ -150,9 +150,11 @@ function fillMock(email: string) {
       >
         <Building2 class="size-5 shrink-0 text-primary" aria-hidden="true" />
         <div class="min-w-0">
-          <p class="text-sm font-semibold text-foreground">Ringkasan Semua Cabang</p>
+          <p class="text-sm font-semibold text-foreground">
+            {{ t("auth.login.allBranchesTitle") }}
+          </p>
           <p class="text-xs text-muted-foreground">
-            {{ auth.manageableStores.length }} toko terdaftar
+            {{ t("auth.login.allBranchesCount", { count: auth.manageableStores.length }) }}
           </p>
         </div>
       </button>
@@ -180,7 +182,7 @@ function fillMock(email: string) {
           auth.logout();
         "
       >
-        Gunakan akun lain
+        {{ t("auth.login.useAnotherAccount") }}
       </Button>
     </div>
 
@@ -190,11 +192,11 @@ function fillMock(email: string) {
         {{ error }}
       </Alert>
 
-      <Field v-slot="{ id }" label="Username atau Email">
+      <Field v-slot="{ id }" :label="t('auth.login.handleLabel')">
         <Input
           :id="id"
           v-model="handle"
-          placeholder="owner@toko.id"
+          :placeholder="t('auth.login.handlePlaceholder')"
           required
           autofocus
           autocomplete="username"
@@ -205,12 +207,16 @@ function fillMock(email: string) {
         </Input>
       </Field>
 
-      <Field label="Password" @keydown="updateCapsLock" @keyup="updateCapsLock">
+      <Field
+        :label="t('auth.login.passwordLabel')"
+        @keydown="updateCapsLock"
+        @keyup="updateCapsLock"
+      >
         <template #default="{ id }">
           <PasswordInput
             :id="id"
             v-model="password"
-            placeholder="Masukkan password"
+            :placeholder="t('auth.login.passwordPlaceholder')"
             required
             autocomplete="current-password"
           >
@@ -220,13 +226,15 @@ function fillMock(email: string) {
           </PasswordInput>
         </template>
         <template v-if="capsLock" #hint>
-          <p class="text-xs font-medium text-amber-600 dark:text-amber-400">Caps Lock aktif</p>
+          <p class="text-xs font-medium text-amber-600 dark:text-amber-400">
+            {{ t("auth.login.capsLockOn") }}
+          </p>
         </template>
       </Field>
 
       <Button type="submit" size="lg" class="w-full" :disabled="loading">
         <Loader2 v-if="loading" class="size-4 animate-spin" aria-hidden="true" />
-        {{ loading ? "Memverifikasi..." : "Masuk" }}
+        {{ loading ? t("auth.login.submitting") : t("auth.login.submit") }}
       </Button>
 
       <GoogleAuthButton mode="login" :disabled="loading" @credential="onGoogleCredential" />
@@ -235,7 +243,7 @@ function fillMock(email: string) {
         v-if="isMockMode"
         class="flex flex-col gap-2 rounded-sm border border-dashed border-border bg-muted/40 p-3 text-xs text-muted-foreground"
       >
-        <p class="font-semibold text-foreground">Mode Mock Aktif (klik untuk isi otomatis):</p>
+        <p class="font-semibold text-foreground">{{ t("auth.login.mockModeTitle") }}</p>
         <div class="flex flex-wrap gap-1.5">
           <Button
             v-for="acct in mockAccounts"
@@ -256,9 +264,9 @@ function fillMock(email: string) {
       </div>
 
       <p class="text-center text-xs text-muted-foreground">
-        Belum punya toko?
+        {{ t("auth.login.noStorePrompt") }}
         <Button variant="link" size="inline" @click="emit('switch-to-signup')">
-          Coba gratis 30 hari
+          {{ t("auth.login.tryFreeCta") }}
         </Button>
       </p>
     </form>

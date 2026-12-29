@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref } from "vue";
+import { nextTick, onMounted, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { KeyRound, Link2, UserCircle } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
@@ -13,6 +14,7 @@ import { ApiError, isMockMode } from "@/lib/api";
 import { loadGoogleIdentity } from "@/lib/google";
 import type { AuthUser } from "@/lib/types";
 
+const { t, locale } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 
@@ -61,7 +63,7 @@ async function renderGoogleButton() {
       text: "continue_with",
       shape: "rectangular",
       width: Math.min(320, googleButtonEl.value.clientWidth || 280),
-      locale: "id",
+      locale: locale.value === "en" ? "en" : "id",
     });
   } catch {
     googleClientId.value = "";
@@ -80,9 +82,9 @@ async function linkGoogle(idToken: string) {
       googleLinked: googleLinked.value,
       avatarUrl: updated.avatarUrl ?? auth.user?.avatarUrl,
     });
-    toast.success("Akun Google berhasil terhubung.");
+    toast.success(t("owner.account.google.linkSuccess"));
   } catch (err) {
-    googleError.value = err instanceof ApiError ? err.message : "Gagal menghubungkan akun Google.";
+    googleError.value = err instanceof ApiError ? err.message : t("owner.account.google.linkError");
   }
 }
 
@@ -133,9 +135,10 @@ async function saveProfile() {
       email: updated.email ?? profile.email.trim(),
       phone: updated.phone ?? profile.phone.trim(),
     });
-    toast.success("Profil akun berhasil diperbarui.");
+    toast.success(t("owner.account.profile.saveSuccess"));
   } catch (err) {
-    profileError.value = err instanceof ApiError ? err.message : "Gagal menyimpan profil.";
+    profileError.value =
+      err instanceof ApiError ? err.message : t("owner.account.profile.saveError");
   } finally {
     savingProfile.value = false;
   }
@@ -144,11 +147,11 @@ async function saveProfile() {
 async function changePassword() {
   passwordError.value = "";
   if (passwords.newPassword.length < 8) {
-    passwordError.value = "Password baru minimal 8 karakter.";
+    passwordError.value = t("owner.account.password.minLengthError");
     return;
   }
   if (passwords.newPassword !== passwords.confirmPassword) {
-    passwordError.value = "Konfirmasi password tidak cocok.";
+    passwordError.value = t("owner.account.password.mismatchError");
     return;
   }
   savingPassword.value = true;
@@ -163,13 +166,17 @@ async function changePassword() {
     passwords.currentPassword = "";
     passwords.newPassword = "";
     passwords.confirmPassword = "";
-    toast.success("Password berhasil diubah.");
+    toast.success(t("owner.account.password.success"));
   } catch (err) {
-    passwordError.value = err instanceof ApiError ? err.message : "Gagal mengubah password.";
+    passwordError.value = err instanceof ApiError ? err.message : t("owner.account.password.error");
   } finally {
     savingPassword.value = false;
   }
 }
+
+watch(locale, () => {
+  void renderGoogleButton();
+});
 
 onMounted(loadMe);
 </script>
@@ -177,9 +184,11 @@ onMounted(loadMe);
 <template>
   <div class="space-y-6 max-w-3xl">
     <div>
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">Akun Saya</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+        {{ t("owner.account.title") }}
+      </h1>
       <p class="text-sm text-muted-foreground">
-        Kelola informasi profil pribadi dan keamanan kata sandi Anda.
+        {{ t("owner.account.subtitle") }}
       </p>
     </div>
 
@@ -192,9 +201,10 @@ onMounted(loadMe);
           <UserCircle class="h-5 w-5" />
         </div>
         <div>
-          <h2 class="font-semibold text-foreground">Informasi Profil</h2>
+          <h2 class="font-semibold text-foreground">{{ t("owner.account.profile.title") }}</h2>
           <p class="text-xs text-muted-foreground">
-            Peran aktif: <span class="uppercase font-medium">{{ auth.activeRole ?? "—" }}</span>
+            {{ t("owner.account.profile.activeRole") }}
+            <span class="uppercase font-medium">{{ auth.activeRole ?? "—" }}</span>
           </p>
         </div>
       </div>
@@ -204,24 +214,28 @@ onMounted(loadMe);
       </Alert>
 
       <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
-        <Field v-slot="{ id }" label="Nama Lengkap" class="sm:col-span-2">
+        <Field
+          v-slot="{ id }"
+          :label="t('owner.account.profile.fullNameLabel')"
+          class="sm:col-span-2"
+        >
           <Input :id="id" v-model="profile.fullName" required :disabled="loadingProfile" />
         </Field>
 
-        <Field v-slot="{ id }" label="Username">
+        <Field v-slot="{ id }" :label="t('owner.account.profile.usernameLabel')">
           <Input :id="id" v-model="profile.username" required :disabled="loadingProfile" />
         </Field>
 
-        <Field v-slot="{ id }" label="No. HP / WhatsApp">
+        <Field v-slot="{ id }" :label="t('owner.account.profile.phoneLabel')">
           <Input
             :id="id"
             v-model="profile.phone"
-            placeholder="0812..."
+            :placeholder="t('owner.account.profile.phonePlaceholder')"
             :disabled="loadingProfile"
           />
         </Field>
 
-        <Field v-slot="{ id }" label="Email" class="sm:col-span-2">
+        <Field v-slot="{ id }" :label="t('owner.account.profile.emailLabel')" class="sm:col-span-2">
           <Input
             :id="id"
             v-model="profile.email"
@@ -233,7 +247,9 @@ onMounted(loadMe);
 
         <div class="sm:col-span-2 flex justify-end pt-1">
           <Button type="submit" :disabled="savingProfile || loadingProfile">
-            {{ savingProfile ? "Menyimpan..." : "Simpan Profil" }}
+            {{
+              savingProfile ? t("owner.account.profile.saving") : t("owner.account.profile.save")
+            }}
           </Button>
         </div>
       </form>
@@ -249,14 +265,16 @@ onMounted(loadMe);
             <Link2 class="h-5 w-5" />
           </div>
           <div>
-            <h2 class="font-semibold text-foreground">Login dengan Google</h2>
+            <h2 class="font-semibold text-foreground">{{ t("owner.account.google.title") }}</h2>
             <p class="text-xs text-muted-foreground">
-              Hubungkan akun Google Anda agar dapat masuk dengan satu klik.
+              {{ t("owner.account.google.subtitle") }}
             </p>
           </div>
         </div>
         <Badge :variant="googleLinked ? 'default' : 'muted'">
-          {{ googleLinked ? "Terhubung" : "Belum terhubung" }}
+          {{
+            googleLinked ? t("owner.account.google.linked") : t("owner.account.google.notLinked")
+          }}
         </Badge>
       </div>
 
@@ -265,13 +283,16 @@ onMounted(loadMe);
       </Alert>
 
       <p v-if="googleLinked" class="text-sm text-muted-foreground">
-        Akun Anda telah tersinkronisasi dengan Google. Anda dapat langsung menggunakan tombol
-        <span class="font-medium text-foreground">Masuk dengan Google</span> saat login.
+        {{ t("owner.account.google.linkedTextPrefix") }}
+        <span class="font-medium text-foreground">{{
+          t("owner.account.google.linkedTextBold")
+        }}</span>
+        {{ t("owner.account.google.linkedTextSuffix") }}
       </p>
 
       <div v-else class="space-y-3">
         <p v-if="!googleClientId" class="text-sm text-muted-foreground">
-          Login dengan Google belum diaktifkan pada server ini.
+          {{ t("owner.account.google.notEnabled") }}
         </p>
         <div v-else ref="googleButtonEl" class="flex justify-start" />
       </div>
@@ -286,8 +307,8 @@ onMounted(loadMe);
           <KeyRound class="h-5 w-5" />
         </div>
         <div>
-          <h2 class="font-semibold text-foreground">Ubah Password</h2>
-          <p class="text-xs text-muted-foreground">Minimal 8 karakter untuk keamanan akun Anda.</p>
+          <h2 class="font-semibold text-foreground">{{ t("owner.account.password.title") }}</h2>
+          <p class="text-xs text-muted-foreground">{{ t("owner.account.password.subtitle") }}</p>
         </div>
       </div>
 
@@ -296,22 +317,26 @@ onMounted(loadMe);
       </Alert>
 
       <form class="space-y-4" @submit.prevent="changePassword">
-        <Field v-slot="{ id }" label="Password Saat Ini">
+        <Field v-slot="{ id }" :label="t('owner.account.password.currentLabel')">
           <PasswordInput :id="id" v-model="passwords.currentPassword" required />
         </Field>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field v-slot="{ id }" label="Password Baru">
+          <Field v-slot="{ id }" :label="t('owner.account.password.newLabel')">
             <PasswordInput :id="id" v-model="passwords.newPassword" required />
           </Field>
-          <Field v-slot="{ id }" label="Konfirmasi Password Baru">
+          <Field v-slot="{ id }" :label="t('owner.account.password.confirmLabel')">
             <PasswordInput :id="id" v-model="passwords.confirmPassword" required />
           </Field>
         </div>
 
         <div class="flex justify-end pt-1">
           <Button type="submit" variant="outline" :disabled="savingPassword">
-            {{ savingPassword ? "Memproses..." : "Perbarui Password" }}
+            {{
+              savingPassword
+                ? t("owner.account.password.processing")
+                : t("owner.account.password.submit")
+            }}
           </Button>
         </div>
       </form>

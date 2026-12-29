@@ -7,13 +7,13 @@ import LoginPage from "@/pages/LoginPage.vue";
 import HelpPage from "@/pages/HelpPage.vue";
 import NotFoundPage from "@/pages/NotFoundPage.vue";
 
-export const routes: RouteRecordRaw[] = [
-  // Public SEO-indexed marketing routes
+const publicMarketingRoutes: RouteRecordRaw[] = [
   {
     path: "/",
     name: "home",
     component: HomePage,
     meta: {
+      locale: "id",
       title: "Kasir Modern Tanpa Hambatan",
       description: defaultDescription,
       robots: "index, follow",
@@ -24,6 +24,7 @@ export const routes: RouteRecordRaw[] = [
     name: "pricing",
     component: PricingPage,
     meta: {
+      locale: "id",
       title: "Harga & Paket",
       description:
         "Bandingkan paket Tunaique Beli Putus Offline dan langganan Cloud Multi-Cabang. Harga transparan, uji coba gratis 30 hari, tanpa kartu kredit.",
@@ -35,6 +36,7 @@ export const routes: RouteRecordRaw[] = [
     name: "download",
     component: DownloadPage,
     meta: {
+      locale: "id",
       title: "Unduh Aplikasi Kasir",
       description:
         "Unduh aplikasi kasir Tunaique untuk Windows dan macOS. Coba gratis 30 hari, tetap jalan offline, mendukung printer thermal dan barcode scanner USB.",
@@ -46,6 +48,7 @@ export const routes: RouteRecordRaw[] = [
     name: "signup",
     component: LoginPage,
     meta: {
+      locale: "id",
       title: "Coba Gratis 30 Hari",
       description:
         "Coba Tunaique gratis 30 hari. Daftar akun owner untuk mengelola toko, stok, laporan, dan cabang dari web console.",
@@ -57,20 +60,37 @@ export const routes: RouteRecordRaw[] = [
     name: "help",
     component: HelpPage,
     meta: {
+      locale: "id",
       title: "Bantuan & FAQ",
       description:
         "Pertanyaan umum seputar Tunaique: dukungan printer thermal 58/80mm, barcode scanner USB, upgrade Offline ke Online, dan keamanan data toko.",
       robots: "index, follow",
     },
   },
-
-  // Tunaique Web Console (admin, owner)
   {
     path: "/login",
     name: "login",
     component: LoginPage,
-    meta: { title: "Masuk ke Tunaique", robots: "noindex, nofollow" },
+    meta: { locale: "id", title: "Masuk ke Tunaique", robots: "noindex, nofollow" },
   },
+];
+
+const englishPublicRoutes: RouteRecordRaw[] = publicMarketingRoutes.map((route) => ({
+  ...route,
+  path: route.path === "/" ? "/en" : `/en${route.path}`,
+  name: `${String(route.name)}-en`,
+  meta: {
+    ...route.meta,
+    locale: "en",
+  },
+}));
+
+export const routes: RouteRecordRaw[] = [
+  // Public SEO-indexed marketing routes (ID at root, EN under /en/*)
+  ...publicMarketingRoutes,
+  ...englishPublicRoutes,
+
+  // Tunaique Web Console (admin, owner)
   {
     path: "/app",
     redirect: "/app/overview",

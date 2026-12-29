@@ -12,6 +12,9 @@ import {
   SelectViewport,
 } from "reka-ui";
 import { Check, ChevronsUpDown, Layers, Store } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 const props = defineProps<{
   modelValue: string;
@@ -32,7 +35,7 @@ function onUpdate(val: unknown) {
 <template>
   <SelectRoot :model-value="props.modelValue" @update:model-value="onUpdate">
     <SelectTrigger
-      aria-label="Pilih cabang"
+      :aria-label="t('common.storeSwitcher.label')"
       class="inline-flex h-9 max-w-56 min-w-40 items-center justify-between gap-2 rounded-sm border border-border bg-background px-2.5 text-sm font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span class="flex items-center gap-2 min-w-0">
@@ -61,7 +64,11 @@ function onUpdate(val: unknown) {
               class="relative flex cursor-pointer select-none items-center justify-between gap-3 rounded-sm py-2 pl-2.5 pr-8 text-sm outline-none data-[highlighted]:bg-muted data-[highlighted]:text-foreground"
             >
               <SelectItemText>
-                Semua Cabang ({{ props.allCount ?? props.stores.length }})
+                {{
+                  t("common.storeSwitcher.allBranches", {
+                    count: props.allCount ?? props.stores.length,
+                  })
+                }}
               </SelectItemText>
               <SelectItemIndicator class="absolute right-2.5 inline-flex items-center">
                 <Check class="size-3.5 text-primary" />
@@ -77,7 +84,7 @@ function onUpdate(val: unknown) {
             class="relative flex cursor-pointer select-none items-center justify-between gap-3 rounded-sm py-2 pl-2.5 pr-8 text-sm outline-none data-highlighted:bg-muted data-highlighted:text-foreground"
           >
             <SelectItemText class="truncate">{{
-              store.name.trim() || "Toko belum diberi nama"
+              store.name.trim() || t("common.storeSwitcher.unnamedStore")
             }}</SelectItemText>
             <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
               {{ store.role }}

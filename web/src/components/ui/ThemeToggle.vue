@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useDark, useToggle } from "@vueuse/core";
 import { Moon, Sun } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 const isDark = useDark({
   selector: "html",
@@ -63,7 +66,7 @@ function onToggle(event: MouseEvent) {
 <template>
   <button
     type="button"
-    :aria-label="isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'"
+    :aria-label="isDark ? t('common.theme.switchToLight') : t('common.theme.switchToDark')"
     class="inline-flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     @click="onToggle"
   >

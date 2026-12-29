@@ -8,7 +8,10 @@ import {
   DialogTitle,
 } from "reka-ui";
 import { X } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import { cn } from "@/lib/utils";
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -52,7 +55,7 @@ const emit = defineEmits<{
           </div>
           <button
             type="button"
-            aria-label="Tutup"
+            :aria-label="t('common.actions.close')"
             class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             @click="emit('update:open', false)"
           >

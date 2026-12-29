@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { NavigationFailure, RouteLocationNormalized, Router } from "vue-router";
 import { initAnalytics } from "@/lib/analytics";
@@ -63,7 +64,7 @@ describe("initAnalytics", () => {
     expect(window.gtag).toBeUndefined();
   });
 
-  it("loads gtag and reports normal page views while skipping /internal and failures", () => {
+  it("loads gtag and reports normal page views while skipping /internal and failures", async () => {
     vi.stubEnv("VITE_GA_MEASUREMENT_ID", "G-TEST123456");
     const { router, navigate } = createFakeRouter();
 
@@ -75,6 +76,7 @@ describe("initAnalytics", () => {
     navigate("/pricing", "Harga & Paket");
     navigate("/internal/ops/tenants", "Tenants & Stores");
     navigate("/download", "Unduh Aplikasi Kasir", { type: 4 } as NavigationFailure);
+    await nextTick();
 
     const events = window.dataLayer.map((args) => Array.from(args as ArrayLike<unknown>));
     const pageViews = events.filter((e) => e[0] === "event" && e[1] === "page_view");
@@ -83,6 +85,7 @@ describe("initAnalytics", () => {
       page_title: "Harga & Paket — Tunaique",
       page_location: "https://tunaique.app/pricing",
       page_path: "/pricing",
+      page_locale: "id",
     });
   });
 });

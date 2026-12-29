@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Check, Copy, KeyRound, Plus } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -13,6 +14,7 @@ import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/utils";
 import type { Envelope, LicenseKeyDTO } from "@/lib/types";
 
+const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const toast = useToastStore();
 const keys = ref<LicenseKeyDTO[]>([]);
@@ -59,7 +61,7 @@ async function createKey() {
     });
     generatedKey.value = res.key ?? null;
     copied.value = false;
-    toast.success("License key baru berhasil dibuat.");
+    toast.success(t("ops.licenses.createSuccess"));
     await loadKeys();
   } finally {
     creating.value = false;
@@ -71,7 +73,7 @@ async function copyKey() {
   try {
     await navigator.clipboard.writeText(generatedKey.value);
     copied.value = true;
-    toast.success("License key disalin ke clipboard.");
+    toast.success(t("ops.licenses.copySuccess"));
   } catch {
     copied.value = false;
   }
@@ -84,14 +86,16 @@ onMounted(loadKeys);
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">License Keys</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("ops.licenses.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Daftar kunci lisensi perpetual maupun langganan.
+          {{ t("ops.licenses.subtitle") }}
         </p>
       </div>
       <Button @click="openCreate">
         <Plus class="h-4 w-4" />
-        Buat License Key
+        {{ t("ops.licenses.createButton") }}
       </Button>
     </div>
 
@@ -101,18 +105,18 @@ onMounted(loadKeys);
           class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
         >
           <tr>
-            <th class="px-5 py-3">Key / Prefix</th>
-            <th class="px-5 py-3">Mode</th>
-            <th class="px-5 py-3">Plan</th>
-            <th class="px-5 py-3 text-center">Seats</th>
-            <th class="px-5 py-3">Dibuat</th>
-            <th class="px-5 py-3">Status</th>
+            <th class="px-5 py-3">{{ t("ops.licenses.colKey") }}</th>
+            <th class="px-5 py-3">{{ t("ops.licenses.colMode") }}</th>
+            <th class="px-5 py-3">{{ t("ops.licenses.colPlan") }}</th>
+            <th class="px-5 py-3 text-center">{{ t("ops.licenses.colSeats") }}</th>
+            <th class="px-5 py-3">{{ t("ops.licenses.colCreated") }}</th>
+            <th class="px-5 py-3">{{ t("ops.licenses.colStatus") }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
           <tr v-if="loading">
             <td colspan="6" class="px-5 py-8 text-center text-muted-foreground">
-              Memuat license keys...
+              {{ t("ops.licenses.loading") }}
             </td>
           </tr>
           <tr v-else-if="keys.length === 0">
@@ -120,12 +124,12 @@ onMounted(loadKeys);
               <EmptyState
                 compact
                 :icon="KeyRound"
-                title="Belum ada license key"
-                description="Buat license key baru untuk aktivasi atau perpanjangan toko."
+                :title="t('ops.licenses.emptyTitle')"
+                :description="t('ops.licenses.emptyDesc')"
               >
                 <Button size="sm" @click="openCreate">
                   <Plus class="size-3.5" />
-                  Buat License Key
+                  {{ t("ops.licenses.createButton") }}
                 </Button>
               </EmptyState>
             </td>
@@ -145,7 +149,11 @@ onMounted(loadKeys);
             <td class="px-5 py-3.5">
               <StatusBadge
                 :status="k.redeemedAt ? 'synced' : k.mode === 'offline' ? 'perpetual' : 'pending'"
-                :label="k.redeemedAt ? 'Redeemed' : 'Available'"
+                :label="
+                  k.redeemedAt
+                    ? t('ops.licenses.statusRedeemed')
+                    : t('ops.licenses.statusAvailable')
+                "
               />
             </td>
           </tr>
@@ -155,12 +163,10 @@ onMounted(loadKeys);
 
     <Dialog
       v-model:open="createOpen"
-      :title="generatedKey ? 'License Key Berhasil Dibuat' : 'Buat License Key Baru'"
-      :description="
-        generatedKey
-          ? 'Salin kunci ini sekarang — server hanya menampilkan kunci penuh satu kali.'
-          : undefined
+      :title="
+        generatedKey ? t('ops.licenses.dialogCreatedTitle') : t('ops.licenses.dialogCreateTitle')
       "
+      :description="generatedKey ? t('ops.licenses.dialogCreatedDesc') : undefined"
     >
       <div v-if="generatedKey" class="space-y-4">
         <div
@@ -172,23 +178,23 @@ onMounted(loadKeys);
           <Button variant="outline" size="sm" @click="copyKey">
             <Check v-if="copied" class="h-3.5 w-3.5 text-emerald-700" />
             <Copy v-else class="h-3.5 w-3.5" />
-            {{ copied ? "Tersalin" : "Salin" }}
+            {{ copied ? t("ops.licenses.copied") : t("ops.licenses.copy") }}
           </Button>
         </div>
         <div class="flex justify-end">
-          <Button @click="createOpen = false">Selesai</Button>
+          <Button @click="createOpen = false">{{ t("ops.licenses.done") }}</Button>
         </div>
       </div>
 
       <form v-else class="space-y-4" @submit.prevent="createKey">
-        <Field v-slot="{ id }" label="Mode">
+        <Field v-slot="{ id }" :label="t('ops.licenses.fieldMode')">
           <Select :id="id" v-model="form.mode" variant="muted" class="w-full">
-            <option value="offline">Offline (Perpetual)</option>
-            <option value="online">Online (Subscription)</option>
+            <option value="offline">{{ t("ops.licenses.optionOffline") }}</option>
+            <option value="online">{{ t("ops.licenses.optionOnline") }}</option>
           </Select>
         </Field>
         <div class="grid grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Device Seats">
+          <Field v-slot="{ id }" :label="t('ops.licenses.fieldDeviceSeats')">
             <Input
               :id="id"
               v-model="form.deviceSeats"
@@ -198,7 +204,11 @@ onMounted(loadKeys);
               class="font-mono"
             />
           </Field>
-          <Field v-if="form.mode === 'online'" v-slot="{ id }" label="Durasi (bulan)">
+          <Field
+            v-if="form.mode === 'online'"
+            v-slot="{ id }"
+            :label="t('ops.licenses.fieldDurationMonths')"
+          >
             <Input
               :id="id"
               v-model="form.months"
@@ -210,9 +220,11 @@ onMounted(loadKeys);
           </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" @click="createOpen = false">Batal</Button>
+          <Button variant="outline" @click="createOpen = false">
+            {{ t("ops.licenses.cancel") }}
+          </Button>
           <Button type="submit" :disabled="creating">
-            {{ creating ? "Membuat..." : "Generate Key" }}
+            {{ creating ? t("ops.licenses.creating") : t("ops.licenses.generateSubmit") }}
           </Button>
         </div>
       </form>

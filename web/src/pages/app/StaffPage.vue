@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Building2, KeyRound, Plus, Search, Users, UserX } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
@@ -15,6 +16,7 @@ import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import type { Envelope, Role, UserDTO } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 const users = ref<UserDTO[]>([]);
@@ -72,7 +74,7 @@ async function loadUsers() {
     const res = await auth.api<Envelope<UserDTO>>("/users?perPage=100");
     users.value = res.data ?? [];
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat daftar staf.";
+    error.value = err instanceof ApiError ? err.message : t("owner.staff.loadError");
   } finally {
     loading.value = false;
   }
@@ -100,10 +102,10 @@ async function createStaff() {
     form.password = "";
     form.phone = "";
     form.role = "kasir";
-    toast.success("Staf baru berhasil ditambahkan.");
+    toast.success(t("owner.staff.add.success"));
     await loadUsers();
   } catch (err) {
-    formError.value = err instanceof ApiError ? err.message : "Gagal menambahkan staf.";
+    formError.value = err instanceof ApiError ? err.message : t("owner.staff.add.error");
   } finally {
     submitting.value = false;
   }
@@ -119,7 +121,7 @@ function openResetPassword(user: UserDTO) {
 async function submitResetPassword() {
   if (!resetTarget.value) return;
   if (newPassword.value.length < 8) {
-    resetError.value = "Password baru minimal 8 karakter.";
+    resetError.value = t("owner.staff.reset.minLengthError");
     return;
   }
   resetSubmitting.value = true;
@@ -129,11 +131,11 @@ async function submitResetPassword() {
       method: "POST",
       body: { newPassword: newPassword.value },
     });
-    notice.value = `Password untuk ${resetTarget.value.fullName} berhasil diperbarui.`;
+    notice.value = t("owner.staff.reset.success", { name: resetTarget.value.fullName });
     toast.success(notice.value);
     resetOpen.value = false;
   } catch (err) {
-    resetError.value = err instanceof ApiError ? err.message : "Gagal mereset password.";
+    resetError.value = err instanceof ApiError ? err.message : t("owner.staff.reset.error");
   } finally {
     resetSubmitting.value = false;
   }
@@ -165,10 +167,11 @@ async function toggleBranchMembership(storeId: string) {
     }
     await loadUsers();
     branchTarget.value = users.value.find((u) => u.id === branchTarget.value?.id) ?? null;
-    toast.success(assigned ? "Cabang dilepas dari staf." : "Staf ditugaskan ke cabang.");
+    toast.success(
+      assigned ? t("owner.staff.branch.detachedSuccess") : t("owner.staff.branch.assignedSuccess"),
+    );
   } catch (err) {
-    branchError.value =
-      err instanceof ApiError ? err.message : "Gagal memperbarui penugasan cabang.";
+    branchError.value = err instanceof ApiError ? err.message : t("owner.staff.branch.error");
   } finally {
     branchBusy.value = null;
   }
@@ -177,10 +180,10 @@ async function toggleBranchMembership(storeId: string) {
 async function deactivateUser(user: UserDTO) {
   try {
     await auth.api(`/users/${user.id}`, { method: "DELETE" });
-    toast.success(`${user.fullName} dinonaktifkan.`);
+    toast.success(t("owner.staff.actions.deactivateSuccess", { name: user.fullName }));
     await loadUsers();
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal menonaktifkan staf.";
+    error.value = err instanceof ApiError ? err.message : t("owner.staff.actions.deactivateError");
   }
 }
 
@@ -191,19 +194,21 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Staff &amp; Roles</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.staff.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Kelola akun kasir, admin cabang, penugasan cabang, dan reset password staf.
+          {{ t("owner.staff.subtitle") }}
         </p>
       </div>
       <Button @click="addOpen = true">
         <Plus class="h-4 w-4" />
-        Tambah Staf
+        {{ t("owner.staff.addStaff") }}
       </Button>
     </div>
 
     <div class="max-w-sm">
-      <Input v-model="search" placeholder="Cari nama, username, atau email..." />
+      <Input v-model="search" :placeholder="t('owner.staff.searchPlaceholder')" />
     </div>
 
     <Alert v-if="notice" variant="info">
@@ -220,12 +225,12 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
           class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
         >
           <tr>
-            <th class="px-5 py-3">Nama</th>
-            <th class="px-5 py-3">Username</th>
-            <th class="px-5 py-3">Role</th>
-            <th class="px-5 py-3">Cabang</th>
-            <th class="px-5 py-3">Status</th>
-            <th class="px-5 py-3 text-right">Aksi</th>
+            <th class="px-5 py-3">{{ t("owner.staff.table.name") }}</th>
+            <th class="px-5 py-3">{{ t("owner.staff.table.username") }}</th>
+            <th class="px-5 py-3">{{ t("owner.staff.table.role") }}</th>
+            <th class="px-5 py-3">{{ t("owner.staff.table.branch") }}</th>
+            <th class="px-5 py-3">{{ t("owner.staff.table.status") }}</th>
+            <th class="px-5 py-3 text-right">{{ t("owner.staff.table.actions") }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
@@ -241,20 +246,22 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
               <EmptyState
                 v-if="search"
                 :icon="Search"
-                title="Tidak ada staf yang cocok"
-                description="Coba kata kunci pencarian lain atau reset pencarian."
+                :title="t('owner.staff.emptyFilteredTitle')"
+                :description="t('owner.staff.emptyFilteredDescription')"
               >
-                <Button variant="outline" size="sm" @click="search = ''"> Reset Pencarian </Button>
+                <Button variant="outline" size="sm" @click="search = ''">
+                  {{ t("owner.staff.resetSearch") }}
+                </Button>
               </EmptyState>
               <EmptyState
                 v-else
                 :icon="Users"
-                title="Belum ada data staf"
-                description="Tambahkan akun kasir atau admin cabang untuk mulai mengelola toko."
+                :title="t('owner.staff.emptyTitle')"
+                :description="t('owner.staff.emptyDescription')"
               >
                 <Button size="sm" @click="addOpen = true">
                   <Plus class="size-3.5" />
-                  Tambah Staf Pertama
+                  {{ t("owner.staff.addFirstStaff") }}
                 </Button>
               </EmptyState>
             </td>
@@ -302,20 +309,20 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                 <Button
                   variant="ghost"
                   size="sm"
-                  title="Atur penugasan cabang"
+                  :title="t('owner.staff.actions.branchTitle')"
                   @click="openBranchModal(user)"
                 >
                   <Building2 class="h-3.5 w-3.5" />
-                  Cabang
+                  {{ t("owner.staff.actions.branch") }}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  title="Reset password"
+                  :title="t('owner.staff.actions.resetTitle')"
                   @click="openResetPassword(user)"
                 >
                   <KeyRound class="h-3.5 w-3.5" />
-                  Reset
+                  {{ t("owner.staff.actions.reset") }}
                 </Button>
                 <Button
                   v-if="user.id !== auth.user?.id && user.status === 'active'"
@@ -325,7 +332,7 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                   @click="deactivateUser(user)"
                 >
                   <UserX class="h-3.5 w-3.5" />
-                  Nonaktifkan
+                  {{ t("owner.staff.actions.deactivate") }}
                 </Button>
               </div>
             </td>
@@ -337,35 +344,51 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
     <!-- Add Staff Dialog -->
     <Dialog
       v-model:open="addOpen"
-      title="Tambah Staf Baru"
-      description="Akun staf akan otomatis ditugaskan ke cabang aktif saat ini."
+      :title="t('owner.staff.add.title')"
+      :description="t('owner.staff.add.description')"
     >
       <form class="space-y-4" @submit.prevent="createStaff">
         <Alert v-if="formError" variant="destructive">
           {{ formError }}
         </Alert>
-        <Field v-slot="{ id }" label="Nama Lengkap *">
-          <Input :id="id" v-model="form.fullName" required placeholder="Siti Rahma" />
+        <Field v-slot="{ id }" :label="t('owner.staff.add.fullNameLabel')">
+          <Input
+            :id="id"
+            v-model="form.fullName"
+            required
+            :placeholder="t('owner.staff.add.fullNamePlaceholder')"
+          />
         </Field>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Username *">
-            <Input :id="id" v-model="form.username" required placeholder="sitirahma" />
+          <Field v-slot="{ id }" :label="t('owner.staff.add.usernameLabel')">
+            <Input
+              :id="id"
+              v-model="form.username"
+              required
+              :placeholder="t('owner.staff.add.usernamePlaceholder')"
+            />
           </Field>
-          <Field v-slot="{ id }" label="Email *">
-            <Input :id="id" v-model="form.email" type="email" required placeholder="siti@toko.id" />
+          <Field v-slot="{ id }" :label="t('owner.staff.add.emailLabel')">
+            <Input
+              :id="id"
+              v-model="form.email"
+              type="email"
+              required
+              :placeholder="t('owner.staff.add.emailPlaceholder')"
+            />
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Password *">
+          <Field v-slot="{ id }" :label="t('owner.staff.add.passwordLabel')">
             <Input
               :id="id"
               v-model="form.password"
               type="password"
               required
-              placeholder="Min. 8 karakter"
+              :placeholder="t('owner.staff.add.passwordPlaceholder')"
             />
           </Field>
-          <Field v-slot="{ id }" label="Role *">
+          <Field v-slot="{ id }" :label="t('owner.staff.add.roleLabel')">
             <Select
               :id="id"
               v-model="form.role"
@@ -373,16 +396,22 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
               class="w-full"
               select-class="h-11 md:h-10"
             >
-              <option value="kasir">Kasir</option>
-              <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
-              <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
+              <option value="kasir">{{ t("owner.staff.roles.kasir") }}</option>
+              <option v-if="auth.activeRole === 'owner'" value="admin">
+                {{ t("owner.staff.roles.admin") }}
+              </option>
+              <option v-if="auth.activeRole === 'owner'" value="owner">
+                {{ t("owner.staff.roles.owner") }}
+              </option>
             </Select>
           </Field>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" @click="addOpen = false">Batal</Button>
+          <Button variant="outline" @click="addOpen = false">
+            {{ t("owner.staff.add.cancel") }}
+          </Button>
           <Button type="submit" :disabled="submitting">
-            {{ submitting ? "Menyimpan..." : "Simpan Staf" }}
+            {{ submitting ? t("owner.staff.add.saving") : t("owner.staff.add.submit") }}
           </Button>
         </div>
       </form>
@@ -391,27 +420,33 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
     <!-- Reset Password Dialog -->
     <Dialog
       v-model:open="resetOpen"
-      :title="resetTarget ? `Reset Password: ${resetTarget.fullName}` : 'Reset Password'"
-      description="Tetapkan password baru untuk akun staf ini."
+      :title="
+        resetTarget
+          ? t('owner.staff.reset.titleWithUser', { name: resetTarget.fullName })
+          : t('owner.staff.reset.titleFallback')
+      "
+      :description="t('owner.staff.reset.description')"
     >
       <form class="space-y-4" @submit.prevent="submitResetPassword">
         <Alert v-if="resetError" variant="destructive">
           {{ resetError }}
         </Alert>
-        <Field v-slot="{ id }" label="Password Baru *">
+        <Field v-slot="{ id }" :label="t('owner.staff.reset.newPasswordLabel')">
           <Input
             :id="id"
             v-model="newPassword"
             type="password"
             required
-            placeholder="Minimal 8 karakter"
+            :placeholder="t('owner.staff.reset.newPasswordPlaceholder')"
             autocomplete="new-password"
           />
         </Field>
         <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" @click="resetOpen = false">Batal</Button>
+          <Button variant="outline" @click="resetOpen = false">
+            {{ t("owner.staff.reset.cancel") }}
+          </Button>
           <Button type="submit" :disabled="resetSubmitting">
-            {{ resetSubmitting ? "Menyimpan..." : "Reset Password" }}
+            {{ resetSubmitting ? t("owner.staff.reset.saving") : t("owner.staff.reset.submit") }}
           </Button>
         </div>
       </form>
@@ -420,19 +455,27 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
     <!-- Branch Membership Dialog -->
     <Dialog
       v-model:open="branchOpen"
-      :title="branchTarget ? `Penugasan Cabang: ${branchTarget.fullName}` : 'Penugasan Cabang'"
-      description="Tentukan cabang tempat staf ini diizinkan login dan bertugas."
+      :title="
+        branchTarget
+          ? t('owner.staff.branch.titleWithUser', { name: branchTarget.fullName })
+          : t('owner.staff.branch.titleFallback')
+      "
+      :description="t('owner.staff.branch.description')"
     >
       <div v-if="branchTarget" class="space-y-4">
         <Alert v-if="branchError" variant="destructive">
           {{ branchError }}
         </Alert>
 
-        <Field v-slot="{ id }" label="Role untuk Penugasan Baru">
+        <Field v-slot="{ id }" :label="t('owner.staff.branch.roleLabel')">
           <Select :id="id" v-model="branchRole" variant="muted" class="w-full">
-            <option value="kasir">Kasir</option>
-            <option v-if="auth.activeRole === 'owner'" value="admin">Admin Cabang</option>
-            <option v-if="auth.activeRole === 'owner'" value="owner">Owner / Partner</option>
+            <option value="kasir">{{ t("owner.staff.roles.kasir") }}</option>
+            <option v-if="auth.activeRole === 'owner'" value="admin">
+              {{ t("owner.staff.roles.admin") }}
+            </option>
+            <option v-if="auth.activeRole === 'owner'" value="owner">
+              {{ t("owner.staff.roles.owner") }}
+            </option>
           </Select>
         </Field>
 
@@ -454,10 +497,10 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
             >
               {{
                 branchBusy === store.id
-                  ? "Memproses..."
+                  ? t("owner.staff.branch.processing")
                   : hasMembership(branchTarget, store.id)
-                    ? "Lepas"
-                    : "Tugaskan"
+                    ? t("owner.staff.branch.detach")
+                    : t("owner.staff.branch.assign")
               }}
             </Button>
           </li>

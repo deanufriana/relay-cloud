@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   ArrowLeftRight,
   Download,
@@ -34,13 +35,16 @@ import type {
   UnitDTO,
 } from "@/lib/types";
 
+const ALL_CATEGORIES = "__all__";
+
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 const products = ref<ProductDTO[]>([]);
 const categoriesList = ref<CategoryDTO[]>([]);
 const unitsList = ref<UnitDTO[]>([]);
 const search = ref("");
-const selectedCategory = ref("Semua");
+const selectedCategory = ref(ALL_CATEGORIES);
 const lowStockOnly = ref(false);
 const loading = ref(false);
 const error = ref("");
@@ -95,7 +99,7 @@ const categories = computed(() => {
   for (const p of products.value) {
     if (p.categoryName) unique.add(p.categoryName);
   }
-  return ["Semua", ...Array.from(unique).sort((a, b) => a.localeCompare(b))];
+  return [ALL_CATEGORIES, ...Array.from(unique).sort((a, b) => a.localeCompare(b))];
 });
 
 const filteredProducts = computed(() => {
@@ -103,7 +107,7 @@ const filteredProducts = computed(() => {
   return products.value.filter((p) => {
     const matchLow = !lowStockOnly.value || p.stock <= (p.minStock ?? 0);
     const matchCategory =
-      selectedCategory.value === "Semua" || p.categoryName === selectedCategory.value;
+      selectedCategory.value === ALL_CATEGORIES || p.categoryName === selectedCategory.value;
     const matchSearch =
       !q ||
       p.name.toLowerCase().includes(q) ||
@@ -181,10 +185,14 @@ async function saveProduct() {
       });
     }
     modalOpen.value = false;
-    toast.success(editingId.value ? "Perubahan produk disimpan." : "Produk baru ditambahkan.");
+    toast.success(
+      editingId.value
+        ? t("owner.products.form.updatedToast")
+        : t("owner.products.form.createdToast"),
+    );
     await loadProducts();
   } catch (err) {
-    formError.value = err instanceof ApiError ? err.message : "Gagal menyimpan produk.";
+    formError.value = err instanceof ApiError ? err.message : t("owner.products.form.saveError");
   } finally {
     saving.value = false;
   }
@@ -203,7 +211,7 @@ async function submitAdjust() {
   if (!adjustTarget.value) return;
   const note = adjustNote.value.trim();
   if (!note) {
-    adjustError.value = "Catatan penyesuaian stok wajib diisi.";
+    adjustError.value = t("owner.products.adjust.noteRequired");
     return;
   }
   const num = Math.round(Number(adjustValue.value));
@@ -219,10 +227,10 @@ async function submitAdjust() {
       body,
     });
     adjustOpen.value = false;
-    toast.success("Stok berhasil diperbarui.");
+    toast.success(t("owner.products.adjust.success"));
     await loadProducts();
   } catch (err) {
-    adjustError.value = err instanceof ApiError ? err.message : "Gagal menyesuaikan stok.";
+    adjustError.value = err instanceof ApiError ? err.message : t("owner.products.adjust.error");
   } finally {
     adjustSaving.value = false;
   }
@@ -253,10 +261,10 @@ async function uploadImage(product: ProductDTO, event: Event) {
   fd.append("file", compressed);
   try {
     await auth.api(`/products/${product.id}/image`, { method: "POST", body: fd });
-    toast.success("Gambar produk diperbarui.");
+    toast.success(t("owner.products.image.uploadSuccess"));
     await loadProducts();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal mengunggah gambar.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.products.image.uploadError"));
   }
 }
 
@@ -266,10 +274,10 @@ async function confirmDelete() {
   try {
     await auth.api(`/products/${deleteTarget.value.id}`, { method: "DELETE" });
     deleteTarget.value = null;
-    toast.success("Produk berhasil dihapus.");
+    toast.success(t("owner.products.delete.success"));
     await loadProducts();
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal menghapus produk.");
+    toast.error(err instanceof ApiError ? err.message : t("owner.products.delete.error"));
   } finally {
     deleting.value = false;
   }
@@ -279,9 +287,11 @@ async function downloadImportTemplate() {
   try {
     const blob = await auth.api<Blob>("/products/import-template", { responseType: "blob" });
     triggerDownload(blob, "template-import-barang.xlsx");
-    toast.success("Template Excel berhasil diunduh.");
+    toast.success(t("owner.products.importModal.templateSuccess"));
   } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : "Gagal mengunduh template.");
+    toast.error(
+      err instanceof ApiError ? err.message : t("owner.products.importModal.templateError"),
+    );
   }
 }
 
@@ -292,7 +302,7 @@ function onImportFileChange(event: Event) {
 
 async function submitImport() {
   if (!importFile.value && !isMockMode) {
-    importError.value = "Pilih file Excel (.xlsx) terlebih dahulu.";
+    importError.value = t("owner.products.importModal.fileRequired");
     return;
   }
   importBusy.value = true;
@@ -306,10 +316,16 @@ async function submitImport() {
       body: fd,
     });
     importReport.value = report;
-    toast.success(`Import selesai: ${report.created} dibuat, ${report.updated} diperbarui.`);
+    toast.success(
+      t("owner.products.importModal.successToast", {
+        created: report.created,
+        updated: report.updated,
+      }),
+    );
     await loadProducts();
   } catch (err) {
-    importError.value = err instanceof ApiError ? err.message : "Gagal mengimpor produk.";
+    importError.value =
+      err instanceof ApiError ? err.message : t("owner.products.importModal.error");
   } finally {
     importBusy.value = false;
   }
@@ -328,7 +344,7 @@ async function loadProducts() {
     categoriesList.value = catRes.data ?? [];
     unitsList.value = unitRes.data ?? [];
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat katalog produk.";
+    error.value = err instanceof ApiError ? err.message : t("owner.products.loadError");
   } finally {
     loading.value = false;
   }
@@ -347,9 +363,9 @@ async function exportCatalog() {
   try {
     const blob = await auth.api<Blob>("/products/export", { responseType: "blob" });
     triggerDownload(blob, "barang.xlsx");
-    toast.success("Katalog Excel berhasil diunduh.");
+    toast.success(t("owner.products.exportSuccess"));
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal mengekspor katalog.";
+    error.value = err instanceof ApiError ? err.message : t("owner.products.exportError");
   }
 }
 
@@ -360,9 +376,11 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
   <div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Produk &amp; Stok</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.products.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Katalog terpusat, penyesuaian stok, riwayat pergerakan, dan gambar produk.
+          {{ t("owner.products.subtitle") }}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -376,15 +394,15 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           "
         >
           <Upload class="h-4 w-4" />
-          Impor
+          {{ t("owner.products.import") }}
         </Button>
         <Button variant="outline" @click="exportCatalog">
           <Download class="h-4 w-4" />
-          Ekspor
+          {{ t("owner.products.export") }}
         </Button>
         <Button @click="openCreate">
           <Plus class="h-4 w-4" />
-          Tambah Produk
+          {{ t("owner.products.addProduct") }}
         </Button>
       </div>
     </div>
@@ -392,7 +410,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-2 flex-1">
         <div class="max-w-sm w-full">
-          <Input v-model="search" placeholder="Cari nama produk, kode, atau barcode..." />
+          <Input v-model="search" :placeholder="t('owner.products.searchPlaceholder')" />
         </div>
         <button
           type="button"
@@ -404,12 +422,16 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           ]"
           @click="lowStockOnly = !lowStockOnly"
         >
-          Stok Menipis
+          {{ t("owner.products.lowStockOnly") }}
         </button>
       </div>
 
       <!-- Category Tab Filter -->
-      <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter kategori">
+      <div
+        class="flex flex-wrap items-center gap-1.5"
+        role="tablist"
+        :aria-label="t('owner.products.categoryFilterAria')"
+      >
         <button
           v-for="cat in categories"
           :key="cat"
@@ -424,7 +446,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           ]"
           @click="selectedCategory = cat"
         >
-          {{ cat }}
+          {{ cat === ALL_CATEGORIES ? t("owner.products.allCategories") : cat }}
         </button>
       </div>
     </div>
@@ -439,12 +461,14 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
         >
           <tr>
-            <th class="px-5 py-3">Produk</th>
-            <th class="px-5 py-3">Kode / Barcode</th>
-            <th class="px-5 py-3 text-right">Harga Jual</th>
-            <th v-if="canEditHpp" class="px-5 py-3 text-right">HPP Modal</th>
-            <th class="px-5 py-3 text-right">Stok</th>
-            <th class="px-5 py-3 text-right">Aksi</th>
+            <th class="px-5 py-3">{{ t("owner.products.table.product") }}</th>
+            <th class="px-5 py-3">{{ t("owner.products.table.codeBarcode") }}</th>
+            <th class="px-5 py-3 text-right">{{ t("owner.products.table.sellPrice") }}</th>
+            <th v-if="canEditHpp" class="px-5 py-3 text-right">
+              {{ t("owner.products.table.buyPrice") }}
+            </th>
+            <th class="px-5 py-3 text-right">{{ t("owner.products.table.stock") }}</th>
+            <th class="px-5 py-3 text-right">{{ t("owner.products.table.actions") }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
@@ -458,32 +482,32 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           <tr v-else-if="filteredProducts.length === 0">
             <td :colspan="canEditHpp ? 6 : 5" class="p-0">
               <EmptyState
-                v-if="search || selectedCategory !== 'Semua' || lowStockOnly"
+                v-if="search || selectedCategory !== ALL_CATEGORIES || lowStockOnly"
                 :icon="Search"
-                title="Tidak ada produk yang cocok"
-                description="Ubah kata kunci pencarian atau reset filter untuk melihat semua produk."
+                :title="t('owner.products.emptyFilteredTitle')"
+                :description="t('owner.products.emptyFilteredDescription')"
               >
                 <Button
                   variant="outline"
                   size="sm"
                   @click="
                     search = '';
-                    selectedCategory = 'Semua';
+                    selectedCategory = ALL_CATEGORIES;
                     lowStockOnly = false;
                   "
                 >
-                  Reset Filter
+                  {{ t("owner.products.resetFilter") }}
                 </Button>
               </EmptyState>
               <EmptyState
                 v-else
                 :icon="Package"
-                title="Belum ada produk di katalog"
-                description="Tambahkan produk pertama agar kasir bisa mulai bertransaksi."
+                :title="t('owner.products.emptyTitle')"
+                :description="t('owner.products.emptyDescription')"
               >
                 <Button size="sm" @click="openCreate">
                   <Plus class="size-3.5" />
-                  Tambah Produk Pertama
+                  {{ t("owner.products.addFirstProduct") }}
                 </Button>
               </EmptyState>
             </td>
@@ -527,15 +551,25 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               {{ formatNumber(p.stock) }}
             </td>
             <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-0.5">
-              <Button variant="ghost" size="sm" title="Sesuaikan Stok" @click="openAdjust(p)">
+              <Button
+                variant="ghost"
+                size="sm"
+                :title="t('owner.products.actions.adjustStock')"
+                @click="openAdjust(p)"
+              >
                 <ArrowLeftRight class="h-3.5 w-3.5" />
               </Button>
-              <Button variant="ghost" size="sm" title="Riwayat Stok" @click="openMovements(p)">
+              <Button
+                variant="ghost"
+                size="sm"
+                :title="t('owner.products.actions.stockHistory')"
+                @click="openMovements(p)"
+              >
                 <History class="h-3.5 w-3.5" />
               </Button>
               <label
                 class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground align-middle"
-                title="Unggah Gambar"
+                :title="t('owner.products.actions.uploadImage')"
               >
                 <ImagePlus class="h-3.5 w-3.5" />
                 <input
@@ -545,14 +579,19 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                   @change="uploadImage(p, $event)"
                 />
               </label>
-              <Button variant="ghost" size="sm" title="Edit" @click="openEdit(p)">
+              <Button
+                variant="ghost"
+                size="sm"
+                :title="t('owner.products.actions.edit')"
+                @click="openEdit(p)"
+              >
                 <Pencil class="h-3.5 w-3.5" />
               </Button>
               <Button
                 v-if="isAdmin"
                 variant="ghost"
                 size="sm"
-                title="Hapus"
+                :title="t('owner.products.actions.delete')"
                 class="text-destructive hover:text-destructive"
                 @click="deleteTarget = p"
               >
@@ -567,40 +606,55 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <!-- Create / Edit Product Dialog -->
     <Dialog
       v-model:open="modalOpen"
-      :title="editingId ? 'Edit Produk' : 'Tambah Produk Baru'"
-      description="Stok dikelola terpisah lewat penyesuaian stok untuk menjaga integritas pembukuan."
+      :title="editingId ? t('owner.products.form.titleEdit') : t('owner.products.form.titleCreate')"
+      :description="t('owner.products.form.description')"
     >
       <form class="space-y-4" @submit.prevent="saveProduct">
         <Alert v-if="formError" variant="destructive">
           {{ formError }}
         </Alert>
-        <Field v-slot="{ id }" label="Nama Produk *">
-          <Input :id="id" v-model="form.name" required placeholder="Es Kopi Susu" />
+        <Field v-slot="{ id }" :label="t('owner.products.form.nameLabel')">
+          <Input
+            :id="id"
+            v-model="form.name"
+            required
+            :placeholder="t('owner.products.form.namePlaceholder')"
+          />
         </Field>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Kode / SKU">
-            <Input :id="id" v-model="form.code" placeholder="KOP-001" class="font-mono" />
+          <Field v-slot="{ id }" :label="t('owner.products.form.codeLabel')">
+            <Input
+              :id="id"
+              v-model="form.code"
+              :placeholder="t('owner.products.form.codePlaceholder')"
+              class="font-mono"
+            />
           </Field>
-          <Field v-slot="{ id }" label="Barcode">
-            <Input :id="id" v-model="form.barcode" placeholder="899123456001" class="font-mono" />
+          <Field v-slot="{ id }" :label="t('owner.products.form.barcodeLabel')">
+            <Input
+              :id="id"
+              v-model="form.barcode"
+              :placeholder="t('owner.products.form.barcodePlaceholder')"
+              class="font-mono"
+            />
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Kategori">
+          <Field v-slot="{ id }" :label="t('owner.products.form.categoryLabel')">
             <Select :id="id" v-model="form.categoryId" class="w-full">
-              <option value="">Tanpa kategori</option>
+              <option value="">{{ t("owner.products.form.noCategory") }}</option>
               <option v-for="c in categoriesList" :key="c.id" :value="c.id">{{ c.name }}</option>
             </Select>
           </Field>
-          <Field v-slot="{ id }" label="Satuan">
+          <Field v-slot="{ id }" :label="t('owner.products.form.unitLabel')">
             <Select :id="id" v-model="form.unitId" class="w-full">
-              <option value="">Tanpa satuan</option>
+              <option value="">{{ t("owner.products.form.noUnit") }}</option>
               <option v-for="u in unitsList" :key="u.id" :value="u.id">{{ u.name }}</option>
             </Select>
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-slot="{ id }" label="Harga Jual (Rp) *">
+          <Field v-slot="{ id }" :label="t('owner.products.form.sellPriceLabel')">
             <Input
               :id="id"
               v-model="form.sellPrice"
@@ -610,25 +664,41 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               class="font-mono"
             />
           </Field>
-          <Field v-if="canEditHpp" v-slot="{ id }" label="HPP Modal (Rp)">
+          <Field v-if="canEditHpp" v-slot="{ id }" :label="t('owner.products.form.buyPriceLabel')">
             <Input :id="id" v-model="form.buyPrice" type="number" min="0" class="font-mono" />
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field v-if="!editingId" v-slot="{ id }" label="Stok Awal">
+          <Field
+            v-if="!editingId"
+            v-slot="{ id }"
+            :label="t('owner.products.form.openingStockLabel')"
+          >
             <Input :id="id" v-model="form.openingStock" type="number" min="0" class="font-mono" />
           </Field>
-          <Field v-slot="{ id }" label="Batas Stok Menipis">
+          <Field v-slot="{ id }" :label="t('owner.products.form.minStockLabel')">
             <Input :id="id" v-model="form.minStock" type="number" min="0" class="font-mono" />
           </Field>
         </div>
-        <Field v-slot="{ id }" label="Deskripsi">
-          <Input :id="id" v-model="form.description" placeholder="Catatan produk (opsional)" />
+        <Field v-slot="{ id }" :label="t('owner.products.form.descriptionLabel')">
+          <Input
+            :id="id"
+            v-model="form.description"
+            :placeholder="t('owner.products.form.descriptionPlaceholder')"
+          />
         </Field>
         <div class="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" @click="modalOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="modalOpen = false">
+            {{ t("owner.products.form.cancel") }}
+          </Button>
           <Button type="submit" :disabled="saving">
-            {{ saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "Tambah Produk" }}
+            {{
+              saving
+                ? t("owner.products.form.saving")
+                : editingId
+                  ? t("owner.products.form.saveChanges")
+                  : t("owner.products.form.createSubmit")
+            }}
           </Button>
         </div>
       </form>
@@ -637,37 +707,49 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <!-- Stock Adjust Dialog -->
     <Dialog
       v-model:open="adjustOpen"
-      :title="`Sesuaikan Stok: ${adjustTarget?.name ?? ''}`"
-      :description="`Stok saat ini: ${formatNumber(adjustTarget?.stock ?? 0)}`"
+      :title="t('owner.products.adjust.title', { name: adjustTarget?.name ?? '' })"
+      :description="
+        t('owner.products.adjust.description', {
+          stock: formatNumber(adjustTarget?.stock ?? 0),
+        })
+      "
     >
       <form class="space-y-4" @submit.prevent="submitAdjust">
         <Alert v-if="adjustError" variant="destructive">
           {{ adjustError }}
         </Alert>
-        <Field v-slot="{ id }" label="Jenis Penyesuaian">
+        <Field v-slot="{ id }" :label="t('owner.products.adjust.typeLabel')">
           <Select :id="id" v-model="adjustType" class="w-full">
-            <option value="adjustment">Selisih (+/- Adjustment)</option>
-            <option value="opname">Stok Opname (Target Jumlah Akhir)</option>
+            <option value="adjustment">{{ t("owner.products.adjust.typeAdjustment") }}</option>
+            <option value="opname">{{ t("owner.products.adjust.typeOpname") }}</option>
           </Select>
         </Field>
         <Field
           v-slot="{ id }"
-          :label="adjustType === 'opname' ? 'Jumlah Stok Akhir' : 'Perubahan (+/-)'"
+          :label="
+            adjustType === 'opname'
+              ? t('owner.products.adjust.valueLabelOpname')
+              : t('owner.products.adjust.valueLabelAdjustment')
+          "
         >
           <Input :id="id" v-model="adjustValue" type="number" required class="font-mono" />
         </Field>
-        <Field v-slot="{ id }" label="Catatan / Alasan *">
+        <Field v-slot="{ id }" :label="t('owner.products.adjust.noteLabel')">
           <Input
             :id="id"
             v-model="adjustNote"
             required
-            placeholder="Contoh: Barang masuk supplier / stok rusak"
+            :placeholder="t('owner.products.adjust.notePlaceholder')"
           />
         </Field>
         <div class="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" @click="adjustOpen = false">Batal</Button>
+          <Button type="button" variant="outline" @click="adjustOpen = false">
+            {{ t("owner.products.adjust.cancel") }}
+          </Button>
           <Button type="submit" :disabled="adjustSaving">
-            {{ adjustSaving ? "Menyimpan..." : "Simpan Penyesuaian" }}
+            {{
+              adjustSaving ? t("owner.products.adjust.saving") : t("owner.products.adjust.submit")
+            }}
           </Button>
         </div>
       </form>
@@ -676,18 +758,18 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <!-- Movements History Dialog -->
     <Dialog
       v-model:open="movementsOpen"
-      :title="`Riwayat Stok: ${movementsTarget?.name ?? ''}`"
+      :title="t('owner.products.movements.title', { name: movementsTarget?.name ?? '' })"
       class="max-w-xl"
     >
       <div v-if="movementsLoading" class="py-6 text-center text-sm text-muted-foreground">
-        Memuat riwayat...
+        {{ t("owner.products.movements.loading") }}
       </div>
       <EmptyState
         v-else-if="movements.length === 0"
         compact
         :icon="History"
-        title="Belum ada pergerakan stok"
-        description="Riwayat penyesuaian stok dan penjualan produk akan muncul di sini."
+        :title="t('owner.products.movements.emptyTitle')"
+        :description="t('owner.products.movements.emptyDescription')"
       />
       <ul v-else class="divide-y divide-border text-xs">
         <li
@@ -714,22 +796,23 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             >
               {{ mv.qtyDelta >= 0 ? `+${mv.qtyDelta}` : mv.qtyDelta }}
             </p>
-            <p class="text-xs text-muted-foreground">Sisa {{ mv.stockAfter }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ t("owner.products.movements.remaining", { qty: mv.stockAfter }) }}
+            </p>
           </div>
         </li>
       </ul>
     </Dialog>
 
     <!-- Import Dialog -->
-    <Dialog v-model:open="importOpen" title="Impor Produk Massal">
+    <Dialog v-model:open="importOpen" :title="t('owner.products.importModal.title')">
       <div class="space-y-4 text-sm">
         <p class="text-xs text-muted-foreground">
-          Unggah file Excel (.xlsx) sesuai format template untuk menambah atau memperbarui banyak
-          produk sekaligus.
+          {{ t("owner.products.importModal.description") }}
         </p>
         <Button variant="outline" size="sm" @click="downloadImportTemplate">
           <Download class="h-3.5 w-3.5" />
-          Unduh Template Excel
+          {{ t("owner.products.importModal.downloadTemplate") }}
         </Button>
         <input
           type="file"
@@ -745,19 +828,36 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           class="rounded-sm border border-border bg-muted/40 p-3 text-xs space-y-2"
         >
           <p class="font-semibold text-foreground">
-            Hasil: {{ importReport.created }} dibuat · {{ importReport.updated }} diperbarui ·
-            {{ importReport.failed }} gagal
+            {{
+              t("owner.products.importModal.resultSummary", {
+                created: importReport.created,
+                updated: importReport.updated,
+                failed: importReport.failed,
+              })
+            }}
           </p>
           <ul v-if="importReport.errors?.length" class="list-disc pl-4 text-destructive">
             <li v-for="e in importReport.errors" :key="e.row">
-              Baris {{ e.row }} ({{ e.field || "umum" }}): {{ e.message }}
+              {{
+                t("owner.products.importModal.errorRow", {
+                  row: e.row,
+                  field: e.field || t("owner.products.importModal.generalField"),
+                  message: e.message,
+                })
+              }}
             </li>
           </ul>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <Button variant="outline" @click="importOpen = false">Tutup</Button>
+          <Button variant="outline" @click="importOpen = false">
+            {{ t("owner.products.importModal.close") }}
+          </Button>
           <Button :disabled="importBusy" @click="submitImport">
-            {{ importBusy ? "Mengimpor..." : "Mulai Impor" }}
+            {{
+              importBusy
+                ? t("owner.products.importModal.importing")
+                : t("owner.products.importModal.submit")
+            }}
           </Button>
         </div>
       </div>
@@ -766,14 +866,16 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
     <!-- Delete Confirm -->
     <Dialog
       :open="Boolean(deleteTarget)"
-      title="Hapus Produk"
-      :description="`Yakin ingin menghapus '${deleteTarget?.name ?? ''}'?`"
+      :title="t('owner.products.delete.title')"
+      :description="t('owner.products.delete.description', { name: deleteTarget?.name ?? '' })"
       @update:open="if (!$event) deleteTarget = null;"
     >
       <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="deleteTarget = null">Batal</Button>
+        <Button type="button" variant="outline" @click="deleteTarget = null">
+          {{ t("owner.products.delete.cancel") }}
+        </Button>
         <Button type="button" variant="destructive" :disabled="deleting" @click="confirmDelete">
-          {{ deleting ? "Menghapus..." : "Hapus" }}
+          {{ deleting ? t("owner.products.delete.deleting") : t("owner.products.delete.confirm") }}
         </Button>
       </div>
     </Dialog>

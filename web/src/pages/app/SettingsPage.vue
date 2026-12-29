@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Save } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
@@ -11,6 +12,7 @@ import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import type { SettingsView } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
 
@@ -71,7 +73,7 @@ async function loadSettings() {
     hydrate(res);
     await refreshPreview();
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal memuat pengaturan.";
+    error.value = err instanceof ApiError ? err.message : t("owner.settings.loadError");
   } finally {
     loading.value = false;
   }
@@ -130,9 +132,9 @@ async function saveSettings() {
         timezone: updated.store.timezone,
       });
     }
-    toast.success("Pengaturan toko berhasil disimpan.");
+    toast.success(t("owner.settings.saveSuccess"));
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan.";
+    error.value = err instanceof ApiError ? err.message : t("owner.settings.saveError");
   } finally {
     saving.value = false;
   }
@@ -145,15 +147,16 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
   <form class="space-y-6 max-w-4xl" @submit.prevent="saveSettings">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Pengaturan Toko</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.settings.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Atur profil cabang, format invoice, pajak, pembulatan, serta konfigurasi struk dan
-          printer.
+          {{ t("owner.settings.subtitle") }}
         </p>
       </div>
       <Button type="submit" class="gap-1.5" :disabled="saving || loading">
         <Save class="h-4 w-4" />
-        {{ saving ? "Menyimpan..." : "Simpan Pengaturan" }}
+        {{ saving ? t("owner.settings.saving") : t("owner.settings.save") }}
       </Button>
     </div>
 
@@ -164,32 +167,36 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     <!-- Store & Invoice -->
     <section class="rounded-lg border border-border bg-card p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
-        Profil Toko &amp; Invoice
+        {{ t("owner.settings.storeSection.title") }}
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field v-slot="{ id }" label="Nama Toko">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.nameLabel')">
           <Input :id="id" v-model="form.name" required />
         </Field>
-        <Field v-slot="{ id }" label="Zona Waktu">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.timezoneLabel')">
           <Select :id="id" v-model="form.timezone" class="w-full">
-            <option value="Asia/Jakarta">Asia/Jakarta (WIB)</option>
-            <option value="Asia/Makassar">Asia/Makassar (WITA)</option>
-            <option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
+            <option value="Asia/Jakarta">{{ t("owner.settings.storeSection.tzWib") }}</option>
+            <option value="Asia/Makassar">{{ t("owner.settings.storeSection.tzWita") }}</option>
+            <option value="Asia/Jayapura">{{ t("owner.settings.storeSection.tzWit") }}</option>
           </Select>
         </Field>
-        <Field v-slot="{ id }" label="Alamat" class="sm:col-span-2">
+        <Field
+          v-slot="{ id }"
+          :label="t('owner.settings.storeSection.addressLabel')"
+          class="sm:col-span-2"
+        >
           <Input :id="id" v-model="form.address" />
         </Field>
-        <Field v-slot="{ id }" label="Telepon">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.phoneLabel')">
           <Input :id="id" v-model="form.phone" />
         </Field>
-        <Field v-slot="{ id }" label="NPWP">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.npwpLabel')">
           <Input :id="id" v-model="form.npwp" />
         </Field>
-        <Field v-slot="{ id }" label="Format Invoice">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.invoiceFormatLabel')">
           <Input :id="id" v-model="form.invoiceFormat" @blur="refreshPreview" />
         </Field>
-        <Field v-slot="{ id }" label="Lebar Urutan ({SEQ})">
+        <Field v-slot="{ id }" :label="t('owner.settings.storeSection.invoiceSeqWidthLabel')">
           <Input
             :id="id"
             v-model.number="form.invoiceSeqWidth"
@@ -202,44 +209,46 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
       </div>
       <div class="flex items-center justify-between rounded-sm bg-muted/40 px-3 py-2 text-xs">
         <span class="text-muted-foreground">
-          Pratinjau nomor:
+          {{ t("owner.settings.storeSection.previewLabel") }}
           <strong class="font-mono text-foreground">{{ invoicePreview || "—" }}</strong>
         </span>
-        <Button variant="link" size="inline" @click="refreshPreview"> Perbarui Pratinjau </Button>
+        <Button variant="link" size="inline" @click="refreshPreview">
+          {{ t("owner.settings.storeSection.refreshPreview") }}
+        </Button>
       </div>
     </section>
 
     <!-- Tax & Rounding -->
     <section class="rounded-lg border border-border bg-card p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
-        Pajak &amp; Pembulatan
+        {{ t("owner.settings.taxSection.title") }}
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field v-slot="{ id }" label="Tarif Pajak (desimal, isi 0 untuk non-pajak)">
+        <Field v-slot="{ id }" :label="t('owner.settings.taxSection.taxRateLabel')">
           <Input :id="id" v-model="form.taxRate" placeholder="0.1100" class="font-mono" />
         </Field>
-        <Field v-slot="{ id }" label="Pembulatan Harga (Ke Bawah)">
+        <Field v-slot="{ id }" :label="t('owner.settings.taxSection.roundingLabel')">
           <Select :id="id" v-model.number="form.priceRounding" class="w-full">
-            <option :value="0">Tanpa pembulatan (0)</option>
-            <option :value="10">Kelipatan Rp 10</option>
-            <option :value="50">Kelipatan Rp 50</option>
-            <option :value="100">Kelipatan Rp 100</option>
-            <option :value="1000">Kelipatan Rp 1.000</option>
+            <option :value="0">{{ t("owner.settings.taxSection.roundingNone") }}</option>
+            <option :value="10">{{ t("owner.settings.taxSection.rounding10") }}</option>
+            <option :value="50">{{ t("owner.settings.taxSection.rounding50") }}</option>
+            <option :value="100">{{ t("owner.settings.taxSection.rounding100") }}</option>
+            <option :value="1000">{{ t("owner.settings.taxSection.rounding1000") }}</option>
           </Select>
         </Field>
-        <Field v-slot="{ id }" label="Tipe Diskon Default">
+        <Field v-slot="{ id }" :label="t('owner.settings.taxSection.discountTypeLabel')">
           <Select :id="id" v-model="form.discountType" class="w-full">
-            <option value="percent">Persen (%)</option>
-            <option value="fixed">Nominal (Rp)</option>
+            <option value="percent">{{ t("owner.settings.taxSection.discountPercent") }}</option>
+            <option value="fixed">{{ t("owner.settings.taxSection.discountFixed") }}</option>
           </Select>
         </Field>
-        <Field v-slot="{ id }" label="Batas Maksimal Diskon (Rp)">
+        <Field v-slot="{ id }" :label="t('owner.settings.taxSection.maxDiscountLabel')">
           <Input
             :id="id"
             v-model="form.maxDiscount"
             type="number"
             min="0"
-            placeholder="Tanpa batas"
+            :placeholder="t('owner.settings.taxSection.maxDiscountPlaceholder')"
           />
         </Field>
       </div>
@@ -248,19 +257,23 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     <!-- Receipt & Printer -->
     <section class="rounded-lg border border-border bg-card p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
-        Struk &amp; Printer Thermal
+        {{ t("owner.settings.receiptSection.title") }}
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field v-slot="{ id }" label="Ukuran Kertas">
+        <Field v-slot="{ id }" :label="t('owner.settings.receiptSection.paperSizeLabel')">
           <Select :id="id" v-model="form.paperSize" class="w-full">
             <option value="58mm">58mm</option>
             <option value="80mm">80mm</option>
           </Select>
         </Field>
-        <Field v-slot="{ id }" label="Margin (mm)">
+        <Field v-slot="{ id }" :label="t('owner.settings.receiptSection.marginLabel')">
           <Input :id="id" v-model.number="form.margin" type="number" min="0" max="20" />
         </Field>
-        <Field v-slot="{ id }" label="Catatan Kaki Struk" class="sm:col-span-2">
+        <Field
+          v-slot="{ id }"
+          :label="t('owner.settings.receiptSection.footerNoteLabel')"
+          class="sm:col-span-2"
+        >
           <Input :id="id" v-model="form.footerNote" />
         </Field>
         <label class="flex items-center gap-2 text-sm text-foreground sm:col-span-2">
@@ -269,7 +282,7 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
             type="checkbox"
             class="h-4 w-4 rounded-sm border-border"
           />
-          Cetak struk otomatis setelah pembayaran selesai
+          {{ t("owner.settings.receiptSection.autoPrintLabel") }}
         </label>
       </div>
     </section>

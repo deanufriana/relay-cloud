@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import type { Router } from "vue-router";
 import { formatPageTitle } from "@/config/brand";
 
@@ -6,6 +7,11 @@ declare global {
     dataLayer: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
+}
+
+export function trackEvent(name: string, params?: Record<string, string | number | boolean>): void {
+  if (typeof window === "undefined") return;
+  window.gtag?.("event", name, params);
 }
 
 // Loads GA4 only when VITE_GA_MEASUREMENT_ID is set at build time.
@@ -30,10 +36,19 @@ export function initAnalytics(router: Router) {
     if (failure) return;
     // Never report internal ops routes to analytics.
     if (to.path.startsWith("/internal")) return;
-    window.gtag?.("event", "page_view", {
-      page_title: formatPageTitle(to.meta.title),
-      page_location: window.location.href,
-      page_path: to.fullPath,
+    const pageLocale =
+      to.meta.locale === "en" || to.meta.locale === "id"
+        ? to.meta.locale
+        : document.documentElement?.lang || "id";
+
+    // Wait one tick so @unhead/vue finishes updating document.title for the new route/locale.
+    void nextTick(() => {
+      trackEvent("page_view", {
+        page_title: document.title || formatPageTitle(to.meta.title),
+        page_location: window.location.href,
+        page_path: to.fullPath,
+        page_locale: pageLocale,
+      });
     });
   });
 }

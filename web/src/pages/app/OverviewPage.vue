@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   AlertTriangle,
   Banknote,
@@ -14,6 +15,7 @@ import EmptyState from "@/components/ui/EmptyState.vue";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/utils";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
 
@@ -44,7 +46,9 @@ const grossMarginPct = computed(() =>
   kpi.value.revenue > 0 ? Math.round((kpi.value.grossProfit / kpi.value.revenue) * 100) : 0,
 );
 const periodLabel = computed(() =>
-  periodDays.value === 1 ? "Hari ini" : `${periodDays.value} hari terakhir`,
+  periodDays.value === 1
+    ? t("owner.overview.periodToday")
+    : t("owner.overview.periodLastDays", { days: periodDays.value }),
 );
 const lowStockProducts = ref<Array<{ id: string; name: string; stock: number; minStock?: number }>>(
   [],
@@ -144,19 +148,19 @@ async function loadData() {
       }));
 
       deviceRows.value = (devRes.data ?? []).map((d) => ({
-        name: String(d.deviceName ?? d.name ?? d.deviceId ?? "Terminal"),
+        name: String(d.deviceName ?? d.name ?? d.deviceId ?? t("owner.overview.defaultTerminal")),
         transactions: asNumber(d, ["transactionCount", "transactions", "count"]),
         revenue: asNumber(d, ["totalRevenue", "netSales", "revenue", "total"]),
       }));
 
       topProducts.value = (prodRes.data ?? []).map((p) => ({
-        name: String(p.productName ?? p.name ?? "Produk"),
+        name: String(p.productName ?? p.name ?? t("owner.overview.defaultProduct")),
         qty: asNumber(p, ["qtySold", "quantity", "qty", "totalQty"]),
         revenue: asNumber(p, ["revenue", "totalRevenue", "total"]),
       }));
     }
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "Gagal memuat ringkasan.";
+    error.value = err instanceof Error ? err.message : t("owner.overview.loadError");
   } finally {
     loading.value = false;
   }
@@ -169,10 +173,14 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
   <div class="space-y-6">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-        {{ isMultiStore ? "Ringkasan Semua Cabang" : (auth.activeStore?.name ?? "Overview") }}
+        {{
+          isMultiStore
+            ? t("owner.overview.titleAllBranches")
+            : (auth.activeStore?.name ?? t("owner.overview.titleFallback"))
+        }}
       </h1>
       <p class="text-sm text-muted-foreground">
-        Pantau performa penjualan, kontribusi terminal, dan produk terlaris.
+        {{ t("owner.overview.subtitle") }}
       </p>
     </div>
 
@@ -184,7 +192,9 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Omzet</p>
+          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            {{ t("owner.overview.kpi.revenue") }}
+          </p>
           <Banknote aria-hidden="true" class="size-4 text-muted-foreground/70" />
         </div>
         <div v-if="loading" class="mt-3 h-7 w-32 animate-pulse rounded-sm bg-muted" />
@@ -198,7 +208,7 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
       <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Transaksi
+            {{ t("owner.overview.kpi.transactions") }}
           </p>
           <ReceiptText aria-hidden="true" class="size-4 text-muted-foreground/70" />
         </div>
@@ -208,14 +218,14 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             {{ formatNumber(kpi.transactions) }}
           </p>
           <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
-            Rata-rata {{ formatIDR(avgOrderValue) }}
+            {{ t("owner.overview.kpi.avgOrderValue", { value: formatIDR(avgOrderValue) }) }}
           </p>
         </template>
       </div>
       <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Laba Kotor (HPP)
+            {{ t("owner.overview.kpi.grossProfit") }}
           </p>
           <TrendingUp aria-hidden="true" class="size-4 text-muted-foreground/70" />
         </div>
@@ -225,14 +235,18 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             {{ formatIDR(kpi.grossProfit) }}
           </p>
           <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
-            Margin {{ grossMarginPct }}%
+            {{ t("owner.overview.kpi.margin", { pct: grossMarginPct }) }}
           </p>
         </template>
       </div>
       <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{ isMultiStore ? "Cabang / Terminal" : "Terminal Terdaftar" }}
+            {{
+              isMultiStore
+                ? t("owner.overview.kpi.branchesOrTerminals")
+                : t("owner.overview.kpi.registeredTerminals")
+            }}
           </p>
           <Monitor aria-hidden="true" class="size-4 text-muted-foreground/70" />
         </div>
@@ -242,14 +256,18 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             {{ formatNumber(kpi.activeTerminals) }}
           </p>
           <p class="mt-1 text-xs text-muted-foreground">
-            {{ isMultiStore ? "Total perangkat aktif" : "Perangkat terdaftar" }}
+            {{
+              isMultiStore
+                ? t("owner.overview.kpi.totalActiveDevices")
+                : t("owner.overview.kpi.registeredDevices")
+            }}
           </p>
         </template>
       </div>
       <div v-if="!isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Produk Stok Menipis
+            {{ t("owner.overview.kpi.lowStockProducts") }}
           </p>
           <AlertTriangle aria-hidden="true" class="size-4 text-amber-500" />
         </div>
@@ -259,7 +277,11 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
             {{ formatNumber(lowStockProducts.length) }}
           </p>
           <p class="mt-1 text-xs text-muted-foreground">
-            {{ lowStockProducts.length > 0 ? "Perlu restock segera" : "Semua stok aman" }}
+            {{
+              lowStockProducts.length > 0
+                ? t("owner.overview.kpi.restockSoon")
+                : t("owner.overview.kpi.allStockSafe")
+            }}
           </p>
         </template>
       </div>
@@ -268,22 +290,24 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
     <!-- Interactive Sales Trend Chart -->
     <div class="rounded-lg border border-border bg-card p-5 shadow-2xs space-y-4">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-foreground">Tren Penjualan</h2>
+        <h2 class="text-sm font-semibold text-foreground">{{ t("owner.overview.chart.title") }}</h2>
         <span
           v-if="hoveredIndex !== null && trendPoints[hoveredIndex]"
           class="font-mono text-xs font-medium tabular-nums text-primary"
         >
           {{ trendPoints[hoveredIndex].label }} · {{ formatIDR(trendPoints[hoveredIndex].total) }}
         </span>
-        <span v-else class="text-xs text-muted-foreground font-mono">{{ periodDays }} hari</span>
+        <span v-else class="text-xs text-muted-foreground font-mono">
+          {{ t("owner.overview.periodDaysShort", { days: periodDays }) }}
+        </span>
       </div>
 
       <div v-if="loading" class="h-48 animate-pulse rounded-sm bg-muted/50" />
       <EmptyState
         v-else-if="trendPoints.length === 0"
         :icon="BarChart3"
-        title="Belum ada data penjualan"
-        description="Transaksi pada periode yang dipilih akan tampil di grafik ini."
+        :title="t('owner.overview.chart.emptyTitle')"
+        :description="t('owner.overview.chart.emptyDescription')"
       />
       <div v-else class="relative h-48 pt-6">
         <!-- Subtle horizontal gridlines -->
@@ -346,15 +370,17 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
         class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden"
       >
         <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">Pendapatan per Terminal</h2>
+          <h2 class="text-sm font-semibold text-foreground">
+            {{ t("owner.overview.devices.title") }}
+          </h2>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th class="px-5 py-2.5">Terminal</th>
-                <th class="px-5 py-2.5 text-right">Trx</th>
-                <th class="px-5 py-2.5 text-right">Omzet</th>
+                <th class="px-5 py-2.5">{{ t("owner.overview.devices.colTerminal") }}</th>
+                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.devices.colTrx") }}</th>
+                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.devices.colRevenue") }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -363,8 +389,8 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                   <EmptyState
                     compact
                     :icon="Monitor"
-                    title="Belum ada data terminal"
-                    description="Pendapatan per terminal akan muncul setelah ada transaksi."
+                    :title="t('owner.overview.devices.emptyTitle')"
+                    :description="t('owner.overview.devices.emptyDescription')"
                   />
                 </td>
               </tr>
@@ -387,15 +413,19 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
       </div>
       <div v-else class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
         <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">Peringatan Stok Menipis</h2>
+          <h2 class="text-sm font-semibold text-foreground">
+            {{ t("owner.overview.lowStock.title") }}
+          </h2>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th class="px-5 py-2.5">Produk</th>
-                <th class="px-5 py-2.5 text-right">Sisa</th>
-                <th class="px-5 py-2.5 text-right">Min</th>
+                <th class="px-5 py-2.5">{{ t("owner.overview.lowStock.colProduct") }}</th>
+                <th class="px-5 py-2.5 text-right">
+                  {{ t("owner.overview.lowStock.colRemaining") }}
+                </th>
+                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.lowStock.colMin") }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -405,8 +435,8 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                     compact
                     tone="positive"
                     :icon="Package"
-                    title="Semua stok aman"
-                    description="Tidak ada produk di bawah batas stok minimum."
+                    :title="t('owner.overview.lowStock.emptyTitle')"
+                    :description="t('owner.overview.lowStock.emptyDescription')"
                   />
                 </td>
               </tr>
@@ -433,15 +463,21 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
       <!-- Top Products -->
       <div class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
         <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">Produk Terlaris</h2>
+          <h2 class="text-sm font-semibold text-foreground">
+            {{ t("owner.overview.topProducts.title") }}
+          </h2>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th class="px-5 py-2.5">Produk</th>
-                <th class="px-5 py-2.5 text-right">Terjual</th>
-                <th class="px-5 py-2.5 text-right">Omzet</th>
+                <th class="px-5 py-2.5">{{ t("owner.overview.topProducts.colProduct") }}</th>
+                <th class="px-5 py-2.5 text-right">
+                  {{ t("owner.overview.topProducts.colSold") }}
+                </th>
+                <th class="px-5 py-2.5 text-right">
+                  {{ t("owner.overview.topProducts.colRevenue") }}
+                </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -450,8 +486,8 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
                   <EmptyState
                     compact
                     :icon="Package"
-                    title="Belum ada produk terjual"
-                    description="Produk terlaris pada periode ini akan muncul di sini."
+                    :title="t('owner.overview.topProducts.emptyTitle')"
+                    :description="t('owner.overview.topProducts.emptyDescription')"
                   />
                 </td>
               </tr>

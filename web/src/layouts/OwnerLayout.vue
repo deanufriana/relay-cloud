@@ -17,17 +17,20 @@ import {
   Users,
   X,
 } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import Alert from "@/components/ui/Alert.vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
 import Button from "@/components/ui/Button.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import LocaleToggle from "@/components/ui/LocaleToggle.vue";
 import StoreSwitcher from "@/components/ui/StoreSwitcher.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { ApiError } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
 import type { Role } from "@/lib/types";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
@@ -59,11 +62,11 @@ async function onSaveStoreSetup() {
   const trimmedUsername = setupUsername.value.trim().toLowerCase();
   if (!store || !user) return;
   if (!trimmedName) {
-    setupError.value = "Nama toko wajib diisi.";
+    setupError.value = t("common.storeSetup.errors.storeNameRequired");
     return;
   }
   if (!trimmedUsername) {
-    setupError.value = "Username wajib diisi.";
+    setupError.value = t("common.storeSetup.errors.usernameRequired");
     return;
   }
   setupError.value = "";
@@ -90,7 +93,7 @@ async function onSaveStoreSetup() {
     setupWhatsapp.value = "";
   } catch (err) {
     setupError.value =
-      err instanceof ApiError ? err.message : "Gagal menyimpan data toko. Coba lagi.";
+      err instanceof ApiError ? err.message : t("common.storeSetup.errors.saveFailed");
   } finally {
     setupSaving.value = false;
   }
@@ -108,43 +111,99 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const navGroups: NavGroup[] = [
+const navGroups = computed<NavGroup[]>(() => [
   {
-    label: "Operasional",
+    label: t("common.ownerNav.groups.operations"),
     items: [
-      { label: "Transaksi", to: "/app/transactions", icon: ReceiptText, minRole: "admin" },
-      { label: "Overview", to: "/app/overview", icon: LayoutDashboard, minRole: "admin" },
+      {
+        label: t("common.ownerNav.items.transactions"),
+        to: "/app/transactions",
+        icon: ReceiptText,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.overview"),
+        to: "/app/overview",
+        icon: LayoutDashboard,
+        minRole: "admin",
+      },
     ],
   },
   {
-    label: "Katalog",
+    label: t("common.ownerNav.groups.catalogue"),
     items: [
-      { label: "Produk & Stok", to: "/app/products", icon: Package, minRole: "admin" },
-      { label: "Kategori & Satuan", to: "/app/catalogue", icon: Tags, minRole: "admin" },
+      {
+        label: t("common.ownerNav.items.products"),
+        to: "/app/products",
+        icon: Package,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.catalogue"),
+        to: "/app/catalogue",
+        icon: Tags,
+        minRole: "admin",
+      },
     ],
   },
   {
-    label: "Bisnis",
+    label: t("common.ownerNav.groups.business"),
     items: [
-      { label: "Laporan", to: "/app/reports", icon: BarChart3, minRole: "admin" },
-      { label: "Staff & Roles", to: "/app/staff", icon: Users, minRole: "admin" },
-      { label: "Pengaturan Toko", to: "/app/settings", icon: Settings, minRole: "admin" },
-      { label: "Cabang & Lisensi", to: "/app/branches", icon: Store, minRole: "admin" },
+      {
+        label: t("common.ownerNav.items.reports"),
+        to: "/app/reports",
+        icon: BarChart3,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.staff"),
+        to: "/app/staff",
+        icon: Users,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.settings"),
+        to: "/app/settings",
+        icon: Settings,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.branches"),
+        to: "/app/branches",
+        icon: Store,
+        minRole: "admin",
+      },
     ],
   },
   {
-    label: "Akun",
-    items: [{ label: "Akun Saya", to: "/app/account", icon: UserCircle, minRole: "admin" }],
+    label: t("common.ownerNav.groups.account"),
+    items: [
+      {
+        label: t("common.ownerNav.items.account"),
+        to: "/app/account",
+        icon: UserCircle,
+        minRole: "admin",
+      },
+    ],
   },
-];
+]);
 
 const visibleNavGroups = computed(() =>
-  navGroups
+  navGroups.value
     .map((group) => ({
       label: group.label,
       items: group.items.filter((item) => auth.hasMinRole(item.minRole)),
     }))
     .filter((group) => group.items.length > 0),
+);
+
+const periodOptions = computed(
+  () =>
+    [
+      { days: 1 as const, label: t("common.period.today") },
+      { days: 7 as const, label: t("common.period.days7") },
+      { days: 30 as const, label: t("common.period.days30") },
+    ] as const,
 );
 
 const avatarBroken = ref(false);
@@ -231,7 +290,7 @@ async function onLogout() {
             <img
               v-if="userAvatarUrl"
               :src="userAvatarUrl"
-              :alt="auth.user?.fullName || 'Avatar'"
+              :alt="auth.user?.fullName || t('common.ownerNav.avatarAlt')"
               referrerpolicy="no-referrer"
               class="size-full object-cover"
               @error="avatarBroken = true"
@@ -246,8 +305,8 @@ async function onLogout() {
           </div>
           <button
             type="button"
-            title="Keluar"
-            aria-label="Keluar"
+            :title="t('common.actions.logout')"
+            :aria-label="t('common.actions.logout')"
             class="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
             @click="onLogout"
           >
@@ -259,7 +318,7 @@ async function onLogout() {
           class="flex items-center gap-2 rounded-sm px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <ArrowLeft class="h-3.5 w-3.5" />
-          Kembali ke Web
+          {{ t("common.actions.backToWeb") }}
         </RouterLink>
       </div>
     </aside>
@@ -272,7 +331,7 @@ async function onLogout() {
           <BrandLogo />
           <button
             type="button"
-            aria-label="Tutup menu"
+            :aria-label="t('common.actions.closeMenu')"
             class="inline-flex h-9 w-9 items-center justify-center rounded-sm hover:bg-muted"
             @click="mobileSidebarOpen = false"
           >
@@ -314,7 +373,7 @@ async function onLogout() {
         <div class="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            aria-label="Buka menu"
+            :aria-label="t('common.actions.openMenu')"
             class="inline-flex lg:hidden h-10 w-10 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
             @click="mobileSidebarOpen = true"
           >
@@ -336,11 +395,7 @@ async function onLogout() {
             class="hidden sm:inline-flex items-center rounded-sm border border-border bg-muted/40 p-0.5 text-xs"
           >
             <button
-              v-for="opt in [
-                { days: 1, label: 'Hari ini' },
-                { days: 7, label: '7 hari' },
-                { days: 30, label: '30 hari' },
-              ] as const"
+              v-for="opt in periodOptions"
               :key="opt.days"
               type="button"
               :aria-pressed="periodDays === opt.days"
@@ -358,11 +413,12 @@ async function onLogout() {
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <LocaleToggle />
           <ThemeToggle />
           <button
             type="button"
-            title="Keluar"
-            aria-label="Keluar"
+            :title="t('common.actions.logout')"
+            :aria-label="t('common.actions.logout')"
             class="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
             @click="onLogout"
           >
@@ -380,11 +436,7 @@ async function onLogout() {
           class="grid w-full grid-cols-3 rounded-sm border border-border bg-muted/40 p-0.5 text-xs"
         >
           <button
-            v-for="opt in [
-              { days: 1, label: 'Hari ini' },
-              { days: 7, label: '7 hari' },
-              { days: 30, label: '30 hari' },
-            ] as const"
+            v-for="opt in periodOptions"
             :key="opt.days"
             type="button"
             :aria-pressed="periodDays === opt.days"
@@ -413,10 +465,11 @@ async function onLogout() {
               <Store class="size-5" aria-hidden="true" />
             </div>
             <div class="space-y-1">
-              <h1 class="text-lg font-semibold text-foreground">Lengkapi profil toko Anda</h1>
+              <h1 class="text-lg font-semibold text-foreground">
+                {{ t("common.storeSetup.title") }}
+              </h1>
               <p class="text-sm text-muted-foreground">
-                Sebelum mulai menggunakan dashboard, tentukan nama toko dan username yang akan
-                digunakan di struk, laporan, dan aplikasi kasir.
+                {{ t("common.storeSetup.description") }}
               </p>
             </div>
           </div>
@@ -424,30 +477,35 @@ async function onLogout() {
           <Alert v-if="setupError" variant="destructive">{{ setupError }}</Alert>
 
           <form class="space-y-4" @submit.prevent="onSaveStoreSetup">
-            <Field v-slot="{ id }" label="Nama Toko *">
+            <Field v-slot="{ id }" :label="t('common.storeSetup.storeNameLabel')">
               <Input
                 :id="id"
                 v-model="setupStoreName"
-                placeholder="Contoh: Kopi Nusantara"
+                :placeholder="t('common.storeSetup.storeNamePlaceholder')"
                 required
                 autofocus
               />
             </Field>
-            <Field v-slot="{ id }" label="Username *">
+            <Field v-slot="{ id }" :label="t('common.storeSetup.usernameLabel')">
               <Input
                 :id="id"
                 v-model="setupUsername"
-                placeholder="contoh: kopinusantara"
+                :placeholder="t('common.storeSetup.usernamePlaceholder')"
                 autocomplete="username"
                 required
               />
             </Field>
-            <Field v-slot="{ id }" label="No. WhatsApp (opsional)">
-              <Input :id="id" v-model="setupWhatsapp" type="tel" placeholder="0812xxxxxxxx" />
+            <Field v-slot="{ id }" :label="t('common.storeSetup.whatsappLabel')">
+              <Input
+                :id="id"
+                v-model="setupWhatsapp"
+                type="tel"
+                :placeholder="t('common.storeSetup.whatsappPlaceholder')"
+              />
             </Field>
             <Button type="submit" size="lg" class="w-full" :disabled="setupSaving">
               <Loader2 v-if="setupSaving" class="size-4 animate-spin" aria-hidden="true" />
-              {{ setupSaving ? "Menyimpan..." : "Simpan & Mulai" }}
+              {{ setupSaving ? t("common.actions.saving") : t("common.actions.saveAndStart") }}
             </Button>
           </form>
         </div>

@@ -1,18 +1,66 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml"
+>
   <url>
     <loc>https://tunaique.app/</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/" />
+  </url>
+  <url>
+    <loc>https://tunaique.app/en</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/" />
   </url>
   <url>
     <loc>https://tunaique.app/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/pricing" />
+  </url>
+  <url>
+    <loc>https://tunaique.app/en/pricing</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/pricing" />
   </url>
   <url>
     <loc>https://tunaique.app/download</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/download" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/download" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/download" />
+  </url>
+  <url>
+    <loc>https://tunaique.app/en/download</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/download" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/download" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/download" />
   </url>
   <url>
     <loc>https://tunaique.app/signup</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/signup" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/signup" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/signup" />
+  </url>
+  <url>
+    <loc>https://tunaique.app/en/signup</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/signup" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/signup" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/signup" />
   </url>
   <url>
     <loc>https://tunaique.app/help</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/help" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/help" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/help" />
+  </url>
+  <url>
+    <loc>https://tunaique.app/en/help</loc>
+    <xhtml:link rel="alternate" hreflang="id" href="https://tunaique.app/help" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://tunaique.app/en/help" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tunaique.app/help" />
   </url>
 </urlset>

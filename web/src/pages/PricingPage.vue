@@ -1,23 +1,159 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { Check, Info } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
-import { comparisonRows, offlinePlans, onlinePlans } from "@/config/pricing";
 import { brand } from "@/config/brand";
+import { localizePath } from "@/i18n";
+
+const { locale, t } = useI18n();
+
+interface LocalizedPlan {
+  id: string;
+  mode: "offline" | "online";
+  name: string;
+  badge?: string;
+  description: string;
+  priceLabel: string;
+  addonPriceLabel?: string;
+  annualPriceLabel?: string;
+  annualSavingsLabel?: string;
+  billingNote: string;
+  seats: string;
+  highlighted?: boolean;
+  features: string[];
+  ctaLabel: string;
+  ctaTo: string;
+}
 
 const billingCycle = ref<"monthly" | "annual">("monthly");
-const allPlans = computed(() => [...offlinePlans, ...onlinePlans]);
+const allPlans = computed<LocalizedPlan[]>(() => [
+  {
+    id: "free-offline",
+    mode: "offline",
+    name: t("marketing.pricing.plans.freeOffline.name"),
+    badge: t("marketing.pricing.plans.freeOffline.badge"),
+    description: t("marketing.pricing.plans.freeOffline.description"),
+    priceLabel: t("marketing.pricing.plans.freeOffline.priceLabel"),
+    billingNote: t("marketing.pricing.plans.freeOffline.billingNote"),
+    seats: t("marketing.pricing.plans.freeOffline.seats"),
+    features: [
+      t("marketing.pricing.plans.freeOffline.features.f1"),
+      t("marketing.pricing.plans.freeOffline.features.f2"),
+      t("marketing.pricing.plans.freeOffline.features.f3"),
+      t("marketing.pricing.plans.freeOffline.features.f4"),
+      t("marketing.pricing.plans.freeOffline.features.f5"),
+    ],
+    ctaLabel: t("marketing.pricing.plans.freeOffline.ctaLabel"),
+    ctaTo: "/signup",
+  },
+  {
+    id: "online-starter",
+    mode: "online",
+    name: t("marketing.pricing.plans.onlineStarter.name"),
+    description: t("marketing.pricing.plans.onlineStarter.description"),
+    priceLabel: t("marketing.pricing.plans.onlineStarter.priceLabel"),
+    annualPriceLabel: t("marketing.pricing.plans.onlineStarter.annualPriceLabel"),
+    annualSavingsLabel: t("marketing.pricing.plans.onlineStarter.annualSavingsLabel"),
+    addonPriceLabel: t("marketing.pricing.plans.onlineStarter.addonPriceLabel"),
+    billingNote: t("marketing.pricing.plans.onlineStarter.billingNote"),
+    seats: t("marketing.pricing.plans.onlineStarter.seats"),
+    features: [
+      t("marketing.pricing.plans.onlineStarter.features.f1"),
+      t("marketing.pricing.plans.onlineStarter.features.f2"),
+      t("marketing.pricing.plans.onlineStarter.features.f3"),
+      t("marketing.pricing.plans.onlineStarter.features.f4"),
+    ],
+    ctaLabel: t("marketing.pricing.plans.onlineStarter.ctaLabel"),
+    ctaTo: "/signup",
+  },
+  {
+    id: "online-branch",
+    mode: "online",
+    name: t("marketing.pricing.plans.onlineBranch.name"),
+    badge: t("marketing.pricing.plans.onlineBranch.badge"),
+    description: t("marketing.pricing.plans.onlineBranch.description"),
+    priceLabel: t("marketing.pricing.plans.onlineBranch.priceLabel"),
+    annualPriceLabel: t("marketing.pricing.plans.onlineBranch.annualPriceLabel"),
+    annualSavingsLabel: t("marketing.pricing.plans.onlineBranch.annualSavingsLabel"),
+    addonPriceLabel: t("marketing.pricing.plans.onlineBranch.addonPriceLabel"),
+    billingNote: t("marketing.pricing.plans.onlineBranch.billingNote"),
+    seats: t("marketing.pricing.plans.onlineBranch.seats"),
+    highlighted: true,
+    features: [
+      t("marketing.pricing.plans.onlineBranch.features.f1"),
+      t("marketing.pricing.plans.onlineBranch.features.f2"),
+      t("marketing.pricing.plans.onlineBranch.features.f3"),
+      t("marketing.pricing.plans.onlineBranch.features.f4"),
+      t("marketing.pricing.plans.onlineBranch.features.f5"),
+    ],
+    ctaLabel: t("marketing.pricing.plans.onlineBranch.ctaLabel"),
+    ctaTo: "/signup",
+  },
+]);
+
+const comparisonRows = computed(() => [
+  {
+    key: "billing",
+    aspect: t("marketing.pricing.comparisonRows.billing.aspect"),
+    offline: t("marketing.pricing.comparisonRows.billing.offline"),
+    online: t("marketing.pricing.comparisonRows.billing.online"),
+    benefit: t("marketing.pricing.comparisonRows.billing.benefit"),
+  },
+  {
+    key: "internet",
+    aspect: t("marketing.pricing.comparisonRows.internet.aspect"),
+    offline: t("marketing.pricing.comparisonRows.internet.offline"),
+    online: t("marketing.pricing.comparisonRows.internet.online"),
+    benefit: t("marketing.pricing.comparisonRows.internet.benefit"),
+  },
+  {
+    key: "storage",
+    aspect: t("marketing.pricing.comparisonRows.storage.aspect"),
+    offline: t("marketing.pricing.comparisonRows.storage.offline"),
+    online: t("marketing.pricing.comparisonRows.storage.online"),
+    benefit: t("marketing.pricing.comparisonRows.storage.benefit"),
+  },
+  {
+    key: "multiDevice",
+    aspect: t("marketing.pricing.comparisonRows.multiDevice.aspect"),
+    offline: t("marketing.pricing.comparisonRows.multiDevice.offline"),
+    online: t("marketing.pricing.comparisonRows.multiDevice.online"),
+    benefit: t("marketing.pricing.comparisonRows.multiDevice.benefit"),
+  },
+  {
+    key: "backup",
+    aspect: t("marketing.pricing.comparisonRows.backup.aspect"),
+    offline: t("marketing.pricing.comparisonRows.backup.offline"),
+    online: t("marketing.pricing.comparisonRows.backup.online"),
+    benefit: t("marketing.pricing.comparisonRows.backup.benefit"),
+  },
+  {
+    key: "expiry",
+    aspect: t("marketing.pricing.comparisonRows.expiry.aspect"),
+    offline: t("marketing.pricing.comparisonRows.expiry.offline"),
+    online: t("marketing.pricing.comparisonRows.expiry.online"),
+    benefit: t("marketing.pricing.comparisonRows.expiry.benefit"),
+  },
+  {
+    key: "costSecurity",
+    aspect: t("marketing.pricing.comparisonRows.costSecurity.aspect"),
+    offline: t("marketing.pricing.comparisonRows.costSecurity.offline"),
+    online: t("marketing.pricing.comparisonRows.costSecurity.online"),
+    benefit: t("marketing.pricing.comparisonRows.costSecurity.benefit"),
+  },
+]);
 
 const carouselRef = ref<HTMLElement | null>(null);
 const activeSlide = ref(0);
 
 function splitPrice(label: string): { amount: string; unit: string } {
   const idx = label.indexOf(" / ");
-  if (idx === -1) return { amount: label, unit: "sekali bayar" };
+  if (idx === -1) return { amount: label, unit: t("marketing.pricing.oneTimeUnit") };
   return { amount: label.slice(0, idx), unit: label.slice(idx + 1) };
 }
 
@@ -60,11 +196,10 @@ function scrollToSlide(idx: number) {
           <h1
             class="text-3xl md:text-5xl font-bold tracking-[-0.03em] text-foreground text-balance"
           >
-            Harga transparan untuk setiap tahap bisnis Anda.
+            {{ t("marketing.pricing.title") }}
           </h1>
           <p class="mt-4 text-base text-muted-foreground">
-            Mulai gratis selamanya untuk 1 terminal kasir offline, atau aktifkan Cloud Online untuk
-            backup otomatis dan multi-cabang.
+            {{ t("marketing.pricing.subtitle") }}
           </p>
 
           <!-- Billing Cycle Toggle -->
@@ -72,7 +207,7 @@ function scrollToSlide(idx: number) {
             <div
               class="inline-flex items-center rounded-sm border border-border bg-muted/60 p-1"
               role="group"
-              aria-label="Siklus tagihan Cloud"
+              :aria-label="t('marketing.pricing.cycleAria')"
             >
               <button
                 type="button"
@@ -85,7 +220,7 @@ function scrollToSlide(idx: number) {
                 ]"
                 @click="billingCycle = 'monthly'"
               >
-                Bulanan
+                {{ t("marketing.pricing.monthly") }}
               </button>
               <button
                 type="button"
@@ -98,8 +233,10 @@ function scrollToSlide(idx: number) {
                 ]"
                 @click="billingCycle = 'annual'"
               >
-                <span>Tahunan</span>
-                <Badge class="bg-emerald-600 px-2 font-semibold text-white">Hemat 2 bln</Badge>
+                <span>{{ t("marketing.pricing.annual") }}</span>
+                <Badge class="bg-emerald-600 px-2 font-semibold text-white">{{
+                  t("marketing.pricing.saveBadge")
+                }}</Badge>
               </button>
             </div>
           </div>
@@ -125,7 +262,11 @@ function scrollToSlide(idx: number) {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <StatusBadge
                 :status="plan.mode === 'offline' ? 'perpetual' : 'active'"
-                :label="plan.mode === 'offline' ? 'Gratis Selamanya' : 'Cloud Online'"
+                :label="
+                  plan.mode === 'offline'
+                    ? t('marketing.pricing.offlineStatusLabel')
+                    : t('marketing.pricing.onlineStatusLabel')
+                "
               />
               <Badge
                 v-if="plan.badge"
@@ -181,7 +322,8 @@ function scrollToSlide(idx: number) {
                 v-else-if="plan.annualPriceLabel && plan.annualSavingsLabel"
                 class="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
               >
-                Tahunan {{ plan.annualPriceLabel }} · {{ plan.annualSavingsLabel }}
+                {{ t("marketing.pricing.annualPrefix") }} {{ plan.annualPriceLabel }} ·
+                {{ plan.annualSavingsLabel }}
               </p>
               <p v-else class="mt-1.5 text-xs text-muted-foreground">
                 {{ plan.billingNote }}
@@ -189,7 +331,10 @@ function scrollToSlide(idx: number) {
             </div>
 
             <!-- 3. CTA -->
-            <RouterLink :to="plan.ctaTo" class="mt-6 block">
+            <RouterLink
+              :to="localizePath(plan.ctaTo, locale === 'en' ? 'en' : 'id')"
+              class="mt-6 block"
+            >
               <Button :variant="plan.highlighted ? 'default' : 'outline'" class="w-full" size="lg">
                 {{ plan.ctaLabel }}
               </Button>
@@ -200,11 +345,11 @@ function scrollToSlide(idx: number) {
               class="mt-6 rounded-lg border border-border/60 bg-muted/40 p-3 text-xs space-y-1.5"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-muted-foreground">Termasuk</span>
+                <span class="text-muted-foreground">{{ t("marketing.pricing.included") }}</span>
                 <span class="font-semibold text-foreground text-right">{{ plan.seats }}</span>
               </div>
               <div v-if="plan.addonPriceLabel" class="flex items-center justify-between gap-2">
-                <span class="text-muted-foreground">Tambahan</span>
+                <span class="text-muted-foreground">{{ t("marketing.pricing.addon") }}</span>
                 <span class="font-medium text-foreground text-right">
                   {{ plan.addonPriceLabel }}
                 </span>
@@ -227,7 +372,7 @@ function scrollToSlide(idx: number) {
             v-for="(plan, idx) in allPlans"
             :key="plan.id"
             type="button"
-            :aria-label="`Lihat paket ${plan.name}`"
+            :aria-label="t('marketing.pricing.slideAria', { name: plan.name })"
             :aria-current="activeSlide === idx ? 'true' : undefined"
             :class="[
               'h-2 rounded-full transition-all',
@@ -237,12 +382,12 @@ function scrollToSlide(idx: number) {
           />
         </div>
         <p class="mt-2 text-center text-xs text-muted-foreground lg:hidden">
-          Geser untuk melihat semua paket
+          {{ t("marketing.pricing.swipeHint") }}
         </p>
 
         <!-- Custom Request / Discount Note -->
         <p class="mt-6 text-center text-sm text-muted-foreground">
-          Butuh paket khusus, beli putus multi-terminal, atau diskon UMKM? Hubungi
+          {{ t("marketing.pricing.customNotePrefix") }}
           <a
             :href="`mailto:${brand.supportEmail}`"
             class="font-medium text-primary dark:text-foreground hover:underline"
@@ -258,16 +403,15 @@ function scrollToSlide(idx: number) {
         >
           <Info class="h-5 w-5 shrink-0 text-primary mt-0.5" />
           <p class="text-sm leading-relaxed text-foreground">
-            <strong>Mulai gratis dengan 1 terminal offline sekarang.</strong> Upgrade ke Cloud
-            Online kapan pun toko Anda siap ekspansi tanpa instal ulang aplikasi. Data penjualan
-            lama tetap tersimpan aman secara lokal tanpa mengganggu nomor urut faktur cloud.
+            <strong>{{ t("marketing.pricing.assuranceStrong") }}</strong>
+            {{ t("marketing.pricing.assuranceBody") }}
           </p>
         </div>
 
         <!-- Comparison Table -->
         <div id="comparison" class="mt-16">
           <h2 class="text-2xl font-semibold tracking-tight text-foreground mb-6">
-            Perbandingan Lengkap: Gratis (1 Terminal Offline) vs Cloud Online
+            {{ t("marketing.pricing.comparisonTitle") }}
           </h2>
           <div class="overflow-x-auto rounded-xl border border-border bg-card">
             <table class="w-full min-w-160 text-left text-sm">
@@ -275,14 +419,22 @@ function scrollToSlide(idx: number) {
                 class="border-b border-border bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground"
               >
                 <tr>
-                  <th class="px-5 py-3.5 font-semibold">Aspek</th>
-                  <th class="px-5 py-3.5 font-semibold">Gratis (Offline)</th>
-                  <th class="px-5 py-3.5 font-semibold">Cloud Online</th>
-                  <th class="px-5 py-3.5 font-semibold">Manfaat</th>
+                  <th class="px-5 py-3.5 font-semibold">
+                    {{ t("marketing.pricing.colAspect") }}
+                  </th>
+                  <th class="px-5 py-3.5 font-semibold">
+                    {{ t("marketing.pricing.colOffline") }}
+                  </th>
+                  <th class="px-5 py-3.5 font-semibold">
+                    {{ t("marketing.pricing.colOnline") }}
+                  </th>
+                  <th class="px-5 py-3.5 font-semibold">
+                    {{ t("marketing.pricing.colBenefit") }}
+                  </th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
-                <tr v-for="row in comparisonRows" :key="row.aspect">
+                <tr v-for="row in comparisonRows" :key="row.key">
                   <td class="px-5 py-4 font-medium text-foreground">
                     {{ row.aspect }}
                   </td>

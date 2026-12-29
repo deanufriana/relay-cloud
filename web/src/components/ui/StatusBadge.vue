@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { cn } from "@/lib/utils";
+
+const { t } = useI18n();
 
 export type SemanticStatus =
   | "perpetual"
@@ -32,7 +35,10 @@ const meta = computed(() => {
     case "local":
       return {
         classes: "bg-foreground text-background",
-        defaultLabel: props.status.toLowerCase() === "local" ? "Lokal" : "Perpetual",
+        defaultLabel:
+          props.status.toLowerCase() === "local"
+            ? t("common.status.local")
+            : t("common.status.perpetual"),
       };
     case "active":
     case "synced":
@@ -41,10 +47,10 @@ const meta = computed(() => {
         classes: "bg-emerald-700 text-white",
         defaultLabel:
           props.status.toLowerCase() === "synced"
-            ? "Tersinkron"
+            ? t("common.status.synced")
             : props.status.toLowerCase() === "completed"
-              ? "Selesai"
-              : "Active",
+              ? t("common.status.completed")
+              : t("common.status.active"),
       };
     case "pending":
     case "grace":
@@ -57,18 +63,18 @@ const meta = computed(() => {
         classes: "bg-amber-500 text-amber-950",
         defaultLabel:
           props.status.toLowerCase() === "floor"
-            ? "Offline Floor"
+            ? t("common.status.floor")
             : props.status.toLowerCase() === "grace"
-              ? "Grace Period"
+              ? t("common.status.grace")
               : props.status.toLowerCase() === "scheduled"
-                ? "Scheduled"
+                ? t("common.status.scheduled")
                 : props.status.toLowerCase() === "refunded"
-                  ? "Refund"
+                  ? t("common.status.refunded")
                   : props.status.toLowerCase() === "partially_refunded"
-                    ? "Refund Sebagian"
+                    ? t("common.status.partiallyRefunded")
                     : props.status.toLowerCase() === "low_stock"
-                      ? "Stok Menipis"
-                      : "Pending",
+                      ? t("common.status.lowStock")
+                      : t("common.status.pending"),
       };
     case "offline":
     case "expired":
@@ -78,12 +84,12 @@ const meta = computed(() => {
         classes: "bg-destructive text-white",
         defaultLabel:
           props.status.toLowerCase() === "revoked"
-            ? "Revoked"
+            ? t("common.status.revoked")
             : props.status.toLowerCase() === "expired"
-              ? "Expired"
+              ? t("common.status.expired")
               : props.status.toLowerCase() === "voided"
-                ? "Void"
-                : "Offline",
+                ? t("common.status.voided")
+                : t("common.status.offline"),
       };
     default:
       return {

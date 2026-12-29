@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Code2, History, ShieldAlert } from "@lucide/vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Select from "@/components/ui/Select.vue";
@@ -7,6 +8,7 @@ import { useOpsAuthStore } from "@/stores/opsAuth";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntry, Envelope, TenantSummary } from "@/lib/types";
 
+const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const tenants = ref<TenantSummary[]>([]);
 const selectedStoreId = ref("");
@@ -78,19 +80,24 @@ onMounted(async () => {
     >
       <ShieldAlert class="h-4 w-4 shrink-0" />
       <span>
-        MODE AUDIT (HANYA BACA) — Data keuangan &amp; HPP disembunyikan sesuai kebijakan privasi
-        tenant
+        {{ t("ops.audit.banner") }}
       </span>
     </div>
 
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">Audit Log</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("ops.audit.title") }}
+        </h1>
         <p class="text-sm text-muted-foreground">
-          Riwayat perubahan lisensi, seat, dan provisioning tenant.
+          {{ t("ops.audit.subtitle") }}
         </p>
       </div>
-      <Select v-model="selectedStoreId" aria-label="Pilih tenant" class="max-w-xs">
+      <Select
+        v-model="selectedStoreId"
+        :aria-label="t('ops.audit.selectTenantAriaLabel')"
+        class="max-w-xs"
+      >
         <option v-for="t in tenants" :key="t.id" :value="t.id">{{ t.name }}</option>
       </Select>
     </div>
@@ -101,10 +108,10 @@ onMounted(async () => {
           class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
         >
           <tr>
-            <th class="px-5 py-3">Waktu</th>
-            <th class="px-5 py-3">Operator</th>
-            <th class="px-5 py-3">Aksi</th>
-            <th class="px-5 py-3">Perubahan</th>
+            <th class="px-5 py-3">{{ t("ops.audit.colTime") }}</th>
+            <th class="px-5 py-3">{{ t("ops.audit.colOperator") }}</th>
+            <th class="px-5 py-3">{{ t("ops.audit.colAction") }}</th>
+            <th class="px-5 py-3">{{ t("ops.audit.colChanges") }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border">
@@ -120,8 +127,8 @@ onMounted(async () => {
               <EmptyState
                 compact
                 :icon="History"
-                title="Belum ada catatan audit"
-                description="Aktivitas perubahan penting untuk tenant ini akan tercatat di sini."
+                :title="t('ops.audit.emptyTitle')"
+                :description="t('ops.audit.emptyDesc')"
               />
             </td>
           </tr>
@@ -153,7 +160,7 @@ onMounted(async () => {
                   @click="rawOpen[e.id] = !rawOpen[e.id]"
                 >
                   <Code2 class="h-3 w-3" />
-                  {{ rawOpen[e.id] ? "Sembunyikan" : "JSON" }}
+                  {{ rawOpen[e.id] ? t("ops.audit.hideJson") : t("ops.audit.showJson") }}
                 </button>
               </div>
               <pre

@@ -1,5 +1,6 @@
 import { ViteSSG } from "vite-ssg";
 import { createPinia } from "pinia";
+import { createAppI18n, syncHtmlLang } from "./i18n";
 import "./assets/main.css";
 import App from "./App.vue";
 import { routes } from "./router";
@@ -20,7 +21,22 @@ export const createApp = ViteSSG(
   },
   ({ app, router, isClient }) => {
     const pinia = createPinia();
+    // Create a fresh i18n instance per app so concurrent vite-ssg route renders stay isolated.
+    const i18n = createAppI18n("id");
     app.use(pinia);
+    app.use(i18n);
+
+    // Keep i18n locale in sync with route prefix for both vite-ssg and client navigation.
+    router.beforeEach((to) => {
+      const routeLocale = to.meta.locale;
+      if (routeLocale === "id" || routeLocale === "en") {
+        i18n.global.locale.value = routeLocale;
+        if (isClient) {
+          syncHtmlLang(routeLocale);
+        }
+      }
+      return true;
+    });
 
     if (isClient) {
       initAnalytics(router);
@@ -42,7 +58,8 @@ export const createApp = ViteSSG(
         if (to.matched.some((r) => r.meta.requiresOwnerAuth)) {
           const auth = useAuthStore(pinia);
           if (!auth.isAuthenticated || !auth.canAccessConsole) {
-            return { name: "login", query: { redirect: to.fullPath } };
+            const loginName = i18n.global.locale.value === "en" ? "login-en" : "login";
+            return { name: loginName, query: { redirect: to.fullPath } };
           }
           const minRole = to.meta.minRole as Role | undefined;
           if (minRole && !auth.hasMinRole(minRole)) {

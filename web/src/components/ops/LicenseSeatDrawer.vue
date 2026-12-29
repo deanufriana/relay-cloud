@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   DialogContent,
   DialogDescription,
@@ -31,6 +32,7 @@ const emit = defineEmits<{
   updated: [];
 }>();
 
+const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const toast = useToastStore();
 
@@ -94,11 +96,11 @@ async function saveLicense() {
               : undefined,
       },
     });
-    toast.success(`Lisensi ${props.tenant.name} berhasil diperbarui.`);
+    toast.success(t("ops.drawer.saveSuccess", { name: props.tenant.name }));
     emit("updated");
     emit("update:open", false);
   } catch (err) {
-    saveError.value = err instanceof ApiError ? err.message : "Gagal memperbarui lisensi.";
+    saveError.value = err instanceof ApiError ? err.message : t("ops.drawer.saveError");
   } finally {
     saving.value = false;
   }
@@ -119,10 +121,10 @@ async function confirmDeactivate() {
     devices.value = devices.value.filter((d) => d.id !== revokeTarget.value?.id);
     revokeTarget.value = null;
     confirmText.value = "";
-    toast.success(`Terminal "${targetName}" telah dinonaktifkan.`);
+    toast.success(t("ops.drawer.deactivateSuccess", { name: targetName }));
     emit("updated");
   } catch (err) {
-    saveError.value = err instanceof ApiError ? err.message : "Gagal menonaktifkan terminal.";
+    saveError.value = err instanceof ApiError ? err.message : t("ops.drawer.deactivateError");
   } finally {
     revoking.value = false;
   }
@@ -140,15 +142,19 @@ async function confirmDeactivate() {
         <div class="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div class="space-y-1 min-w-0">
             <DialogTitle class="truncate text-lg font-semibold leading-tight">
-              {{ tenant ? `Lisensi & Seat: ${tenant.name}` : "Kelola Lisensi" }}
+              {{
+                tenant
+                  ? t("ops.drawer.titleWithTenant", { name: tenant.name })
+                  : t("ops.drawer.titleDefault")
+              }}
             </DialogTitle>
             <DialogDescription class="text-xs text-muted-foreground">
-              Atur mode lisensi, kuota terminal kasir, dan pencabutan seat aktif.
+              {{ t("ops.drawer.description") }}
             </DialogDescription>
           </div>
           <button
             type="button"
-            aria-label="Tutup panel"
+            :aria-label="t('ops.drawer.closePanel')"
             class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             @click="emit('update:open', false)"
           >
@@ -165,7 +171,7 @@ async function confirmDeactivate() {
           <!-- Mode Switch -->
           <div class="space-y-2">
             <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Mode Lisensi
+              {{ t("ops.drawer.modeHeading") }}
             </p>
             <div class="grid grid-cols-2 gap-2 rounded-sm border border-border bg-muted/40 p-1">
               <button
@@ -179,7 +185,7 @@ async function confirmDeactivate() {
                 ]"
                 @click="mode = 'offline'"
               >
-                Offline (Perpetual)
+                {{ t("ops.drawer.optionOffline") }}
               </button>
               <button
                 type="button"
@@ -192,14 +198,14 @@ async function confirmDeactivate() {
                 ]"
                 @click="mode = 'online'"
               >
-                Online (Subscription)
+                {{ t("ops.drawer.optionOnline") }}
               </button>
             </div>
           </div>
 
           <!-- Seats & Expiry -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field v-slot="{ id }" label="Kuota Terminal (deviceSeats)">
+            <Field v-slot="{ id }" :label="t('ops.drawer.seatsLabel')">
               <div class="flex items-center gap-1.5">
                 <Input
                   :id="id"
@@ -221,7 +227,7 @@ async function confirmDeactivate() {
               </div>
             </Field>
 
-            <Field v-slot="{ id }" label="Masa Aktif">
+            <Field v-slot="{ id }" :label="t('ops.drawer.expiryLabel')">
               <Input
                 v-if="mode === 'online'"
                 :id="id"
@@ -233,15 +239,17 @@ async function confirmDeactivate() {
                 v-else
                 class="flex h-10 items-center rounded-sm bg-muted/40 px-3 text-xs text-muted-foreground"
               >
-                Tanpa batas waktu (Perpetual)
+                {{ t("ops.drawer.perpetualLabel") }}
               </div>
             </Field>
           </div>
 
           <div class="flex justify-end gap-2">
-            <Button variant="outline" @click="emit('update:open', false)">Batal</Button>
+            <Button variant="outline" @click="emit('update:open', false)">
+              {{ t("ops.drawer.cancel") }}
+            </Button>
             <Button :disabled="saving" @click="saveLicense">
-              {{ saving ? "Menyimpan..." : "Simpan Perubahan Lisensi" }}
+              {{ saving ? t("ops.drawer.saving") : t("ops.drawer.saveButton") }}
             </Button>
           </div>
 
@@ -249,7 +257,12 @@ async function confirmDeactivate() {
           <div class="border-t border-border pt-4 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Terminal Aktif ({{ devices.length }} / {{ deviceSeats }})
+                {{
+                  t("ops.drawer.activeTerminalsTitle", {
+                    count: devices.length,
+                    seats: deviceSeats,
+                  })
+                }}
               </h3>
               <StatusBadge
                 :status="tenant.license.perpetual ? 'perpetual' : tenant.license.state"
@@ -263,8 +276,8 @@ async function confirmDeactivate() {
               v-else-if="devices.length === 0"
               compact
               :icon="Laptop"
-              title="Belum ada terminal aktif"
-              description="Terminal desktop yang masuk ke toko ini akan muncul di sini."
+              :title="t('ops.drawer.emptyTitle')"
+              :description="t('ops.drawer.emptyDesc')"
             />
             <ul v-else class="space-y-2">
               <li
@@ -289,7 +302,7 @@ async function confirmDeactivate() {
                     confirmText = '';
                   "
                 >
-                  Deactivate
+                  {{ t("ops.drawer.deactivate") }}
                 </Button>
               </li>
             </ul>
@@ -301,22 +314,27 @@ async function confirmDeactivate() {
             >
               <div class="flex items-start gap-2 text-xs text-destructive">
                 <ShieldAlert class="h-4 w-4 shrink-0 mt-0.5" />
-                <p>
-                  Mencabut terminal <strong>{{ revokeTarget.name || revokeTarget.id }}</strong> akan
-                  menghentikan sinkronisasi cloud perangkat tersebut. Ketik nama toko persis
-                  <strong class="font-mono">{{ expectedConfirm }}</strong> untuk mengonfirmasi.
-                </p>
+                <i18n-t keypath="ops.drawer.confirmWarning" tag="p">
+                  <template #device>
+                    <strong>{{ revokeTarget.name || revokeTarget.id }}</strong>
+                  </template>
+                  <template #store>
+                    <strong class="font-mono">{{ expectedConfirm }}</strong>
+                  </template>
+                </i18n-t>
               </div>
               <Input v-model="confirmText" :placeholder="expectedConfirm" variant="default" />
               <div class="flex justify-end gap-2">
-                <Button variant="outline" size="sm" @click="revokeTarget = null">Batal</Button>
+                <Button variant="outline" size="sm" @click="revokeTarget = null">
+                  {{ t("ops.drawer.cancel") }}
+                </Button>
                 <Button
                   variant="destructive"
                   size="sm"
                   :disabled="confirmText !== expectedConfirm || revoking"
                   @click="confirmDeactivate"
                 >
-                  {{ revoking ? "Mencabut..." : "Konfirmasi Deactivate" }}
+                  {{ revoking ? t("ops.drawer.revoking") : t("ops.drawer.confirmDeactivate") }}
                 </Button>
               </div>
             </div>
