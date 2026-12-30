@@ -1,7 +1,13 @@
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { NavigationFailure, RouteLocationNormalized, Router } from "vue-router";
-import { initAnalytics } from "@/lib/analytics";
+import {
+  __resetAnalyticsForTest,
+  acceptAnalyticsConsent,
+  CONSENT_STORAGE_KEY,
+  declineAnalyticsConsent,
+  initAnalytics,
+} from "@/lib/analytics";
 
 type AfterEachHook = (
   to: RouteLocationNormalized,
@@ -32,11 +38,18 @@ function createFakeRouter() {
 
 describe("initAnalytics", () => {
   const appended: Array<{ async?: boolean; src?: string }> = [];
+  const store = new Map<string, string>();
 
   beforeEach(() => {
+    __resetAnalyticsForTest();
     appended.length = 0;
+    store.clear();
     vi.stubGlobal("window", {
       location: { href: "https://tunaique.app/pricing" },
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+      },
     });
     vi.stubGlobal("document", {
       createElement: () => ({}),
@@ -56,6 +69,7 @@ describe("initAnalytics", () => {
 
   it("does nothing when VITE_GA_MEASUREMENT_ID is empty", () => {
     vi.stubEnv("VITE_GA_MEASUREMENT_ID", "");
+    store.set(CONSENT_STORAGE_KEY, "accepted");
     const { router } = createFakeRouter();
 
     initAnalytics(router);
@@ -64,8 +78,25 @@ describe("initAnalytics", () => {
     expect(window.gtag).toBeUndefined();
   });
 
+  it("waits for consent before loading gtag", () => {
+    vi.stubEnv("VITE_GA_MEASUREMENT_ID", "G-TEST123456");
+    const { router } = createFakeRouter();
+
+    initAnalytics(router);
+    expect(appended).toHaveLength(0);
+
+    declineAnalyticsConsent();
+    expect(store.get(CONSENT_STORAGE_KEY)).toBe("declined");
+    expect(appended).toHaveLength(0);
+
+    acceptAnalyticsConsent();
+    expect(store.get(CONSENT_STORAGE_KEY)).toBe("accepted");
+    expect(appended).toHaveLength(1);
+  });
+
   it("loads gtag and reports normal page views while skipping /internal and failures", async () => {
     vi.stubEnv("VITE_GA_MEASUREMENT_ID", "G-TEST123456");
+    store.set(CONSENT_STORAGE_KEY, "accepted");
     const { router, navigate } = createFakeRouter();
 
     initAnalytics(router);

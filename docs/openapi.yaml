@@ -2113,6 +2113,62 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  # ----------------------------------------------------------------- billing --
+  /billing/config:
+    get:
+      tags: [License]
+      summary: Return billing pricing catalog and whether Midtrans checkout is enabled.
+      operationId: getBillingConfig
+      responses:
+        "200":
+          description: Public billing configuration for the active store.
+          content:
+            application/json:
+              schema: { type: object }
+
+  /billing/orders:
+    get:
+      tags: [License]
+      summary: List recent subscription billing orders for the active store.
+      operationId: listBillingOrders
+      responses:
+        "200":
+          description: Recent billing orders.
+          content:
+            application/json:
+              schema: { type: object }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /billing/checkout:
+    post:
+      tags: [License]
+      summary: Create a prepaid subscription checkout order via Midtrans Snap.
+      operationId: createBillingCheckout
+      responses:
+        "201":
+          description: Created pending order with Snap token and redirect URL.
+          content:
+            application/json:
+              schema: { type: object }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /billing/webhook/midtrans:
+    post:
+      tags: [License]
+      summary: Midtrans payment notification webhook (SHA-512 signature verified).
+      security: []
+      operationId: handleMidtransWebhook
+      responses:
+        "200":
+          description: Notification processed (idempotent).
+          content:
+            application/json:
+              schema: { type: object }
+        "401":
+          description: Invalid webhook signature.
+
   # ------------------------------------------- super admin (portal enablement) --
   #
   # BR-002, BR-003, BR-005, BR-006 of PRD-BACKEND-PORTAL-ENABLEMENT.

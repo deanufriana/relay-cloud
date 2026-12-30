@@ -38,6 +38,7 @@ type Deps struct {
 	Txn          usecase.TxnUsecase
 	Settings     usecase.SettingsUsecase
 	License      usecase.LicenseUsecase
+	Billing      usecase.BillingUsecase
 	Report       usecase.ReportUsecase
 	Device       usecase.DeviceUsecase
 	InvoiceBlock usecase.InvoiceBlockUsecase
@@ -104,6 +105,7 @@ func New(d Deps) *gin.Engine {
 		txn:          handler.NewTxnHandler(d.Txn, d.Idem),
 		settings:     handler.NewSettingsHandler(d.Settings),
 		license:      handler.NewLicenseHandler(d.License),
+		billing:      handler.NewBillingHandler(d.Billing, d.Idem),
 		admin:        handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
 		report:       handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage, d.MediaURLFor),
 		device:       handler.NewDeviceHandler(d.Device),
@@ -294,6 +296,15 @@ func New(d Deps) *gin.Engine {
 	// Super-admin only at the router layer (also checked in the usecase).
 	authed.POST("/license/keys", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
+	// billing (Midtrans Snap checkout & public signature-verified webhook)
+	if d.Billing != nil {
+		v1.POST("/billing/webhook/midtrans", maxBodyMiddleware(maxBody), hs.billing.MidtransWebhook)
+		billing := authed.Group("/billing", requireStore)
+		billing.GET("/config", hs.billing.Config)
+		billing.GET("/orders", adminOnly, hs.billing.ListOrders)
+		billing.POST("/checkout", ownerOnly, maxBodyMiddleware(maxBody), hs.billing.Checkout)
+	}
+
 	// reports (§9.10)
 	reports := authed.Group("/reports", requireStore)
 	reports.GET("/dashboard", hs.report.Dashboard)
@@ -370,6 +381,7 @@ type handlerSet struct {
 	txn          *handler.TxnHandler
 	settings     *handler.SettingsHandler
 	license      *handler.LicenseHandler
+	billing      *handler.BillingHandler
 	admin        *handler.AdminHandler
 	report       *handler.ReportHandler
 	device       *handler.DeviceHandler

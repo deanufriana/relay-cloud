@@ -30,6 +30,14 @@ type Config struct {
 	Log      Log
 	Jobs     Jobs
 	Licence  Licence
+	Midtrans Midtrans
+}
+
+// Midtrans configures the Midtrans Snap payment gateway for subscription billing.
+type Midtrans struct {
+	ServerKey    string `env:"MIDTRANS_SERVER_KEY"`
+	ClientKey    string `env:"MIDTRANS_CLIENT_KEY"`
+	IsProduction bool   `env:"MIDTRANS_IS_PRODUCTION" envDefault:"false"`
 }
 
 // Updates is kept separate from Storage because /updates is a public static tree.

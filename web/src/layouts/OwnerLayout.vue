@@ -2,6 +2,7 @@
 import { computed, provide, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import {
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
   LayoutDashboard,
@@ -14,7 +15,6 @@ import {
   Settings,
   Store,
   Tags,
-  UserCircle,
   Users,
   X,
 } from "@lucide/vue";
@@ -29,7 +29,7 @@ import StoreSwitcher from "@/components/ui/StoreSwitcher.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { ApiError } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
-import type { Role } from "@/lib/types";
+import type { LicenseStatusDTO, Role } from "@/lib/types";
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -39,6 +39,70 @@ const route = useRoute();
 const mobileSidebarOpen = ref(false);
 const periodDays = ref<1 | 7 | 30>(7);
 provide("ownerPeriodDays", periodDays);
+
+const licenseSummary = ref<LicenseStatusDTO | null>(null);
+
+async function loadLicenseSummary() {
+  if (!auth.activeStoreId || auth.needsStoreSetup) {
+    licenseSummary.value = null;
+    return;
+  }
+  try {
+    licenseSummary.value = await auth.api<LicenseStatusDTO>("/license/summary").catch(() => null);
+  } catch {
+    licenseSummary.value = null;
+  }
+}
+
+provide("refreshOwnerLicense", loadLicenseSummary);
+
+watch(
+  () => [auth.activeStoreId, auth.needsStoreSetup] as const,
+  () => {
+    void loadLicenseSummary();
+  },
+  { immediate: true },
+);
+
+const licenseStateLower = computed(() => (licenseSummary.value?.state ?? "").toLowerCase());
+
+const licenseBanner = computed<{
+  tone: "warning" | "destructive";
+  message: string;
+} | null>(() => {
+  const lic = licenseSummary.value;
+  if (!lic || lic.perpetual) return null;
+  if (route.path === "/app/settings" && route.query.tab === "billing") return null;
+
+  const s = licenseStateLower.value;
+  if (s === "revoked") {
+    return {
+      tone: "destructive",
+      message: t("common.ownerNav.license.bannerRevoked"),
+    };
+  }
+  if (s === "expired") {
+    return {
+      tone: "destructive",
+      message: t("common.ownerNav.license.bannerExpired"),
+    };
+  }
+  if (s === "grace") {
+    return {
+      tone: "warning",
+      message: t("common.ownerNav.license.bannerGrace"),
+    };
+  }
+  if (typeof lic.daysRemaining === "number" && lic.daysRemaining >= 0 && lic.daysRemaining <= 7) {
+    return {
+      tone: "warning",
+      message: t("common.ownerNav.license.bannerExpiring", {
+        days: lic.daysRemaining,
+      }),
+    };
+  }
+  return null;
+});
 
 const setupStoreName = ref("");
 const setupUsername = ref("");
@@ -114,8 +178,14 @@ interface NavGroup {
 
 const navGroups = computed<NavGroup[]>(() => [
   {
-    label: t("common.ownerNav.groups.operations"),
+    label: t("common.ownerNav.groups.dashboard"),
     items: [
+      {
+        label: t("common.ownerNav.items.overview"),
+        to: "/app/overview",
+        icon: LayoutDashboard,
+        minRole: "admin",
+      },
       {
         label: t("common.ownerNav.items.transactions"),
         to: "/app/transactions",
@@ -123,9 +193,9 @@ const navGroups = computed<NavGroup[]>(() => [
         minRole: "admin",
       },
       {
-        label: t("common.ownerNav.items.overview"),
-        to: "/app/overview",
-        icon: LayoutDashboard,
+        label: t("common.ownerNav.items.reports"),
+        to: "/app/reports",
+        icon: BarChart3,
         minRole: "admin",
       },
     ],
@@ -140,26 +210,26 @@ const navGroups = computed<NavGroup[]>(() => [
         minRole: "admin",
       },
       {
-        label: t("common.ownerNav.items.tables"),
-        to: "/app/tables",
-        icon: QrCode,
-        minRole: "admin",
-      },
-      {
         label: t("common.ownerNav.items.catalogue"),
         to: "/app/catalogue",
         icon: Tags,
         minRole: "admin",
       },
+      {
+        label: t("common.ownerNav.items.tables"),
+        to: "/app/tables",
+        icon: QrCode,
+        minRole: "admin",
+      },
     ],
   },
   {
-    label: t("common.ownerNav.groups.business"),
+    label: t("common.ownerNav.groups.management"),
     items: [
       {
-        label: t("common.ownerNav.items.reports"),
-        to: "/app/reports",
-        icon: BarChart3,
+        label: t("common.ownerNav.items.branches"),
+        to: "/app/branches",
+        icon: Store,
         minRole: "admin",
       },
       {
@@ -172,23 +242,6 @@ const navGroups = computed<NavGroup[]>(() => [
         label: t("common.ownerNav.items.settings"),
         to: "/app/settings",
         icon: Settings,
-        minRole: "admin",
-      },
-      {
-        label: t("common.ownerNav.items.branches"),
-        to: "/app/branches",
-        icon: Store,
-        minRole: "admin",
-      },
-    ],
-  },
-  {
-    label: t("common.ownerNav.groups.account"),
-    items: [
-      {
-        label: t("common.ownerNav.items.account"),
-        to: "/app/account",
-        icon: UserCircle,
         minRole: "admin",
       },
     ],
@@ -233,9 +286,7 @@ const userInitials = computed(() => {
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
 });
-const showPeriodSelector = computed(
-  () => route.name === "app-overview" || route.name === "app-reports",
-);
+const showPeriodSelector = computed(() => route.name === "app-reports");
 
 watch(
   () => [auth.activeStoreId, auth.activeRole],
@@ -289,27 +340,35 @@ async function onLogout() {
         </div>
       </nav>
 
-      <div class="border-t border-border p-3 space-y-2">
-        <div class="flex items-center gap-2.5 rounded-sm bg-muted/40 px-2.5 py-2">
-          <div
-            class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-primary-soft text-xs font-semibold text-primary"
+      <div class="border-t border-border p-3 space-y-1.5">
+        <div class="flex items-center gap-2 rounded-sm px-2.5 py-1.5">
+          <RouterLink
+            to="/app/account"
+            class="flex min-w-0 flex-1 items-center gap-2.5 rounded-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            :title="t('common.ownerNav.items.account')"
           >
-            <img
-              v-if="userAvatarUrl"
-              :src="userAvatarUrl"
-              :alt="auth.user?.fullName || t('common.ownerNav.avatarAlt')"
-              referrerpolicy="no-referrer"
-              class="size-full object-cover"
-              @error="avatarBroken = true"
-            />
-            <span v-else>{{ userInitials }}</span>
-          </div>
-          <div class="min-w-0 flex-1 leading-tight">
-            <p class="truncate text-xs font-medium text-foreground">{{ auth.user?.fullName }}</p>
-            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {{ auth.activeRole ?? "owner" }}
-            </p>
-          </div>
+            <div
+              class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-xs font-semibold text-foreground"
+            >
+              <img
+                v-if="userAvatarUrl"
+                :src="userAvatarUrl"
+                :alt="auth.user?.fullName || t('common.ownerNav.avatarAlt')"
+                referrerpolicy="no-referrer"
+                class="size-full object-cover"
+                @error="avatarBroken = true"
+              />
+              <span v-else>{{ userInitials }}</span>
+            </div>
+            <div class="min-w-0 flex-1 leading-tight">
+              <p class="truncate text-xs font-medium text-foreground">
+                {{ auth.user?.fullName }}
+              </p>
+              <p class="text-xs uppercase tracking-wider text-muted-foreground">
+                {{ auth.activeRole ?? "owner" }}
+              </p>
+            </div>
+          </RouterLink>
           <button
             type="button"
             :title="t('common.actions.logout')"
@@ -322,7 +381,7 @@ async function onLogout() {
         </div>
         <RouterLink
           to="/"
-          class="flex items-center gap-2 rounded-sm px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          class="flex items-center gap-2 rounded-sm px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft class="h-3.5 w-3.5" />
           {{ t("common.actions.backToWeb") }}
@@ -369,6 +428,35 @@ async function onLogout() {
             </RouterLink>
           </div>
         </nav>
+        <div class="border-t border-border p-3">
+          <RouterLink
+            to="/app/account"
+            class="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-xs hover:bg-muted"
+            @click="mobileSidebarOpen = false"
+          >
+            <div
+              class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-xs font-semibold text-foreground"
+            >
+              <img
+                v-if="userAvatarUrl"
+                :src="userAvatarUrl"
+                :alt="auth.user?.fullName || t('common.ownerNav.avatarAlt')"
+                referrerpolicy="no-referrer"
+                class="size-full object-cover"
+                @error="avatarBroken = true"
+              />
+              <span v-else>{{ userInitials }}</span>
+            </div>
+            <div class="min-w-0 flex-1 leading-tight">
+              <p class="truncate font-medium text-foreground">
+                {{ auth.user?.fullName }}
+              </p>
+              <p class="uppercase tracking-wider text-muted-foreground">
+                {{ auth.activeRole ?? "owner" }}
+              </p>
+            </div>
+          </RouterLink>
+        </div>
       </aside>
     </div>
 
@@ -516,7 +604,35 @@ async function onLogout() {
             </Button>
           </form>
         </div>
-        <RouterView v-else />
+        <template v-else>
+          <!-- Urgent License Banner (only shown when expiring <=7d, grace, expired, or revoked) -->
+          <div
+            v-if="licenseBanner"
+            :class="[
+              'mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm',
+              licenseBanner.tone === 'destructive'
+                ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200',
+            ]"
+            role="status"
+          >
+            <div class="flex items-start sm:items-center gap-2.5">
+              <AlertTriangle class="size-4 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+              <p class="text-xs sm:text-sm font-medium">
+                {{ licenseBanner.message }}
+              </p>
+            </div>
+            <RouterLink to="/app/settings?tab=billing" class="shrink-0 self-start sm:self-auto">
+              <Button
+                size="sm"
+                :variant="licenseBanner.tone === 'destructive' ? 'destructive' : 'default'"
+              >
+                {{ t("common.ownerNav.license.upgradeCta") }}
+              </Button>
+            </RouterLink>
+          </div>
+          <RouterView />
+        </template>
       </main>
     </div>
   </div>

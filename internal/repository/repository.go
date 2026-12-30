@@ -32,6 +32,7 @@ type Repository struct {
 	NumberBlock     NumberBlockRepo
 	DiningTable     DiningTableRepo
 	TableOrder      TableOrderRepo
+	Billing         BillingRepo
 }
 
 // TxManager runs fn in a single DB transaction (§9.2).
@@ -339,4 +340,16 @@ type NumberBlockRepo interface {
 	GetForUpdate(ctx context.Context, storeID, id uuid.UUID) (domain.NumberBlock, error)
 	Commit(ctx context.Context, storeID, id uuid.UUID, usedCount int64) (domain.NumberBlock, error)
 	ReclaimTail(ctx context.Context, storeID uuid.UUID, periodKey, prefix string, newLast, expectedLast int64) error
+}
+
+// BillingRepo manages subscription checkout orders.
+type BillingRepo interface {
+	Create(ctx context.Context, o domain.BillingOrder) (domain.BillingOrder, error)
+	// GetByCodeForUpdate is intentionally global: payment gateway webhooks
+	// authenticate by cryptographic signature and look up the order by its unique orderCode.
+	GetByCodeForUpdate(ctx context.Context, orderCode string) (domain.BillingOrder, error)
+	SetSnap(ctx context.Context, storeID, orderID uuid.UUID, snapToken, paymentURL string) (domain.BillingOrder, error)
+	MarkPaid(ctx context.Context, orderCode, providerRef, paymentType string, paidAt time.Time) (domain.BillingOrder, error)
+	UpdateStatus(ctx context.Context, orderCode string, status domain.BillingOrderStatus, providerRef, paymentType string) (domain.BillingOrder, error)
+	ListByStore(ctx context.Context, storeID uuid.UUID, limit int) ([]domain.BillingOrder, error)
 }

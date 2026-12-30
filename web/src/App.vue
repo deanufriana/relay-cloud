@@ -4,6 +4,7 @@ import { RouterView, useRoute } from "vue-router";
 import { useHead } from "@unhead/vue";
 import { useI18n } from "vue-i18n";
 import Toaster from "@/components/ui/Toaster.vue";
+import CookieConsentBar from "@/components/ui/CookieConsentBar.vue";
 import { brand } from "@/config/brand";
 import { localizePath, resolveInitialLocale, syncHtmlLang } from "@/i18n";
 
@@ -129,4 +130,5 @@ useHead(seo);
 <template>
   <RouterView />
   <Toaster />
+  <CookieConsentBar />
 </template>

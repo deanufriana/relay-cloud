@@ -24,6 +24,27 @@ type AuditLog struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type BillingOrder struct {
+	ID              pgtype.UUID
+	OrderCode       string
+	StoreID         pgtype.UUID
+	CreatedByUserID pgtype.UUID
+	PlanCode        string
+	Cycle           string
+	Months          int32
+	DeviceSeats     int32
+	AmountIdr       int64
+	Status          string
+	Provider        string
+	ProviderRef     string
+	PaymentType     string
+	SnapToken       string
+	PaymentUrl      string
+	PaidAt          pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type CashSession struct {
 	ID           pgtype.UUID
 	StoreID      pgtype.UUID

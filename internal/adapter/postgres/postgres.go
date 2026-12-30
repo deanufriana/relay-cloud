@@ -65,6 +65,7 @@ func NewRepos(q db.Querier) repository.Repository {
 		NumberBlock:     &numberBlockRepo{q: queries},
 		DiningTable:     &diningTableRepo{q: queries},
 		TableOrder:      &tableOrderRepo{q: queries},
+		Billing:         &billingRepo{q: queries},
 		Txn:             newTxnRepo(nil, queries), // nil pool forbids Checkout inside an outer tx
 	}
 }

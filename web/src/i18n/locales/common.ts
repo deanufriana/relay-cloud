@@ -76,10 +76,9 @@ export const commonId = {
   ownerNav: {
     avatarAlt: "Avatar",
     groups: {
-      operations: "Operasional",
-      catalogue: "Katalog",
-      business: "Bisnis",
-      account: "Akun",
+      dashboard: "Dashboard",
+      catalogue: "Katalog & Toko",
+      management: "Manajemen",
     },
     items: {
       transactions: "Transaksi",
@@ -90,8 +89,19 @@ export const commonId = {
       reports: "Laporan",
       staff: "Staff & Roles",
       settings: "Pengaturan Toko",
-      branches: "Cabang & Lisensi",
+      branches: "Cabang & Terminal",
       account: "Akun Saya",
+    },
+    license: {
+      upgradeCta: "Perpanjang / Upgrade",
+      bannerExpiring:
+        "Lisensi cabang ini akan berakhir dalam {days} hari. Perpanjang sekarang agar sinkronisasi tetap berjalan.",
+      bannerGrace:
+        "Lisensi cabang ini sedang dalam masa tenggang. Perpanjang paket untuk menghindari pembatasan fitur.",
+      bannerExpired:
+        "Lisensi cabang ini telah berakhir. Perpanjang paket atau masukkan kode aktivasi untuk memulihkan akses penuh.",
+      bannerRevoked:
+        "Lisensi cabang ini telah dicabut. Aktifkan paket baru di Pengaturan untuk memulihkan akses manajemen.",
     },
   },
   storeSetup: {
@@ -156,6 +166,14 @@ export const commonId = {
     "ops-licensesTitle": "License Keys",
     "ops-auditTitle": "Audit Log",
     "not-foundTitle": "404",
+  },
+  cookieConsent: {
+    ariaLabel: "Preferensi cookie",
+    message:
+      "Kami menggunakan cookie analitik (Google Analytics) untuk memahami penggunaan situs. Anda dapat menerima atau menolaknya.",
+    privacyLink: "Kebijakan Privasi",
+    decline: "Tolak",
+    accept: "Terima",
   },
 };
 
@@ -237,10 +255,9 @@ export const commonEn: typeof commonId = {
   ownerNav: {
     avatarAlt: "Avatar",
     groups: {
-      operations: "Operations",
-      catalogue: "Catalogue",
-      business: "Business",
-      account: "Account",
+      dashboard: "Dashboard",
+      catalogue: "Catalogue & Store",
+      management: "Management",
     },
     items: {
       transactions: "Transactions",
@@ -251,8 +268,19 @@ export const commonEn: typeof commonId = {
       reports: "Reports",
       staff: "Staff & Roles",
       settings: "Store Settings",
-      branches: "Branches & Licenses",
+      branches: "Branches & Terminals",
       account: "My Account",
+    },
+    license: {
+      upgradeCta: "Renew / Upgrade",
+      bannerExpiring:
+        "This branch license expires in {days} days. Renew now to keep cloud sync active.",
+      bannerGrace:
+        "This branch license is in a grace period. Renew your plan to avoid feature restrictions.",
+      bannerExpired:
+        "This branch license has expired. Renew your plan or redeem an activation key to restore full access.",
+      bannerRevoked:
+        "This branch license has been revoked. Activate a new plan in Settings to restore management access.",
     },
   },
   storeSetup: {
@@ -317,5 +345,13 @@ export const commonEn: typeof commonId = {
     "ops-licensesTitle": "License Keys",
     "ops-auditTitle": "Audit Log",
     "not-foundTitle": "404",
+  },
+  cookieConsent: {
+    ariaLabel: "Cookie preferences",
+    message:
+      "We use analytics cookies (Google Analytics) to understand how our site is used. You can accept or decline them.",
+    privacyLink: "Privacy Policy",
+    decline: "Decline",
+    accept: "Accept",
   },
 };

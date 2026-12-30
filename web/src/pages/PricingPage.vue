@@ -7,6 +7,15 @@ import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
 import { localizePath } from "@/i18n";
 
@@ -31,6 +40,12 @@ interface LocalizedPlan {
 }
 
 const billingCycle = ref<"monthly" | "annual">("monthly");
+const billingCycleModel = computed<string>({
+  get: () => billingCycle.value,
+  set: (val) => {
+    if (val === "monthly" || val === "annual") billingCycle.value = val;
+  },
+});
 const allPlans = computed<LocalizedPlan[]>(() => [
   {
     id: "free-offline",
@@ -211,41 +226,22 @@ function scrollToSlide(idx: number) {
 
           <!-- Billing Cycle Toggle -->
           <div class="mt-8 flex justify-center">
-            <div
-              class="inline-flex items-center rounded-sm border border-border bg-muted/60 p-1"
-              role="group"
+            <ToggleGroup
+              v-model="billingCycleModel"
+              type="single"
+              class="bg-muted/60 p-1 text-sm"
               :aria-label="t('marketing.pricing.cycleAria')"
             >
-              <button
-                type="button"
-                :aria-pressed="billingCycle === 'monthly'"
-                :class="[
-                  'rounded-sm px-5 py-2 text-sm font-medium transition-colors',
-                  billingCycle === 'monthly'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground',
-                ]"
-                @click="billingCycle = 'monthly'"
-              >
+              <ToggleGroupItem value="monthly" class="px-5 py-2">
                 {{ t("marketing.pricing.monthly") }}
-              </button>
-              <button
-                type="button"
-                :aria-pressed="billingCycle === 'annual'"
-                :class="[
-                  'inline-flex items-center gap-2 rounded-sm px-5 py-2 text-sm font-medium transition-colors',
-                  billingCycle === 'annual'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground',
-                ]"
-                @click="billingCycle = 'annual'"
-              >
+              </ToggleGroupItem>
+              <ToggleGroupItem value="annual" class="gap-2 px-5 py-2">
                 <span>{{ t("marketing.pricing.annual") }}</span>
                 <Badge class="bg-emerald-600 px-2 font-semibold text-white">{{
                   t("marketing.pricing.saveBadge")
                 }}</Badge>
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
         </div>
 
@@ -437,43 +433,41 @@ function scrollToSlide(idx: number) {
           <h2 class="text-2xl font-semibold tracking-tight text-foreground mb-6">
             {{ t("marketing.pricing.comparisonTitle") }}
           </h2>
-          <div v-reveal class="overflow-x-auto rounded-xl border border-border bg-card">
-            <table class="w-full min-w-160 text-left text-sm">
-              <thead
-                class="border-b border-border bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground"
-              >
-                <tr>
-                  <th class="px-5 py-3.5 font-semibold">
+          <div v-reveal class="overflow-hidden rounded-xl border border-border bg-card">
+            <Table class="min-w-160">
+              <TableHeader class="bg-muted/50">
+                <TableRow class="border-b border-border hover:bg-transparent">
+                  <TableHead class="py-3.5 font-semibold">
                     {{ t("marketing.pricing.colAspect") }}
-                  </th>
-                  <th class="px-5 py-3.5 font-semibold">
+                  </TableHead>
+                  <TableHead class="py-3.5 font-semibold">
                     {{ t("marketing.pricing.colOffline") }}
-                  </th>
-                  <th class="px-5 py-3.5 font-semibold">
+                  </TableHead>
+                  <TableHead class="py-3.5 font-semibold">
                     {{ t("marketing.pricing.colOnline") }}
-                  </th>
-                  <th class="px-5 py-3.5 font-semibold">
+                  </TableHead>
+                  <TableHead class="py-3.5 font-semibold">
                     {{ t("marketing.pricing.colBenefit") }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border">
-                <tr v-for="row in comparisonRows" :key="row.key">
-                  <td class="px-5 py-4 font-medium text-foreground">
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="row in comparisonRows" :key="row.key" class="hover:bg-transparent">
+                  <TableCell class="py-4 font-medium text-foreground">
                     {{ row.aspect }}
-                  </td>
-                  <td class="px-5 py-4 text-muted-foreground">
+                  </TableCell>
+                  <TableCell class="py-4 text-muted-foreground">
                     {{ row.offline }}
-                  </td>
-                  <td class="px-5 py-4 text-muted-foreground">
+                  </TableCell>
+                  <TableCell class="py-4 text-muted-foreground">
                     {{ row.online }}
-                  </td>
-                  <td class="px-5 py-4 text-muted-foreground">
+                  </TableCell>
+                  <TableCell class="py-4 text-muted-foreground">
                     {{ row.benefit }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </div>
         </div>
       </div>

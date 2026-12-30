@@ -25,12 +25,27 @@ import PosPreviewFrame from "@/components/marketing/PosPreviewFrame.vue";
 import Button from "@/components/ui/Button.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import Accordion, { type FaqItem } from "@/components/ui/Accordion.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
 import { localizePath } from "@/i18n";
 
 const { locale, t } = useI18n();
 const lp = (path: string) => localizePath(path, locale.value === "en" ? "en" : "id");
 const securityRole = ref<"cashier" | "owner">("cashier");
+const securityRoleModel = computed<string>({
+  get: () => securityRole.value,
+  set: (val) => {
+    if (val === "cashier" || val === "owner") securityRole.value = val;
+  },
+});
 
 const vsCloudRows = computed(() => [
   {
@@ -380,37 +395,21 @@ const previewFaq = computed<FaqItem[]>(() => [
                   {{ t("marketing.home.features.securityDesc") }}
                 </p>
               </div>
-              <div
-                class="inline-flex shrink-0 self-start items-center rounded-sm border border-border bg-muted/60 p-0.5 text-xs"
-                role="group"
+              <ToggleGroup
+                v-model="securityRoleModel"
+                type="single"
+                class="shrink-0 self-start bg-muted/60"
               >
-                <button
-                  type="button"
-                  :aria-pressed="securityRole === 'cashier'"
-                  :class="[
-                    'rounded-sm px-3 py-1 font-medium transition-colors',
-                    securityRole === 'cashier'
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground',
-                  ]"
-                  @click="securityRole = 'cashier'"
-                >
+                <ToggleGroupItem value="cashier" class="py-1">
                   {{ t("marketing.home.features.roleCashier") }}
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="securityRole === 'owner'"
-                  :class="[
-                    'rounded-sm px-3 py-1 font-medium transition-colors',
-                    securityRole === 'owner'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground',
-                  ]"
-                  @click="securityRole = 'owner'"
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="owner"
+                  class="py-1 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                 >
                   {{ t("marketing.home.features.roleOwner") }}
-                </button>
-              </div>
+                </ToggleGroupItem>
+              </ToggleGroup>
             </div>
 
             <Transition
@@ -739,40 +738,34 @@ TOTAL           85.000</pre>
         <!-- Tablet & Desktop table -->
         <div
           v-reveal
-          class="hidden sm:block overflow-x-auto rounded-xl border border-border bg-card shadow-xs"
+          class="hidden sm:block overflow-hidden rounded-xl border border-border bg-card shadow-xs"
         >
-          <table class="w-full min-w-160 border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-border bg-muted/40">
-                <th
-                  class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
+          <Table class="min-w-160 border-collapse">
+            <TableHeader>
+              <TableRow class="border-b border-border hover:bg-transparent">
+                <TableHead class="py-3.5 font-semibold">
                   {{ t("marketing.home.comparison.colSituation") }}
-                </th>
-                <th
-                  class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-                >
+                </TableHead>
+                <TableHead class="py-3.5 font-semibold">
                   {{ t("marketing.home.comparison.colOther") }}
-                </th>
-                <th
-                  class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-primary dark:text-foreground"
-                >
+                </TableHead>
+                <TableHead class="py-3.5 font-semibold text-primary dark:text-foreground">
                   {{ t("marketing.home.comparison.colTunaique") }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              <tr v-for="row in vsCloudRows" :key="row.key">
-                <td class="px-5 py-4 font-medium text-foreground">
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="row in vsCloudRows" :key="row.key" class="hover:bg-transparent">
+                <TableCell class="py-4 font-medium text-foreground">
                   {{ row.situation }}
-                </td>
-                <td class="px-5 py-4 text-muted-foreground">
+                </TableCell>
+                <TableCell class="py-4 text-muted-foreground">
                   <span class="inline-flex items-center gap-2">
                     <X class="size-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />
                     {{ row.other }}
                   </span>
-                </td>
-                <td class="px-5 py-4 font-medium text-foreground">
+                </TableCell>
+                <TableCell class="py-4 font-medium text-foreground">
                   <span class="inline-flex items-center gap-2">
                     <Check
                       class="size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
@@ -780,10 +773,10 @@ TOTAL           85.000</pre>
                     />
                     {{ row.tunaique }}
                   </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
       </div>
     </section>

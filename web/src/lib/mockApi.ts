@@ -2370,6 +2370,44 @@ export async function handleMockRequest<T>(
     return { revoked: true, at: nowIso() } as T;
   }
 
+  // Billing (mock mode preview)
+  if (method === "GET" && pathOnly === "/billing/config") {
+    return {
+      enabled: true,
+      clientKey: "",
+      isProduction: false,
+      starterMonthlyIdr: 99_000,
+      starterAnnualIdr: 990_000,
+      extraSeatMonthIdr: 59_000,
+      extraSeatYearIdr: 590_000,
+      branchMonthlyIdr: 249_000,
+      branchAnnualIdr: 2_490_000,
+    } as T;
+  }
+  if (method === "GET" && pathOnly === "/billing/orders") {
+    const storeId =
+      options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    return {
+      items: [
+        {
+          id: "mock-order-1",
+          orderCode: "TNQ-20261201-DEMO01",
+          storeId,
+          planCode: "starter",
+          cycle: "annual",
+          months: 12,
+          deviceSeats: 2,
+          amountIdr: 990_000,
+          status: "paid",
+          provider: "midtrans",
+          paymentType: "qris",
+          paidAt: daysAgoIso(29),
+          createdAt: daysAgoIso(29),
+        },
+      ],
+    } as T;
+  }
+
   // Super Admin
   if (method === "GET" && pathOnly === "/admin/stores") {
     const q = (params.get("search") || "").toLowerCase();

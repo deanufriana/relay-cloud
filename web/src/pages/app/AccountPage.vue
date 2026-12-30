@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { KeyRound, Link2, UserCircle } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError, isMockMode } from "@/lib/api";
@@ -41,6 +49,27 @@ const googleLinked = ref(Boolean(auth.user?.googleLinked));
 const googleClientId = ref("");
 const googleButtonEl = ref<HTMLElement | null>(null);
 const googleError = ref("");
+
+const avatarBroken = ref(false);
+const userAvatarUrl = computed(() => {
+  const url = auth.user?.avatarUrl?.trim();
+  return url && !avatarBroken.value ? url : "";
+});
+const userInitials = computed(() => {
+  const name = auth.user?.fullName?.trim();
+  if (!name) return "RP";
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+});
+watch(
+  () => auth.user?.avatarUrl,
+  () => {
+    avatarBroken.value = false;
+  },
+);
 
 async function renderGoogleButton() {
   if (isMockMode || googleLinked.value || !googleClientId.value) return;
@@ -182,7 +211,7 @@ onMounted(loadMe);
 </script>
 
 <template>
-  <div class="space-y-6 max-w-3xl">
+  <div class="flex flex-col gap-6 max-w-4xl">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight text-foreground">
         {{ t("owner.account.title") }}
@@ -193,144 +222,148 @@ onMounted(loadMe);
     </div>
 
     <!-- Profile Card -->
-    <section class="rounded-lg border border-border bg-card p-6 shadow-2xs space-y-5">
-      <div class="flex items-center gap-3 border-b border-border pb-4">
-        <div
-          class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-primary-soft text-primary"
-        >
-          <UserCircle class="h-5 w-5" />
-        </div>
-        <div>
-          <h2 class="font-semibold text-foreground">{{ t("owner.account.profile.title") }}</h2>
-          <p class="text-xs text-muted-foreground">
-            {{ t("owner.account.profile.activeRole") }}
-            <span class="uppercase font-medium">{{ auth.activeRole ?? "—" }}</span>
-          </p>
-        </div>
-      </div>
+    <form @submit.prevent="saveProfile">
+      <Card>
+        <CardHeader class="flex-row items-center gap-3">
+          <div
+            class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-xs font-semibold text-foreground"
+          >
+            <img
+              v-if="userAvatarUrl"
+              :src="userAvatarUrl"
+              :alt="auth.user?.fullName || t('common.ownerNav.avatarAlt')"
+              referrerpolicy="no-referrer"
+              class="size-full object-cover"
+              @error="avatarBroken = true"
+            />
+            <span v-else>{{ userInitials }}</span>
+          </div>
+          <div class="flex flex-col gap-1 min-w-0">
+            <CardTitle>{{ t("owner.account.profile.title") }}</CardTitle>
+            <CardDescription>
+              {{ t("owner.account.profile.activeRole") }}
+              <span class="uppercase font-medium text-foreground">{{
+                auth.activeRole ?? "—"
+              }}</span>
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <Separator />
+        <CardContent class="flex flex-col gap-4">
+          <Alert v-if="profileError" variant="destructive">
+            {{ profileError }}
+          </Alert>
 
-      <Alert v-if="profileError" variant="destructive">
-        {{ profileError }}
-      </Alert>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field
+              v-slot="{ id }"
+              :label="t('owner.account.profile.fullNameLabel')"
+              class="sm:col-span-2"
+            >
+              <Input :id="id" v-model="profile.fullName" required :disabled="loadingProfile" />
+            </Field>
 
-      <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
-        <Field
-          v-slot="{ id }"
-          :label="t('owner.account.profile.fullNameLabel')"
-          class="sm:col-span-2"
-        >
-          <Input :id="id" v-model="profile.fullName" required :disabled="loadingProfile" />
-        </Field>
+            <Field v-slot="{ id }" :label="t('owner.account.profile.usernameLabel')">
+              <Input :id="id" v-model="profile.username" required :disabled="loadingProfile" />
+            </Field>
 
-        <Field v-slot="{ id }" :label="t('owner.account.profile.usernameLabel')">
-          <Input :id="id" v-model="profile.username" required :disabled="loadingProfile" />
-        </Field>
+            <Field v-slot="{ id }" :label="t('owner.account.profile.phoneLabel')">
+              <Input
+                :id="id"
+                v-model="profile.phone"
+                :placeholder="t('owner.account.profile.phonePlaceholder')"
+                :disabled="loadingProfile"
+              />
+            </Field>
 
-        <Field v-slot="{ id }" :label="t('owner.account.profile.phoneLabel')">
-          <Input
-            :id="id"
-            v-model="profile.phone"
-            :placeholder="t('owner.account.profile.phonePlaceholder')"
-            :disabled="loadingProfile"
-          />
-        </Field>
-
-        <Field v-slot="{ id }" :label="t('owner.account.profile.emailLabel')" class="sm:col-span-2">
-          <Input
-            :id="id"
-            v-model="profile.email"
-            type="email"
-            required
-            :disabled="loadingProfile"
-          />
-        </Field>
-
-        <div class="sm:col-span-2 flex justify-end pt-1">
+            <Field
+              v-slot="{ id }"
+              :label="t('owner.account.profile.emailLabel')"
+              class="sm:col-span-2"
+            >
+              <Input
+                :id="id"
+                v-model="profile.email"
+                type="email"
+                required
+                :disabled="loadingProfile"
+              />
+            </Field>
+          </div>
+        </CardContent>
+        <CardFooter class="justify-end">
           <Button type="submit" :disabled="savingProfile || loadingProfile">
             {{
               savingProfile ? t("owner.account.profile.saving") : t("owner.account.profile.save")
             }}
           </Button>
-        </div>
-      </form>
-    </section>
+        </CardFooter>
+      </Card>
+    </form>
 
     <!-- Google Sign-In Sync Card -->
-    <section class="rounded-lg border border-border bg-card p-6 shadow-2xs space-y-5">
-      <div class="flex items-center justify-between gap-3 border-b border-border pb-4">
-        <div class="flex items-center gap-3">
-          <div
-            class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
-          >
-            <Link2 class="h-5 w-5" />
-          </div>
-          <div>
-            <h2 class="font-semibold text-foreground">{{ t("owner.account.google.title") }}</h2>
-            <p class="text-xs text-muted-foreground">
-              {{ t("owner.account.google.subtitle") }}
-            </p>
-          </div>
+    <Card>
+      <CardHeader class="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-1">
+          <CardTitle>{{ t("owner.account.google.title") }}</CardTitle>
+          <CardDescription>{{ t("owner.account.google.subtitle") }}</CardDescription>
         </div>
-        <Badge :variant="googleLinked ? 'default' : 'muted'">
+        <Badge :variant="googleLinked ? 'default' : 'muted'" class="self-start sm:self-center">
           {{
             googleLinked ? t("owner.account.google.linked") : t("owner.account.google.notLinked")
           }}
         </Badge>
-      </div>
+      </CardHeader>
+      <Separator />
+      <CardContent class="flex flex-col gap-3">
+        <Alert v-if="googleError" variant="destructive">
+          {{ googleError }}
+        </Alert>
 
-      <Alert v-if="googleError" variant="destructive">
-        {{ googleError }}
-      </Alert>
-
-      <p v-if="googleLinked" class="text-sm text-muted-foreground">
-        {{ t("owner.account.google.linkedTextPrefix") }}
-        <span class="font-medium text-foreground">{{
-          t("owner.account.google.linkedTextBold")
-        }}</span>
-        {{ t("owner.account.google.linkedTextSuffix") }}
-      </p>
-
-      <div v-else class="space-y-3">
-        <p v-if="!googleClientId" class="text-sm text-muted-foreground">
-          {{ t("owner.account.google.notEnabled") }}
+        <p v-if="googleLinked" class="text-sm text-muted-foreground">
+          {{ t("owner.account.google.linkedTextPrefix") }}
+          <span class="font-medium text-foreground">{{
+            t("owner.account.google.linkedTextBold")
+          }}</span>
+          {{ t("owner.account.google.linkedTextSuffix") }}
         </p>
-        <div v-else ref="googleButtonEl" class="flex justify-start" />
-      </div>
-    </section>
+
+        <div v-else class="flex flex-col gap-3">
+          <p v-if="!googleClientId" class="text-sm text-muted-foreground">
+            {{ t("owner.account.google.notEnabled") }}
+          </p>
+          <div v-else ref="googleButtonEl" class="flex justify-start" />
+        </div>
+      </CardContent>
+    </Card>
 
     <!-- Password Card -->
-    <section class="rounded-lg border border-border bg-card p-6 shadow-2xs space-y-5">
-      <div class="flex items-center gap-3 border-b border-border pb-4">
-        <div
-          class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
-        >
-          <KeyRound class="h-5 w-5" />
-        </div>
-        <div>
-          <h2 class="font-semibold text-foreground">{{ t("owner.account.password.title") }}</h2>
-          <p class="text-xs text-muted-foreground">{{ t("owner.account.password.subtitle") }}</p>
-        </div>
-      </div>
+    <form @submit.prevent="changePassword">
+      <Card>
+        <CardHeader>
+          <CardTitle>{{ t("owner.account.password.title") }}</CardTitle>
+          <CardDescription>{{ t("owner.account.password.subtitle") }}</CardDescription>
+        </CardHeader>
+        <Separator />
+        <CardContent class="flex flex-col gap-4">
+          <Alert v-if="passwordError" variant="destructive">
+            {{ passwordError }}
+          </Alert>
 
-      <Alert v-if="passwordError" variant="destructive">
-        {{ passwordError }}
-      </Alert>
-
-      <form class="space-y-4" @submit.prevent="changePassword">
-        <Field v-slot="{ id }" :label="t('owner.account.password.currentLabel')">
-          <PasswordInput :id="id" v-model="passwords.currentPassword" required />
-        </Field>
-
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field v-slot="{ id }" :label="t('owner.account.password.newLabel')">
-            <PasswordInput :id="id" v-model="passwords.newPassword" required />
+          <Field v-slot="{ id }" :label="t('owner.account.password.currentLabel')">
+            <PasswordInput :id="id" v-model="passwords.currentPassword" required />
           </Field>
-          <Field v-slot="{ id }" :label="t('owner.account.password.confirmLabel')">
-            <PasswordInput :id="id" v-model="passwords.confirmPassword" required />
-          </Field>
-        </div>
 
-        <div class="flex justify-end pt-1">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field v-slot="{ id }" :label="t('owner.account.password.newLabel')">
+              <PasswordInput :id="id" v-model="passwords.newPassword" required />
+            </Field>
+            <Field v-slot="{ id }" :label="t('owner.account.password.confirmLabel')">
+              <PasswordInput :id="id" v-model="passwords.confirmPassword" required />
+            </Field>
+          </div>
+        </CardContent>
+        <CardFooter class="justify-end">
           <Button type="submit" variant="outline" :disabled="savingPassword">
             {{
               savingPassword
@@ -338,8 +371,8 @@ onMounted(loadMe);
                 : t("owner.account.password.submit")
             }}
           </Button>
-        </div>
-      </form>
-    </section>
+        </CardFooter>
+      </Card>
+    </form>
   </div>
 </template>

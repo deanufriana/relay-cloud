@@ -14,6 +14,7 @@ import (
 	"tunaique-cloud/internal/config"
 	"tunaique-cloud/internal/platform/httpx"
 	"tunaique-cloud/internal/platform/license"
+	"tunaique-cloud/internal/platform/midtrans"
 	"tunaique-cloud/internal/platform/storage"
 	"tunaique-cloud/internal/usecase"
 )
@@ -62,6 +63,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 	if cfg.Auth.GoogleClientID != "" || cfg.Auth.GoogleDesktopClientID != "" || cfg.Auth.GoogleAndroidClientID != "" {
 		googleVerifier = usecase.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID, cfg.Auth.GoogleDesktopClientID, cfg.Auth.GoogleAndroidClientID)
 	}
+	snapClient := midtrans.NewClient(cfg.Midtrans.ServerKey, cfg.Midtrans.IsProduction)
 
 	return httpapi.Deps{
 		Config: cfg,
@@ -75,14 +77,19 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 			GoogleAndroidClientID: cfg.Auth.GoogleAndroidClientID,
 			GoogleVerifier:        googleVerifier,
 		}),
-		Store:        usecase.NewStoreService(repos, dbx),
-		User:         usecase.NewUserService(repos, tokens),
-		Catalogue:    usecase.NewCatalogueService(repos),
-		Product:      productSvc,
-		Stock:        usecase.NewStockService(repos, dbx),
-		Txn:          usecase.NewTxnService(repos),
-		Settings:     usecase.NewSettingsService(repos, dbx),
-		License:      usecase.NewLicenseService(repos, dbx, signer, nil),
+		Store:     usecase.NewStoreService(repos, dbx),
+		User:      usecase.NewUserService(repos, tokens),
+		Catalogue: usecase.NewCatalogueService(repos),
+		Product:   productSvc,
+		Stock:     usecase.NewStockService(repos, dbx),
+		Txn:       usecase.NewTxnService(repos),
+		Settings:  usecase.NewSettingsService(repos, dbx),
+		License:   usecase.NewLicenseService(repos, dbx, signer, nil),
+		Billing: usecase.NewBillingService(
+			repos, dbx, snapClient,
+			cfg.Midtrans.ServerKey, cfg.Midtrans.ClientKey, cfg.Midtrans.IsProduction,
+			nil,
+		),
 		Admin:        usecase.NewAdminService(repos, dbx, tokens),
 		Report:       usecase.NewReportService(repos),
 		Device:       usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),

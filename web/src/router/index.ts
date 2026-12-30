@@ -244,7 +244,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-branches",
         component: () => import("@/pages/app/BranchesPage.vue"),
         meta: {
-          title: "Cabang & Lisensi",
+          title: "Cabang & Terminal",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",

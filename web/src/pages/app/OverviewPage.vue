@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from "vue";
+import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   AlertTriangle,
+  ArrowRight,
   Banknote,
   BarChart3,
   Monitor,
@@ -12,12 +14,33 @@ import {
 } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/utils";
 
 const { t } = useI18n();
 const auth = useAuthStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
+
+const periodModel = computed<string>({
+  get: () => String(periodDays.value),
+  set: (val) => {
+    if (val === "1" || val === "7" || val === "30") {
+      periodDays.value = Number(val) as 1 | 7 | 30;
+    }
+  },
+});
 
 const loading = ref(false);
 const error = ref("");
@@ -44,6 +67,14 @@ const avgOrderValue = computed(() =>
 );
 const grossMarginPct = computed(() =>
   kpi.value.revenue > 0 ? Math.round((kpi.value.grossProfit / kpi.value.revenue) * 100) : 0,
+);
+const periodOptions = computed(
+  () =>
+    [
+      { days: "1", label: t("common.period.today") },
+      { days: "7", label: t("common.period.days7") },
+      { days: "30", label: t("common.period.days30") },
+    ] as const,
 );
 const periodLabel = computed(() =>
   periodDays.value === 1
@@ -170,127 +201,148 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-        {{
-          isMultiStore
-            ? t("owner.overview.titleAllBranches")
-            : (auth.activeStore?.name ?? t("owner.overview.titleFallback"))
-        }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ t("owner.overview.subtitle") }}
-      </p>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{
+            isMultiStore
+              ? t("owner.overview.titleAllBranches")
+              : (auth.activeStore?.name ?? t("owner.overview.titleFallback"))
+          }}
+        </h1>
+        <p class="text-sm text-muted-foreground">
+          {{ t("owner.overview.subtitle") }}
+        </p>
+      </div>
+      <ToggleGroup v-model="periodModel" type="single" class="self-start sm:self-auto">
+        <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
+          {{ opt.label }}
+        </ToggleGroupItem>
+      </ToggleGroup>
     </div>
 
     <Alert v-if="error" variant="destructive">
       {{ error }}
     </Alert>
 
-    <!-- 4-Card KPI Strip with Skeleton Loaders -->
+    <!-- 4-Card KPI Strip -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{ t("owner.overview.kpi.revenue") }}
-          </p>
-          <Banknote aria-hidden="true" class="size-4 text-muted-foreground/70" />
-        </div>
-        <div v-if="loading" class="mt-3 h-7 w-32 animate-pulse rounded-sm bg-muted" />
-        <template v-else>
-          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-            {{ formatIDR(kpi.revenue) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">{{ periodLabel }}</p>
-        </template>
-      </div>
-      <div class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{ t("owner.overview.kpi.transactions") }}
-          </p>
-          <ReceiptText aria-hidden="true" class="size-4 text-muted-foreground/70" />
-        </div>
-        <div v-if="loading" class="mt-3 h-7 w-16 animate-pulse rounded-sm bg-muted" />
-        <template v-else>
-          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-            {{ formatNumber(kpi.transactions) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
-            {{ t("owner.overview.kpi.avgOrderValue", { value: formatIDR(avgOrderValue) }) }}
-          </p>
-        </template>
-      </div>
-      <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{ t("owner.overview.kpi.grossProfit") }}
-          </p>
-          <TrendingUp aria-hidden="true" class="size-4 text-muted-foreground/70" />
-        </div>
-        <div v-if="loading" class="mt-3 h-7 w-28 animate-pulse rounded-sm bg-muted" />
-        <template v-else>
-          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-            {{ formatIDR(kpi.grossProfit) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
-            {{ t("owner.overview.kpi.margin", { pct: grossMarginPct }) }}
-          </p>
-        </template>
-      </div>
-      <div v-if="isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{
-              isMultiStore
-                ? t("owner.overview.kpi.branchesOrTerminals")
-                : t("owner.overview.kpi.registeredTerminals")
-            }}
-          </p>
-          <Monitor aria-hidden="true" class="size-4 text-muted-foreground/70" />
-        </div>
-        <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
-        <template v-else>
-          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
-            {{ formatNumber(kpi.activeTerminals) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">
-            {{
-              isMultiStore
-                ? t("owner.overview.kpi.totalActiveDevices")
-                : t("owner.overview.kpi.registeredDevices")
-            }}
-          </p>
-        </template>
-      </div>
-      <div v-if="!isAdmin" class="rounded-lg border border-border bg-card p-5 shadow-2xs">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {{ t("owner.overview.kpi.lowStockProducts") }}
-          </p>
-          <AlertTriangle aria-hidden="true" class="size-4 text-amber-500" />
-        </div>
-        <div v-if="loading" class="mt-3 h-7 w-12 animate-pulse rounded-sm bg-muted" />
-        <template v-else>
-          <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-600">
-            {{ formatNumber(lowStockProducts.length) }}
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">
-            {{
-              lowStockProducts.length > 0
-                ? t("owner.overview.kpi.restockSoon")
-                : t("owner.overview.kpi.allStockSafe")
-            }}
-          </p>
-        </template>
-      </div>
+      <Card>
+        <CardContent>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{ t("owner.overview.kpi.revenue") }}
+            </p>
+            <Banknote aria-hidden="true" class="size-4 text-muted-foreground/70" />
+          </div>
+          <Skeleton v-if="loading" class="mt-3 h-7 w-32" />
+          <template v-else>
+            <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+              {{ formatIDR(kpi.revenue) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">{{ periodLabel }}</p>
+          </template>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{ t("owner.overview.kpi.transactions") }}
+            </p>
+            <ReceiptText aria-hidden="true" class="size-4 text-muted-foreground/70" />
+          </div>
+          <Skeleton v-if="loading" class="mt-3 h-7 w-16" />
+          <template v-else>
+            <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+              {{ formatNumber(kpi.transactions) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
+              {{ t("owner.overview.kpi.avgOrderValue", { value: formatIDR(avgOrderValue) }) }}
+            </p>
+          </template>
+        </CardContent>
+      </Card>
+
+      <Card v-if="isAdmin">
+        <CardContent>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{ t("owner.overview.kpi.grossProfit") }}
+            </p>
+            <TrendingUp aria-hidden="true" class="size-4 text-muted-foreground/70" />
+          </div>
+          <Skeleton v-if="loading" class="mt-3 h-7 w-28" />
+          <template v-else>
+            <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+              {{ formatIDR(kpi.grossProfit) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
+              {{ t("owner.overview.kpi.margin", { pct: grossMarginPct }) }}
+            </p>
+          </template>
+        </CardContent>
+      </Card>
+
+      <Card v-if="isAdmin">
+        <CardContent>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{
+                isMultiStore
+                  ? t("owner.overview.kpi.branchesOrTerminals")
+                  : t("owner.overview.kpi.registeredTerminals")
+              }}
+            </p>
+            <Monitor aria-hidden="true" class="size-4 text-muted-foreground/70" />
+          </div>
+          <Skeleton v-if="loading" class="mt-3 h-7 w-12" />
+          <template v-else>
+            <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-foreground">
+              {{ formatNumber(kpi.activeTerminals) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{
+                isMultiStore
+                  ? t("owner.overview.kpi.totalActiveDevices")
+                  : t("owner.overview.kpi.registeredDevices")
+              }}
+            </p>
+          </template>
+        </CardContent>
+      </Card>
+
+      <Card v-if="!isAdmin">
+        <CardContent>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {{ t("owner.overview.kpi.lowStockProducts") }}
+            </p>
+            <AlertTriangle aria-hidden="true" class="size-4 text-amber-500" />
+          </div>
+          <Skeleton v-if="loading" class="mt-3 h-7 w-12" />
+          <template v-else>
+            <p class="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-600">
+              {{ formatNumber(lowStockProducts.length) }}
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{
+                lowStockProducts.length > 0
+                  ? t("owner.overview.kpi.restockSoon")
+                  : t("owner.overview.kpi.allStockSafe")
+              }}
+            </p>
+          </template>
+        </CardContent>
+      </Card>
     </div>
 
     <!-- Interactive Sales Trend Chart -->
-    <div class="rounded-lg border border-border bg-card p-5 shadow-2xs space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold text-foreground">{{ t("owner.overview.chart.title") }}</h2>
+    <Card>
+      <CardHeader class="flex-row items-center justify-between gap-3">
+        <CardTitle>{{ t("owner.overview.chart.title") }}</CardTitle>
         <span
           v-if="hoveredIndex !== null && trendPoints[hoveredIndex]"
           class="font-mono text-xs font-medium tabular-nums text-primary"
@@ -300,214 +352,226 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
         <span v-else class="text-xs text-muted-foreground font-mono">
           {{ t("owner.overview.periodDaysShort", { days: periodDays }) }}
         </span>
-      </div>
-
-      <div v-if="loading" class="h-48 animate-pulse rounded-sm bg-muted/50" />
-      <EmptyState
-        v-else-if="trendPoints.length === 0"
-        :icon="BarChart3"
-        :title="t('owner.overview.chart.emptyTitle')"
-        :description="t('owner.overview.chart.emptyDescription')"
-      />
-      <div v-else class="relative h-48 pt-6">
-        <!-- Subtle horizontal gridlines -->
-        <div
-          class="pointer-events-none absolute inset-x-0 top-6 bottom-6 flex flex-col justify-between"
-          aria-hidden="true"
-        >
-          <div class="flex items-center gap-2 border-t border-dashed border-border/80">
-            <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
-              {{ formatIDRCompact(maxTrend) }}
-            </span>
-          </div>
-          <div class="flex items-center gap-2 border-t border-dashed border-border/60">
-            <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
-              {{ formatIDRCompact(maxTrend / 2) }}
-            </span>
-          </div>
-          <div class="border-t border-border" />
-        </div>
-
-        <div class="relative z-10 flex items-end gap-2 h-full pl-14 overflow-x-auto">
-          <button
-            v-for="(point, idx) in trendPoints"
-            :key="point.label"
-            type="button"
-            class="group flex-1 min-w-8 flex flex-col items-center justify-end gap-1.5 h-full rounded-sm px-0.5 transition-colors hover:bg-muted/30 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            @mouseenter="hoveredIndex = idx"
-            @mouseleave="hoveredIndex = null"
-            @focus="hoveredIndex = idx"
-            @blur="hoveredIndex = null"
+      </CardHeader>
+      <CardContent>
+        <Skeleton v-if="loading" class="h-48 w-full" />
+        <EmptyState
+          v-else-if="trendPoints.length === 0"
+          :icon="BarChart3"
+          :title="t('owner.overview.chart.emptyTitle')"
+          :description="t('owner.overview.chart.emptyDescription')"
+        />
+        <div v-else class="relative h-48 pt-6">
+          <div
+            class="pointer-events-none absolute inset-x-0 top-6 bottom-6 flex flex-col justify-between"
+            aria-hidden="true"
           >
-            <div class="relative w-full flex-1 flex items-end">
-              <span
-                v-if="hoveredIndex === idx"
-                class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-foreground px-2 py-0.5 font-mono text-xs font-medium text-background shadow-sm"
-              >
-                {{ formatIDR(point.total) }}
+            <div class="flex items-center gap-2 border-t border-dashed border-border/80">
+              <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
+                {{ formatIDRCompact(maxTrend) }}
               </span>
-              <div
-                :class="[
-                  'w-full rounded-t-sm transition-colors',
-                  hoveredIndex === idx ? 'bg-primary' : 'bg-primary/75 group-hover:bg-primary',
-                ]"
-                :style="{ height: `${Math.max(4, Math.round((point.total / maxTrend) * 100))}%` }"
-              />
             </div>
-            <span class="h-4 text-xs font-mono text-muted-foreground whitespace-nowrap">
-              {{ point.label }}
-            </span>
-          </button>
+            <div class="flex items-center gap-2 border-t border-dashed border-border/60">
+              <span class="font-mono text-xs text-muted-foreground bg-card pr-1 -mt-2">
+                {{ formatIDRCompact(maxTrend / 2) }}
+              </span>
+            </div>
+            <div class="border-t border-border" />
+          </div>
+
+          <div class="relative z-10 flex items-end gap-2 h-full pl-14 overflow-x-auto">
+            <button
+              v-for="(point, idx) in trendPoints"
+              :key="point.label"
+              type="button"
+              class="group flex-1 min-w-8 flex flex-col items-center justify-end gap-1.5 h-full rounded-sm px-0.5 transition-colors hover:bg-muted/30 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              @mouseenter="hoveredIndex = idx"
+              @mouseleave="hoveredIndex = null"
+              @focus="hoveredIndex = idx"
+              @blur="hoveredIndex = null"
+            >
+              <div class="relative w-full flex-1 flex items-end">
+                <span
+                  v-if="hoveredIndex === idx"
+                  class="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-foreground px-2 py-0.5 font-mono text-xs font-medium text-background shadow-sm"
+                >
+                  {{ formatIDR(point.total) }}
+                </span>
+                <div
+                  :class="[
+                    'w-full rounded-t-sm transition-colors',
+                    hoveredIndex === idx ? 'bg-primary' : 'bg-primary/75 group-hover:bg-primary',
+                  ]"
+                  :style="{ height: `${Math.max(4, Math.round((point.total / maxTrend) * 100))}%` }"
+                />
+              </div>
+              <span class="h-4 text-xs font-mono text-muted-foreground whitespace-nowrap">
+                {{ point.label }}
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
 
     <!-- Breakdown Tables -->
     <div v-if="!isMultiStore" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <!-- Per-Device Breakdown (Admin+) / Low-Stock Alerts (Kasir) -->
-      <div
-        v-if="isAdmin"
-        class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden"
-      >
-        <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">
-            {{ t("owner.overview.devices.title") }}
-          </h2>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th class="px-5 py-2.5">{{ t("owner.overview.devices.colTerminal") }}</th>
-                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.devices.colTrx") }}</th>
-                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.devices.colRevenue") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              <tr v-if="deviceRows.length === 0">
-                <td colspan="3">
-                  <EmptyState
-                    compact
-                    :icon="Monitor"
-                    :title="t('owner.overview.devices.emptyTitle')"
-                    :description="t('owner.overview.devices.emptyDescription')"
-                  />
-                </td>
-              </tr>
-              <tr
-                v-for="row in deviceRows"
-                :key="row.name"
-                class="transition-colors hover:bg-muted/40"
-              >
-                <td class="px-5 py-3 font-medium text-foreground">{{ row.name }}</td>
-                <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
-                  {{ formatNumber(row.transactions) }}
-                </td>
-                <td class="px-5 py-3 text-right font-mono tabular-nums text-foreground">
-                  {{ formatIDR(row.revenue) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div v-else class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
-        <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">
-            {{ t("owner.overview.lowStock.title") }}
-          </h2>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th class="px-5 py-2.5">{{ t("owner.overview.lowStock.colProduct") }}</th>
-                <th class="px-5 py-2.5 text-right">
-                  {{ t("owner.overview.lowStock.colRemaining") }}
-                </th>
-                <th class="px-5 py-2.5 text-right">{{ t("owner.overview.lowStock.colMin") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              <tr v-if="lowStockProducts.length === 0">
-                <td colspan="3">
-                  <EmptyState
-                    compact
-                    tone="positive"
-                    :icon="Package"
-                    :title="t('owner.overview.lowStock.emptyTitle')"
-                    :description="t('owner.overview.lowStock.emptyDescription')"
-                  />
-                </td>
-              </tr>
-              <tr
-                v-for="item in lowStockProducts"
-                :key="item.id"
-                class="transition-colors hover:bg-muted/40"
-              >
-                <td class="px-5 py-3 font-medium text-foreground">{{ item.name }}</td>
-                <td
-                  class="px-5 py-3 text-right font-mono tabular-nums text-amber-600 font-semibold"
-                >
-                  {{ formatNumber(item.stock) }}
-                </td>
-                <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
-                  {{ formatNumber(item.minStock ?? 0) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card v-if="isAdmin" class="overflow-hidden">
+        <CardHeader>
+          <CardTitle>{{ t("owner.overview.devices.title") }}</CardTitle>
+        </CardHeader>
+        <Separator />
+        <Table>
+          <TableHeader>
+            <TableRow class="hover:bg-transparent">
+              <TableHead>{{ t("owner.overview.devices.colTerminal") }}</TableHead>
+              <TableHead class="text-right">{{ t("owner.overview.devices.colTrx") }}</TableHead>
+              <TableHead class="text-right">{{ t("owner.overview.devices.colRevenue") }}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="deviceRows.length === 0" class="hover:bg-transparent">
+              <TableCell colspan="3" class="p-0">
+                <EmptyState
+                  compact
+                  :icon="Monitor"
+                  :title="t('owner.overview.devices.emptyTitle')"
+                  :description="t('owner.overview.devices.emptyDescription')"
+                />
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="row in deviceRows" :key="row.name">
+              <TableCell class="font-medium text-foreground">{{ row.name }}</TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-muted-foreground">
+                {{ formatNumber(row.transactions) }}
+              </TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-foreground">
+                {{ formatIDR(row.revenue) }}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Card>
 
-      <!-- Top Products -->
-      <div class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
-        <div class="border-b border-border px-5 py-3.5">
-          <h2 class="text-sm font-semibold text-foreground">
-            {{ t("owner.overview.topProducts.title") }}
-          </h2>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th class="px-5 py-2.5">{{ t("owner.overview.topProducts.colProduct") }}</th>
-                <th class="px-5 py-2.5 text-right">
-                  {{ t("owner.overview.topProducts.colSold") }}
-                </th>
-                <th class="px-5 py-2.5 text-right">
-                  {{ t("owner.overview.topProducts.colRevenue") }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border">
-              <tr v-if="topProducts.length === 0">
-                <td colspan="3">
-                  <EmptyState
-                    compact
-                    :icon="Package"
-                    :title="t('owner.overview.topProducts.emptyTitle')"
-                    :description="t('owner.overview.topProducts.emptyDescription')"
-                  />
-                </td>
-              </tr>
-              <tr
-                v-for="row in topProducts"
-                :key="row.name"
-                class="transition-colors hover:bg-muted/40"
-              >
-                <td class="px-5 py-3 font-medium text-foreground">{{ row.name }}</td>
-                <td class="px-5 py-3 text-right font-mono tabular-nums text-muted-foreground">
-                  {{ formatNumber(row.qty) }}
-                </td>
-                <td class="px-5 py-3 text-right font-mono tabular-nums text-foreground">
-                  {{ formatIDR(row.revenue) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card v-else class="overflow-hidden">
+        <CardHeader>
+          <CardTitle>{{ t("owner.overview.lowStock.title") }}</CardTitle>
+        </CardHeader>
+        <Separator />
+        <Table>
+          <TableHeader>
+            <TableRow class="hover:bg-transparent">
+              <TableHead>{{ t("owner.overview.lowStock.colProduct") }}</TableHead>
+              <TableHead class="text-right">
+                {{ t("owner.overview.lowStock.colRemaining") }}
+              </TableHead>
+              <TableHead class="text-right">{{ t("owner.overview.lowStock.colMin") }}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="lowStockProducts.length === 0" class="hover:bg-transparent">
+              <TableCell colspan="3" class="p-0">
+                <EmptyState
+                  compact
+                  tone="positive"
+                  :icon="Package"
+                  :title="t('owner.overview.lowStock.emptyTitle')"
+                  :description="t('owner.overview.lowStock.emptyDescription')"
+                />
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="item in lowStockProducts" :key="item.id">
+              <TableCell class="font-medium text-foreground">{{ item.name }}</TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-amber-600 font-semibold">
+                {{ formatNumber(item.stock) }}
+              </TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-muted-foreground">
+                {{ formatNumber(item.minStock ?? 0) }}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Card>
+
+      <Card class="overflow-hidden">
+        <CardHeader>
+          <CardTitle>{{ t("owner.overview.topProducts.title") }}</CardTitle>
+        </CardHeader>
+        <Separator />
+        <Table>
+          <TableHeader>
+            <TableRow class="hover:bg-transparent">
+              <TableHead>{{ t("owner.overview.topProducts.colProduct") }}</TableHead>
+              <TableHead class="text-right">
+                {{ t("owner.overview.topProducts.colSold") }}
+              </TableHead>
+              <TableHead class="text-right">
+                {{ t("owner.overview.topProducts.colRevenue") }}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="topProducts.length === 0" class="hover:bg-transparent">
+              <TableCell colspan="3" class="p-0">
+                <EmptyState
+                  compact
+                  :icon="Package"
+                  :title="t('owner.overview.topProducts.emptyTitle')"
+                  :description="t('owner.overview.topProducts.emptyDescription')"
+                />
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="row in topProducts" :key="row.name">
+              <TableCell class="font-medium text-foreground">{{ row.name }}</TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-muted-foreground">
+                {{ formatNumber(row.qty) }}
+              </TableCell>
+              <TableCell class="text-right font-mono tabular-nums text-foreground">
+                {{ formatIDR(row.revenue) }}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Card>
     </div>
+
+    <!-- Low Stock Alerts for Admin/Owner -->
+    <Card v-if="!isMultiStore && isAdmin && lowStockProducts.length > 0" class="overflow-hidden">
+      <CardHeader class="flex-row items-center justify-between gap-3">
+        <CardTitle>
+          {{ t("owner.overview.lowStock.title") }} ({{ lowStockProducts.length }})
+        </CardTitle>
+        <RouterLink
+          to="/app/products"
+          class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          {{ t("owner.overview.lowStock.viewAll") }}
+          <ArrowRight class="size-3" />
+        </RouterLink>
+      </CardHeader>
+      <Separator />
+      <Table>
+        <TableHeader>
+          <TableRow class="hover:bg-transparent">
+            <TableHead>{{ t("owner.overview.lowStock.colProduct") }}</TableHead>
+            <TableHead class="text-right">
+              {{ t("owner.overview.lowStock.colRemaining") }}
+            </TableHead>
+            <TableHead class="text-right">{{ t("owner.overview.lowStock.colMin") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="item in lowStockProducts.slice(0, 5)" :key="item.id">
+            <TableCell class="font-medium text-foreground">{{ item.name }}</TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-amber-600 font-semibold">
+              {{ formatNumber(item.stock) }}
+            </TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-muted-foreground">
+              {{ formatNumber(item.minStock ?? 0) }}
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
   </div>
 </template>

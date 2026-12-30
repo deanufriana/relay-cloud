@@ -39,6 +39,7 @@ type Querier interface {
 	CountTransactionsInDay(ctx context.Context, arg CountTransactionsInDayParams) (CountTransactionsInDayRow, error)
 	CountUnits(ctx context.Context, arg CountUnitsParams) (int64, error)
 	CountUsersByStore(ctx context.Context, arg CountUsersByStoreParams) (int64, error)
+	CreateBillingOrder(ctx context.Context, arg CreateBillingOrderParams) (BillingOrder, error)
 	// Catalogue CRUD (§9.4, offset pagination §8.4).
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
 	// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
@@ -86,6 +87,7 @@ type Querier interface {
 	// The tenant-isolation boundary check used by RequireStore middleware (§11.2).
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (StoreMember, error)
 	GetAuditLog(ctx context.Context, arg GetAuditLogParams) (GetAuditLogRow, error)
+	GetBillingOrderByCodeForUpdate(ctx context.Context, orderCode string) (BillingOrder, error)
 	GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error)
 	GetCategoryByName(ctx context.Context, arg GetCategoryByNameParams) (Category, error)
 	GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (Category, error)
@@ -138,6 +140,7 @@ type Querier interface {
 	ListAdminStores(ctx context.Context, arg ListAdminStoresParams) ([]ListAdminStoresRow, error)
 	ListAllStores(ctx context.Context) ([]Store, error)
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	ListBillingOrdersByStore(ctx context.Context, arg ListBillingOrdersByStoreParams) ([]BillingOrder, error)
 	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error)
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
 	ListDiningTables(ctx context.Context, storeID pgtype.UUID) ([]DiningTable, error)
@@ -170,6 +173,7 @@ type Querier interface {
 	LockProductsForUpdate(ctx context.Context, arg LockProductsForUpdateParams) ([]LockProductsForUpdateRow, error)
 	// Serializes first-run bootstrap so two concurrent signups cannot both see zero stores.
 	LockStoreBootstrap(ctx context.Context) error
+	MarkBillingOrderPaid(ctx context.Context, arg MarkBillingOrderPaidParams) (BillingOrder, error)
 	MarkTransactionRefunded(ctx context.Context, arg MarkTransactionRefundedParams) (Transaction, error)
 	// Transactions (§6.1, §7.7) and invoice counters (§7.3).
 	// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
@@ -226,6 +230,7 @@ type Querier interface {
 	// §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 	// checked for shape compatibility before it can produce a duplicate invoice_no.
 	SampleInvoiceNos(ctx context.Context, arg SampleInvoiceNosParams) ([]string, error)
+	SetBillingOrderSnap(ctx context.Context, arg SetBillingOrderSnapParams) (BillingOrder, error)
 	// Administrative licence writes (BR-005). Upsert avoids a gap between concurrent writes.
 	SetLicense(ctx context.Context, arg SetLicenseParams) (License, error)
 	// §5.5: only place products.stock is mutated (matching stock_movements.stock_after).
@@ -248,6 +253,7 @@ type Querier interface {
 	TouchDeviceSync(ctx context.Context, id pgtype.UUID) error
 	TouchLastLogin(ctx context.Context, id pgtype.UUID) error
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error
+	UpdateBillingOrderStatus(ctx context.Context, arg UpdateBillingOrderStatusParams) (BillingOrder, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Device, error)
 	UpdateDiningTable(ctx context.Context, arg UpdateDiningTableParams) (DiningTable, error)

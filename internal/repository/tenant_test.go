@@ -86,6 +86,13 @@ var storeScopeDecl = map[string]struct {
 	"ExpenseCategoryRepo.GetBySlug": {scopeParam, 1, "parameter is the store id"},
 	"ExpenseCategoryRepo.List":      {scopeParam, 1, "parameter is the store id"},
 
+	"BillingRepo.Create":             {scopeEntity, 1, "domain.BillingOrder carries its own StoreID"},
+	"BillingRepo.GetByCodeForUpdate": {scopeNone, 0, "payment gateway webhooks lock order by signed unique orderCode"},
+	"BillingRepo.SetSnap":            {scopeParam, 1, "params are (storeID, orderID)"},
+	"BillingRepo.MarkPaid":           {scopeNone, 0, "payment gateway webhooks mark order paid by unique orderCode after signature verification"},
+	"BillingRepo.UpdateStatus":       {scopeNone, 0, "payment gateway webhooks update order status by unique orderCode after signature verification"},
+	"BillingRepo.ListByStore":        {scopeParam, 1, "parameter is the store id"},
+
 	"ProductRepo.Create":             {scopeEntity, 1, "domain.Product carries its own StoreID"},
 	"ProductRepo.Get":                {scopeParam, 1, "params are (storeID, id)"},
 	"ProductRepo.GetByCode":          {scopeParam, 1, "parameter is the store id"},
@@ -171,6 +178,7 @@ func allRepoTypes() map[string]reflect.Type {
 		"NumberBlockRepo":     reflect.TypeFor[NumberBlockRepo](),
 		"DiningTableRepo":     reflect.TypeFor[DiningTableRepo](),
 		"TableOrderRepo":      reflect.TypeFor[TableOrderRepo](),
+		"BillingRepo":         reflect.TypeFor[BillingRepo](),
 	}
 }
 
