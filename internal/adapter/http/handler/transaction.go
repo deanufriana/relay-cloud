@@ -387,10 +387,7 @@ func receiptHTML(txn domain.Transaction) string {
 
 func formatIDR(v int64) string {
 	s := strconv.FormatInt(v, 10)
-	neg := strings.HasPrefix(s, "-")
-	if neg {
-		s = s[1:]
-	}
+	s, neg := strings.CutPrefix(s, "-")
 	var parts []string
 	for len(s) > 3 {
 		parts = append([]string{s[len(s)-3:]}, parts...)

@@ -206,12 +206,10 @@ func TestAuthResetPasswordWithAToken(t *testing.T) {
 		t.Fatalf("dev reset-link = %d: %v", status, link)
 	}
 	url, _ := link["resetLink"].(string)
-	marker := "token="
-	idx := strings.Index(url, marker)
-	if idx < 0 {
+	_, token, ok := strings.Cut(url, "token=")
+	if !ok {
 		t.Fatalf("reset link has no token: %q", url)
 	}
-	token := url[idx+len(marker):]
 
 	if status, body := h.do(http.MethodPost, "/api/v1/auth/reset-password", "", map[string]any{
 		"token": token, "newPassword": "resetpass12345",

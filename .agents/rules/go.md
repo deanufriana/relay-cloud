@@ -11,9 +11,14 @@ Hexagonal architecture (`http handler → usecase → repository interface → p
 Run `go fix -diff ./...` before manual refactoring, apply safe suggestions, and verify with `make lint` and `make test`.
 
 ### Preferred Idioms
+- **JSON**: Use `encoding/json/v2` (and `encoding/json/jsontext` for streaming) instead of v1 `encoding/json`. Prefer `json.UnmarshalRead(r, &v)` over `json.NewDecoder(r).Decode(&v)`.
+- **UUIDs**: Use stdlib `"uuid"` (`uuid.New()`, `uuid.NewV7()`, `uuid.Nil()`) instead of `github.com/google/uuid` or `gofrs/uuid`.
+- **Errors**: Use `errors.AsType[T](err)` (Go 1.26+) instead of `var target T; errors.As(err, &target)`.
+- **Files**: Use `os.OpenRoot` (Go 1.24+) for directory-scoped file access instead of manual `filepath.Clean` + `strings.HasPrefix` checks.
 - **Bounds & defaults**: Use `min(a, b)`, `max(a, b)`, and `cmp.Or(a, b, fallback)` instead of multi-branch `if/else` chains.
-- **Slices & maps**: Use `slices.SortFunc`, `slices.Contains`, `slices.Clone`, and `maps.Clone`.
-- **Pointer literals**: Use `new(value)` (Go 1.26+) instead of custom pointer helpers.
+- **Strings**: Use `strings.Cut`, `strings.CutPrefix`, `strings.CutSuffix`, `strings.CutLast` (Go 1.27+), and `strings.SplitSeq` / `FieldsSeq` in range loops instead of manual `Index` slicing or allocating `Split`.
+- **Slices & maps**: Use `slices.SortFunc`, `slices.Contains`, `slices.Clone`, `slices.Concat`, and `maps.Clone`.
+- **Pointer literals**: Use `new(value)` (Go 1.26+) instead of temp-var `&v` boilerplate or custom pointer helpers.
 - **WaitGroups**: Use `wg.Go(func() { ... })` (Go 1.25+) instead of `wg.Add(1)` + `defer wg.Done()`.
 - **Types**: Use `any` instead of `interface{}` in Go code. Avoid unconstrained `any` in domain logic.
 
@@ -49,8 +54,9 @@ Run `go fix -diff ./...` before manual refactoring, apply safe suggestions, and 
 ## 4. Testing
 
 - **Requirements**: Every new handler or service method needs at least a happy-path unit test; every bug fix needs a regression test. Tests live alongside code (`foo.go` → `foo_test.go`).
-- **Style**: Prefer table-driven tests (`t.Run`), `testify/assert` for soft checks, `testify/require` for preconditions, and descriptive test names.
-- **Isolation**: Mock external HTTP calls with `httptest.NewServer` (never hit real networks).
+- **Style**: Prefer table-driven tests (`t.Run`), `t.Context()` (Go 1.24+) instead of `context.Background()`, `t.TempDir()`, `t.Setenv`, `testify/assert` for soft checks, `testify/require` for preconditions, and descriptive test names. When unsetting an env var in a test, call `t.Setenv(key, "")` before `os.Unsetenv(key)` so it is restored on cleanup.
+- **Concurrency tests**: Use `testing/synctest.Test` + `synctest.Wait()` (Go 1.25+) instead of `time.Sleep` coordination.
+- **Isolation**: Mock external HTTP calls with `httptest.NewServer` or in-memory `httptest.NewTestServer` (Go 1.27+) (never hit real networks).
 - **Test tiers**:
   - **Unit (no DB, <2s):** `make test` (`go test ./cmd/... ./internal/... ./db/... -short`). Includes `internal/architecture` (layering + OpenAPI route parity) and `internal/repository/tenant_test.go` (tenant scoping reflection checks).
   - **Integration (real PostgreSQL 18 via testcontainers or `TEST_DATABASE_URL`):** `make test-integration` (`go test ./cmd/... ./internal/... ./db/... -tags=integration -count=1 -timeout=20m`), using `internal/testsupport/integration`.

@@ -186,7 +186,7 @@ func TestQuoteBilling(t *testing.T) {
 
 func TestBillingCheckoutRejectsNonOwner(t *testing.T) {
 	svc := NewBillingService(repository.Repository{}, fakeBillingTxManager{}, fakeSnap{enabled: true}, "secret", "client", false, nil)
-	_, err := svc.Checkout(context.Background(), domain.Actor{
+	_, err := svc.Checkout(t.Context(), domain.Actor{
 		StoreID: uuid.New(),
 		UserID:  uuid.New(),
 		Role:    domain.RoleAdmin,
@@ -232,7 +232,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, func() time.Time { return now })
 
 	// 1. Bad signature rejected.
-	err := svc.HandleMidtransWebhook(context.Background(), MidtransWebhookInput{
+	err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
 		OrderID: orderCode, StatusCode: "200", GrossAmount: "99000.00",
 		SignatureKey: "bad", TransactionStatus: "settlement",
 	})
@@ -241,7 +241,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	}
 
 	// 2. Amount mismatch rejected.
-	err = svc.HandleMidtransWebhook(context.Background(), MidtransWebhookInput{
+	err = svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
 		OrderID: orderCode, StatusCode: "200", GrossAmount: "1000.00",
 		SignatureKey: signMidtrans(orderCode, "200", "1000.00", serverKey), TransactionStatus: "settlement",
 	})
@@ -257,7 +257,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 		TransactionStatus: "settlement",
 		PaymentType:       "qris",
 	}
-	if err := svc.HandleMidtransWebhook(context.Background(), paidInput); err != nil {
+	if err := svc.HandleMidtransWebhook(t.Context(), paidInput); err != nil {
 		t.Fatalf("expected settlement to succeed, got %v", err)
 	}
 	wantExpiry := existingExpiry.AddDate(0, 1, 0)
@@ -269,7 +269,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	}
 
 	// 4. Duplicate settlement retry is idempotent (must NOT double-extend).
-	if err := svc.HandleMidtransWebhook(context.Background(), paidInput); err != nil {
+	if err := svc.HandleMidtransWebhook(t.Context(), paidInput); err != nil {
 		t.Fatalf("expected duplicate settlement to return nil, got %v", err)
 	}
 	if licRepo.renewCnt != 1 || !licRepo.lic.ExpiresAt.Equal(wantExpiry) {
@@ -277,7 +277,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	}
 
 	// 5. Refund webhook updates paid -> refunded.
-	err = svc.HandleMidtransWebhook(context.Background(), MidtransWebhookInput{
+	err = svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
 		OrderID: orderCode, StatusCode: "200", GrossAmount: "99000.00",
 		SignatureKey:      signMidtrans(orderCode, "200", "99000.00", serverKey),
 		TransactionID:     "tx-1",

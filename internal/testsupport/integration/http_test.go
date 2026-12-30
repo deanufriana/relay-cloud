@@ -612,7 +612,8 @@ func TestMembershipLifecycle(t *testing.T) {
 	_ = dupHandle
 
 	// The kasir cannot administer users.
-	kasirLogin, _ := h.login("kasir."+strings.Split(body["username"].(string), "@")[0], testPassword)
+	local, _, _ := strings.Cut(body["username"].(string), "@")
+	kasirLogin, _ := h.login("kasir."+local, testPassword)
 	_ = kasirLogin
 
 	// Promote to admin, then check the role change took.

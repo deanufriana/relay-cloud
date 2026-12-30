@@ -293,7 +293,7 @@ func (s *settingsService) Update(
 		return SettingsView{}, domain.NewValidation("unsupported discount type",
 			domain.FieldError{Field: "discountType", Message: "must be percent or fixed"})
 	}
-	if patch.PaperSize != nil && !contains(domain.PaperSizes, *patch.PaperSize) {
+	if patch.PaperSize != nil && !slices.Contains(domain.PaperSizes, *patch.PaperSize) {
 		return SettingsView{}, domain.NewValidation("unsupported paper size",
 			domain.FieldError{Field: "paperSize", Message: domain.PaperSizes[0] + ", " +
 				domain.PaperSizes[1] + " or " + domain.PaperSizes[2]})
@@ -510,10 +510,6 @@ func validRounding(step int64) bool {
 	default:
 		return false
 	}
-}
-
-func contains(list []string, want string) bool {
-	return slices.Contains(list, want)
 }
 
 // decode helpers. The settings table stores jsonb, so every read has to tolerate the row being

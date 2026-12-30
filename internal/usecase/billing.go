@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
@@ -310,11 +310,9 @@ func extendStoreLicense(ctx context.Context, repos repository.Repository, order 
 		if existing.DeviceSeats > seats {
 			seats = existing.DeviceSeats
 		}
-		end := base.AddDate(0, order.Months, 0)
-		_, err = repos.License.Renew(ctx, order.StoreID, domain.PlanStandard, domain.ModeOnline, seats, &end)
+		_, err = repos.License.Renew(ctx, order.StoreID, domain.PlanStandard, domain.ModeOnline, seats, new(base.AddDate(0, order.Months, 0)))
 		return err
 	case errors.Is(err, domain.ErrNotFound):
-		end := base.AddDate(0, order.Months, 0)
 		_, err = repos.License.Create(ctx, domain.License{
 			ID:          uuid.New(),
 			StoreID:     order.StoreID,
@@ -322,7 +320,7 @@ func extendStoreLicense(ctx context.Context, repos repository.Repository, order 
 			Mode:        domain.ModeOnline,
 			DeviceSeats: seats,
 			StartsAt:    now,
-			ExpiresAt:   &end,
+			ExpiresAt:   new(base.AddDate(0, order.Months, 0)),
 		})
 		return err
 	default:

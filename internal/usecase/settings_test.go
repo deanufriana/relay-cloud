@@ -90,7 +90,7 @@ func TestSettingsUpdateRejectsUnknownTimezone(t *testing.T) {
 	}, nil, domain.ErrNotFound)
 
 	tz := "Mars/Olympus"
-	_, err := svc.Update(context.Background(), settingsOwnerActor(storeID), SettingsPatch{
+	_, err := svc.Update(t.Context(), settingsOwnerActor(storeID), SettingsPatch{
 		Timezone: &tz,
 	})
 	vErr, ok := errors.AsType[*domain.ValidationError](err)
@@ -114,7 +114,7 @@ func TestSettingsUpdateRejectsInvalidInvoiceFormat(t *testing.T) {
 	}, nil, domain.ErrNotFound)
 
 	badFormat := "INV-{YYYYMMDD}"
-	_, err := svc.Update(context.Background(), settingsOwnerActor(storeID), SettingsPatch{
+	_, err := svc.Update(t.Context(), settingsOwnerActor(storeID), SettingsPatch{
 		InvoiceFormat: &badFormat,
 	})
 	vErr, ok := errors.AsType[*domain.ValidationError](err)
@@ -138,7 +138,7 @@ func TestSettingsUpdateRejectsIncompatibleInvoiceFormat(t *testing.T) {
 	}, []string{"INV-20261020-0001"}, nil)
 
 	newFormat := "POS-{YYYYMMDD}-{seq:4}"
-	_, err := svc.Update(context.Background(), settingsOwnerActor(storeID), SettingsPatch{
+	_, err := svc.Update(t.Context(), settingsOwnerActor(storeID), SettingsPatch{
 		InvoiceFormat: &newFormat,
 	})
 	if _, ok := errors.AsType[*domain.InvoiceFormatError](err); !ok {
@@ -187,7 +187,7 @@ func TestSettingsUpdateAllowsCompatibleOrUnusedInvoiceFormat(t *testing.T) {
 			}, tc.samples, tc.sampleErr)
 
 			next := tc.next
-			view, err := svc.Update(context.Background(), settingsOwnerActor(storeID), SettingsPatch{
+			view, err := svc.Update(t.Context(), settingsOwnerActor(storeID), SettingsPatch{
 				InvoiceFormat: &next,
 			})
 			if err != nil {

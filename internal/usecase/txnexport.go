@@ -68,9 +68,7 @@ func (s *txnService) ExportTxnBytes(
 	f.Limit = 500
 	txns := make([]domain.Transaction, 0, f.Limit)
 	for len(txns) <= txnExportRowLimit {
-		if remaining := txnExportRowLimit + 1 - len(txns); remaining < f.Limit {
-			f.Limit = remaining
-		}
+		f.Limit = min(f.Limit, txnExportRowLimit+1-len(txns))
 		page, err := s.repos.Txn.List(ctx, actor.StoreID, f)
 		if err != nil {
 			return nil, "", err

@@ -1,15 +1,14 @@
 package domain
 
 import (
+	"cmp"
 	"time"
 )
 
 // Reporting arithmetic (§9.10, BR-007). Whole rupiah integers; losses stay negative.
 
 func BusinessDateNow(loc *time.Location, now time.Time) time.Time {
-	if loc == nil {
-		loc = time.UTC
-	}
+	loc = cmp.Or(loc, time.UTC)
 	local := now.In(loc)
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 }

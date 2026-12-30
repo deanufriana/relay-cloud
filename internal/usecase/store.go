@@ -303,8 +303,7 @@ func int64OrNil(v *int) *int64 {
 	if v == nil {
 		return nil
 	}
-	out := int64(*v)
-	return &out
+	return new(int64(*v))
 }
 
 // validateTaxRate accepts the exact decimal string a client sends and returns basis points.

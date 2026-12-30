@@ -182,12 +182,10 @@ func audit(ctx context.Context, repos repository.Repository, auth AuthInput, e r
 	e.IPAddress = ipString(auth.IP)
 	e.UserAgent = auth.UserAgent
 	if e.StoreID == nil && auth.Actor.StoreID != uuid.Nil() {
-		id := auth.Actor.StoreID
-		e.StoreID = &id
+		e.StoreID = new(auth.Actor.StoreID)
 	}
 	if e.ActorID == nil && auth.Actor.UserID != uuid.Nil() {
-		id := auth.Actor.UserID
-		e.ActorID = &id
+		e.ActorID = new(auth.Actor.UserID)
 	}
 	return repos.Audit.Create(ctx, e)
 }
@@ -196,8 +194,7 @@ func ipString(ip netip.Addr) *string {
 	if !ip.IsValid() {
 		return nil
 	}
-	s := ip.String()
-	return &s
+	return new(ip.String())
 }
 
 func jsonRaw(v any) []byte {

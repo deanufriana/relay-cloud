@@ -114,7 +114,7 @@ func TestInvoiceBlockAllocateDefaultAndRangeValidation(t *testing.T) {
 	svc, _, _, actor, deviceID := newInvoiceBlockTestEnv()
 
 	for _, bad := range []int{50, 5001, -1} {
-		_, err := svc.Allocate(context.Background(), actor, AllocateInvoiceBlockInput{
+		_, err := svc.Allocate(t.Context(), actor, AllocateInvoiceBlockInput{
 			DeviceID: deviceID,
 			Count:    bad,
 		})
@@ -123,7 +123,7 @@ func TestInvoiceBlockAllocateDefaultAndRangeValidation(t *testing.T) {
 		}
 	}
 
-	b1, err := svc.Allocate(context.Background(), actor, AllocateInvoiceBlockInput{DeviceID: deviceID})
+	b1, err := svc.Allocate(t.Context(), actor, AllocateInvoiceBlockInput{DeviceID: deviceID})
 	if err != nil {
 		t.Fatalf("allocate default: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestInvoiceBlockAllocateDefaultAndRangeValidation(t *testing.T) {
 		t.Fatalf("unexpected first block: %+v", b1)
 	}
 
-	b2, err := svc.Allocate(context.Background(), actor, AllocateInvoiceBlockInput{DeviceID: deviceID, Count: 250})
+	b2, err := svc.Allocate(t.Context(), actor, AllocateInvoiceBlockInput{DeviceID: deviceID, Count: 250})
 	if err != nil {
 		t.Fatalf("allocate 250: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestInvoiceBlockAllocateDefaultAndRangeValidation(t *testing.T) {
 func TestInvoiceBlockCommitReclaimAndIdempotency(t *testing.T) {
 	svc, blockRepo, _, actor, deviceID := newInvoiceBlockTestEnv()
 
-	b, err := svc.Allocate(context.Background(), actor, AllocateInvoiceBlockInput{
+	b, err := svc.Allocate(t.Context(), actor, AllocateInvoiceBlockInput{
 		DeviceID: deviceID,
 		Count:    200,
 	})
@@ -152,11 +152,11 @@ func TestInvoiceBlockCommitReclaimAndIdempotency(t *testing.T) {
 	}
 
 	// Reject used > blockSize.
-	if _, err := svc.Commit(context.Background(), actor, b.ID, 201); err == nil {
+	if _, err := svc.Commit(t.Context(), actor, b.ID, 201); err == nil {
 		t.Fatal("expected validation error for used > blockSize")
 	}
 
-	committed, err := svc.Commit(context.Background(), actor, b.ID, 17)
+	committed, err := svc.Commit(t.Context(), actor, b.ID, 17)
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestInvoiceBlockCommitReclaimAndIdempotency(t *testing.T) {
 	}
 
 	// Idempotent re-commit with the same used count.
-	again, err := svc.Commit(context.Background(), actor, b.ID, 17)
+	again, err := svc.Commit(t.Context(), actor, b.ID, 17)
 	if err != nil {
 		t.Fatalf("idempotent commit: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestInvoiceBlockCommitReclaimAndIdempotency(t *testing.T) {
 	}
 
 	// Mismatched re-commit returns 409 StateConflictError.
-	_, err = svc.Commit(context.Background(), actor, b.ID, 25)
+	_, err = svc.Commit(t.Context(), actor, b.ID, 25)
 	if _, ok := errors.AsType[*domain.StateConflictError](err); !ok {
 		t.Fatalf("expected StateConflictError, got %T (%v)", err, err)
 	}

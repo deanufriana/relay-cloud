@@ -164,7 +164,7 @@ func (f *fakeTxManager) InTx(ctx context.Context, fn func(context.Context, repos
 }
 
 func TestDeviceServiceRegister(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	storeID := uuid.NewV7()
 	actor := domain.Actor{StoreID: storeID, UserID: uuid.NewV7(), Role: domain.RoleKasir}
 	fixedNow := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
@@ -234,7 +234,7 @@ func TestDeviceServiceRegister(t *testing.T) {
 }
 
 func TestDeviceServiceRegisterWithDeviceID(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	storeID := uuid.NewV7()
 	actor := domain.Actor{StoreID: storeID, UserID: uuid.NewV7(), Role: domain.RoleKasir}
 

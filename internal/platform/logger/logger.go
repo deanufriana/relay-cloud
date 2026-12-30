@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -43,9 +44,7 @@ func With(ctx context.Context, args ...any) context.Context {
 		return ctx
 	}
 	prev, _ := ctx.Value(ctxKey{}).([]any)
-	merged := make([]any, len(prev)+len(args))
-	copy(merged, prev)
-	copy(merged[len(prev):], args)
+	merged := slices.Concat(prev, args)
 	return context.WithValue(ctx, ctxKey{}, merged)
 }
 

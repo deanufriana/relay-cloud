@@ -139,6 +139,5 @@ func (l License) GraceDeadline() *time.Time {
 	if l.ExpiresAt == nil {
 		return nil
 	}
-	deadline := l.ExpiresAt.Add(GraceDays * 24 * time.Hour)
-	return &deadline
+	return new(l.ExpiresAt.Add(GraceDays * 24 * time.Hour))
 }

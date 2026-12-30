@@ -333,6 +333,5 @@ func optUUID(p pgtype.UUID) *uuid.UUID {
 	if !p.Valid {
 		return nil
 	}
-	u := uuid.UUID(p.Bytes)
-	return &u
+	return new(uuid.UUID(p.Bytes))
 }

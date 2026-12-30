@@ -67,7 +67,7 @@ func TestEnsureDeviceForUser_AutoRegistersOnFirstActiveStore(t *testing.T) {
 	devices := &stubAuthDeviceRepo{devices: map[uuid.UUID]domain.Device{}}
 	svc := &authService{repos: repository.Repository{Member: members, Device: devices}}
 
-	if err := svc.ensureDeviceForUser(context.Background(), userID, deviceID, AuthInput{}); err != nil {
+	if err := svc.ensureDeviceForUser(t.Context(), userID, deviceID, AuthInput{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if devices.createCall != 1 {
@@ -107,7 +107,7 @@ func TestEnsureDeviceForUser_AlreadyRegisteredOnSecondStore(t *testing.T) {
 	}
 	svc := &authService{repos: repository.Repository{Member: members, Device: devices}}
 
-	if err := svc.ensureDeviceForUser(context.Background(), userID, deviceID, AuthInput{}); err != nil {
+	if err := svc.ensureDeviceForUser(t.Context(), userID, deviceID, AuthInput{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if devices.createCall != 0 {
@@ -131,7 +131,7 @@ func TestEnsureDeviceForUser_OwnedByAnotherStoreDenied(t *testing.T) {
 	}
 	svc := &authService{repos: repository.Repository{Member: members, Device: devices}}
 
-	err := svc.ensureDeviceForUser(context.Background(), userID, deviceID, AuthInput{})
+	err := svc.ensureDeviceForUser(t.Context(), userID, deviceID, AuthInput{})
 	if !errors.Is(err, domain.ErrStoreAccessDenied) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrStoreAccessDenied)
 	}
@@ -154,7 +154,7 @@ func TestEnsureDeviceForUser_ConcurrentCreateRaceSucceeds(t *testing.T) {
 	}
 	svc := &authService{repos: repository.Repository{Member: members, Device: devices}}
 
-	if err := svc.ensureDeviceForUser(context.Background(), userID, deviceID, AuthInput{}); err != nil {
+	if err := svc.ensureDeviceForUser(t.Context(), userID, deviceID, AuthInput{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if devices.createCall != 1 {
@@ -178,7 +178,7 @@ func TestEnsureDeviceForUser_NoActiveMembershipDenied(t *testing.T) {
 			devices := &stubAuthDeviceRepo{devices: map[uuid.UUID]domain.Device{}}
 			svc := &authService{repos: repository.Repository{Member: members, Device: devices}}
 
-			err := svc.ensureDeviceForUser(context.Background(), userID, deviceID, AuthInput{})
+			err := svc.ensureDeviceForUser(t.Context(), userID, deviceID, AuthInput{})
 			if !errors.Is(err, domain.ErrStoreAccessDenied) {
 				t.Fatalf("err = %v, want %v", err, domain.ErrStoreAccessDenied)
 			}

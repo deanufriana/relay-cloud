@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -46,10 +47,7 @@ func (s *invoiceBlockService) Allocate(ctx context.Context, actor domain.Actor, 
 		return domain.NumberBlock{}, domain.NewValidation("deviceId is required",
 			domain.FieldError{Field: "deviceId", Message: "cannot be empty"})
 	}
-	count := in.Count
-	if count == 0 {
-		count = DefaultInvoiceBlockSize
-	}
+	count := cmp.Or(in.Count, DefaultInvoiceBlockSize)
 	if count < MinInvoiceBlockSize || count > MaxInvoiceBlockSize {
 		return domain.NumberBlock{}, domain.NewValidation(
 			fmt.Sprintf("count must be between %d and %d", MinInvoiceBlockSize, MaxInvoiceBlockSize),
@@ -65,7 +63,7 @@ func (s *invoiceBlockService) Allocate(ctx context.Context, actor domain.Actor, 
 	}
 	loc := storeLocationOrUTC(store.Timezone)
 	now := s.clock()
-	businessDate, err := ResolveBusinessDate(loc, &now)
+	businessDate, err := ResolveBusinessDate(loc, new(now))
 	if err != nil {
 		businessDate = now.In(loc)
 	}

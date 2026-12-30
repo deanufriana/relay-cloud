@@ -171,7 +171,8 @@ func validConfig() Config {
 func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 	t.Run("unset means bootstrap-open only", func(t *testing.T) {
 		setBaseEnv(t)
-		os.Unsetenv("ALLOW_REGISTRATION")
+		t.Setenv("ALLOW_REGISTRATION", "")
+		_ = os.Unsetenv("ALLOW_REGISTRATION")
 
 		cfg, err := Load()
 		if err != nil {

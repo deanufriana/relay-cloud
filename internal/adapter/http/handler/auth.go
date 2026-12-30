@@ -385,8 +385,8 @@ func bindError(err error) error {
 		for _, fe := range verrs {
 			msg := fe.Error()
 			// Strip the validator's noisy prefix; the field name is already separate.
-			if idx := strings.Index(msg, ": "); idx >= 0 {
-				msg = msg[idx+2:]
+			if _, after, ok := strings.Cut(msg, ": "); ok {
+				msg = after
 			}
 			fields = append(fields, domain.FieldError{
 				Field:   lowerFirst(fe.Field()),

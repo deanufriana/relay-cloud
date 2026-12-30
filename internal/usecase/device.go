@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -66,10 +67,7 @@ func (s *DeviceService) Register(ctx context.Context, actor domain.Actor, in Reg
 			domain.FieldError{Field: "name", Message: "must be at most 100 characters"})
 	}
 
-	platform := strings.ToLower(strings.TrimSpace(in.Platform))
-	if platform == "" {
-		platform = "web"
-	}
+	platform := cmp.Or(strings.ToLower(strings.TrimSpace(in.Platform)), "web")
 	switch platform {
 	case "web", "android", "ios", "desktop":
 	default:

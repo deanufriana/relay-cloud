@@ -1,10 +1,9 @@
 package midtrans
 
 import (
-	"context"
 	"crypto/sha512"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"strings"
@@ -47,7 +46,7 @@ func TestCreateSnapTransaction(t *testing.T) {
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			gotURL = r.URL.String()
 			gotAuth = r.Header.Get("Authorization")
-			if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
+			if err := json.UnmarshalRead(r.Body, &gotBody); err != nil {
 				t.Errorf("decode body: %v", err)
 			}
 			return &http.Response{
@@ -59,7 +58,7 @@ func TestCreateSnapTransaction(t *testing.T) {
 	}
 
 	client := NewClient("SB-Mid-key", false, WithSnapURL("https://snap.test/tx"), WithHTTPClient(httpClient))
-	resp, err := client.CreateSnapTransaction(context.Background(), SnapRequest{
+	resp, err := client.CreateSnapTransaction(t.Context(), SnapRequest{
 		OrderCode:     "TNQ-20261230-0001",
 		GrossAmount:   99000,
 		ItemID:        "starter-monthly",

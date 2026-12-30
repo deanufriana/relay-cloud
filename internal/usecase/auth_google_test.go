@@ -236,7 +236,7 @@ func newTestAuthService(t *testing.T, allowReg bool, verifier GoogleVerifier) (*
 func TestRegister_AllowsEmptyStoreName(t *testing.T) {
 	svc, stores, _, licenses := newTestAuthService(t, true, nil)
 
-	res, err := svc.Register(context.Background(), RegisterInput{
+	res, err := svc.Register(t.Context(), RegisterInput{
 		Store: RegisterStoreInput{Name: ""},
 		Owner: RegisterOwnerInput{
 			FullName: "Budi Santoso",
@@ -269,7 +269,7 @@ func TestGoogleLogin_AutoRegistersAndLinksSub(t *testing.T) {
 	}
 	svc, stores, users, licenses := newTestAuthService(t, true, stubVerifier{ident: ident})
 
-	res, err := svc.GoogleLogin(context.Background(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
+	res, err := svc.GoogleLogin(t.Context(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
 	if err != nil {
 		t.Fatalf("GoogleLogin returned error: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestGoogleLogin_AutoRegistersAndLinksSub(t *testing.T) {
 	if got := users.linkedCalls[res.User.ID]; got != "google-sub-123" {
 		t.Fatalf("LinkGoogleSub = %q, want %q", got, "google-sub-123")
 	}
-	if _, err := users.GetByGoogleSub(context.Background(), "google-sub-123"); err != nil {
+	if _, err := users.GetByGoogleSub(t.Context(), "google-sub-123"); err != nil {
 		t.Fatalf("user not retrievable by google_sub after auto-register: %v", err)
 	}
 }
@@ -300,7 +300,7 @@ func TestGoogleLogin_ClosedRegistrationRejectsNewUser(t *testing.T) {
 	svc, stores, users, _ := newTestAuthService(t, false, stubVerifier{ident: ident})
 	stores.count = 1 // bootstrap already complete
 
-	_, err := svc.GoogleLogin(context.Background(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
+	_, err := svc.GoogleLogin(t.Context(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
 	if !errors.Is(err, domain.ErrValidation) {
 		t.Fatalf("err = %v, want ErrValidation (registration closed)", err)
 	}
@@ -326,7 +326,7 @@ func TestGoogleLogin_ExistingEmailLinksSubWithoutCreatingStore(t *testing.T) {
 	users.byID[existingID] = existing
 	users.byLogin[existing.Email] = existing
 
-	res, err := svc.GoogleLogin(context.Background(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
+	res, err := svc.GoogleLogin(t.Context(), GoogleLoginInput{IDToken: "tok"}, AuthInput{})
 	if err != nil {
 		t.Fatalf("GoogleLogin returned error: %v", err)
 	}
@@ -386,29 +386,29 @@ func TestGoogleIDTokenVerifier_VerifyAndCooldown(t *testing.T) {
 		return s
 	}
 
-	got, err := verifier.Verify(context.Background(), sign("kid-1", "client-123", true))
+	got, err := verifier.Verify(t.Context(), sign("kid-1", "client-123", true))
 	if err != nil {
 		t.Fatalf("Verify valid token failed: %v", err)
 	}
 	if got.Sub != "sub-42" || got.Email != "user@gmail.com" {
 		t.Errorf("unexpected identity: %+v", got)
 	}
-	if _, err := verifier.Verify(context.Background(), sign("kid-1", "desktop-456", true)); err != nil {
+	if _, err := verifier.Verify(t.Context(), sign("kid-1", "desktop-456", true)); err != nil {
 		t.Errorf("Verify desktop audience token failed: %v", err)
 	}
-	if _, err := verifier.Verify(context.Background(), sign("kid-1", "android-789", true)); err != nil {
+	if _, err := verifier.Verify(t.Context(), sign("kid-1", "android-789", true)); err != nil {
 		t.Errorf("Verify android audience token failed: %v", err)
 	}
-	if _, err := verifier.Verify(context.Background(), sign("kid-1", "wrong-aud", true)); err == nil {
+	if _, err := verifier.Verify(t.Context(), sign("kid-1", "wrong-aud", true)); err == nil {
 		t.Error("expected error for wrong audience")
 	}
-	if _, err := verifier.Verify(context.Background(), sign("kid-1", "client-123", false)); err == nil {
+	if _, err := verifier.Verify(t.Context(), sign("kid-1", "client-123", false)); err == nil {
 		t.Error("expected error for unverified email")
 	}
 
 	// Unknown kid within 30s cooldown must NOT trigger extra JWKS fetches.
 	for _, kid := range []string{"unknown-1", "unknown-2", "unknown-3"} {
-		if _, err := verifier.Verify(context.Background(), sign(kid, "client-123", true)); err == nil {
+		if _, err := verifier.Verify(t.Context(), sign(kid, "client-123", true)); err == nil {
 			t.Errorf("expected error for unknown kid %s", kid)
 		}
 	}

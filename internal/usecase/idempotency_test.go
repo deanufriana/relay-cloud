@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 	"uuid"
 
@@ -74,36 +75,35 @@ func TestIdempotencyGuardSerializesConcurrentRetries(t *testing.T) {
 	}
 
 	var calls atomic.Int32
-	started := make(chan struct{})
-	release := make(chan struct{})
-
-	var wg sync.WaitGroup
 	outcomes := make([]Outcome, 2)
 	errs := make([]error, 2)
 
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		outcomes[0], errs[0] = guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
-			calls.Add(1)
-			close(started)
-			<-release
-			return 201, map[string]any{"id": "txn-1"}, nil
-		})
-	}()
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var wg sync.WaitGroup
 
-	<-started
-	go func() {
-		defer wg.Done()
-		outcomes[1], errs[1] = guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
-			calls.Add(1)
-			return 201, map[string]any{"id": "txn-2"}, nil
+		wg.Go(func() {
+			outcomes[0], errs[0] = guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
+				calls.Add(1)
+				close(started)
+				<-release
+				return 201, map[string]any{"id": "txn-1"}, nil
+			})
 		})
-	}()
 
-	time.Sleep(25 * time.Millisecond)
-	close(release)
-	wg.Wait()
+		<-started
+		wg.Go(func() {
+			outcomes[1], errs[1] = guard.Do(t.Context(), req, func(_ context.Context) (int, any, error) {
+				calls.Add(1)
+				return 201, map[string]any{"id": "txn-2"}, nil
+			})
+		})
+
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+	})
 
 	if errs[0] != nil || errs[1] != nil {
 		t.Fatalf("unexpected errors: %v, %v", errs[0], errs[1])

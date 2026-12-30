@@ -194,8 +194,7 @@ func (s *authService) LinkGoogle(ctx context.Context, userID uuid.UUID, idToken 
 		EntityType: "user", EntityID: &userID,
 		After: jsonRaw(map[string]any{"email": strings.ToLower(strings.TrimSpace(ident.Email))}),
 	})
-	res := authUserFrom(user)
-	return &res, nil
+	return new(authUserFrom(user)), nil
 }
 
 func (s *authService) provisionGoogleUser(ctx context.Context, ident GoogleIdentity, email string, auth AuthInput) (domain.User, error) {
@@ -249,10 +248,7 @@ func deriveGoogleUsername(localPart string) string {
 			break
 		}
 	}
-	base := strings.Trim(b.String(), "._-")
-	if base == "" {
-		base = "owner"
-	}
+	base := cmp.Or(strings.Trim(b.String(), "._-"), "owner")
 	var suffix [3]byte
 	_, _ = rand.Read(suffix[:])
 	return fmt.Sprintf("%s_%s", base, hex.EncodeToString(suffix[:]))

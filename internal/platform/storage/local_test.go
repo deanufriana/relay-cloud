@@ -130,12 +130,12 @@ func TestLocalDiskSignatureNeedsTheRightKey(t *testing.T) {
 // queryPair splits a signed URL into its exp and sig query values.
 func queryPair(t *testing.T, raw string) (string, string) {
 	t.Helper()
-	idx := strings.Index(raw, "?")
-	if idx < 0 {
+	_, query, ok := strings.Cut(raw, "?")
+	if !ok {
 		t.Fatalf("signed URL has no query: %q", raw)
 	}
 	var exp, sig string
-	for pair := range strings.SplitSeq(raw[idx+1:], "&") {
+	for pair := range strings.SplitSeq(query, "&") {
 		key, value, _ := strings.Cut(pair, "=")
 		switch key {
 		case "exp":
