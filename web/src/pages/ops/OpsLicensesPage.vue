@@ -3,12 +3,21 @@ import { onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Check, Copy, KeyRound, Plus } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime } from "@/lib/utils";
@@ -99,28 +108,26 @@ onMounted(loadKeys);
       </Button>
     </div>
 
-    <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
-      <table class="w-full min-w-160 text-left text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
-        >
-          <tr>
-            <th class="px-5 py-3">{{ t("ops.licenses.colKey") }}</th>
-            <th class="px-5 py-3">{{ t("ops.licenses.colMode") }}</th>
-            <th class="px-5 py-3">{{ t("ops.licenses.colPlan") }}</th>
-            <th class="px-5 py-3 text-center">{{ t("ops.licenses.colSeats") }}</th>
-            <th class="px-5 py-3">{{ t("ops.licenses.colCreated") }}</th>
-            <th class="px-5 py-3">{{ t("ops.licenses.colStatus") }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
-          <tr v-if="loading">
-            <td colspan="6" class="px-5 py-8 text-center text-muted-foreground">
+    <Card class="overflow-x-auto">
+      <Table class="min-w-160">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("ops.licenses.colKey") }}</TableHead>
+            <TableHead>{{ t("ops.licenses.colMode") }}</TableHead>
+            <TableHead>{{ t("ops.licenses.colPlan") }}</TableHead>
+            <TableHead class="text-center">{{ t("ops.licenses.colSeats") }}</TableHead>
+            <TableHead>{{ t("ops.licenses.colCreated") }}</TableHead>
+            <TableHead>{{ t("ops.licenses.colStatus") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="loading">
+            <TableCell colspan="6" class="py-8 text-center text-muted-foreground">
               {{ t("ops.licenses.loading") }}
-            </td>
-          </tr>
-          <tr v-else-if="keys.length === 0">
-            <td colspan="6" class="p-0">
+            </TableCell>
+          </TableRow>
+          <TableRow v-else-if="keys.length === 0">
+            <TableCell colspan="6" class="p-0">
               <EmptyState
                 compact
                 :icon="KeyRound"
@@ -132,21 +139,21 @@ onMounted(loadKeys);
                   {{ t("ops.licenses.createButton") }}
                 </Button>
               </EmptyState>
-            </td>
-          </tr>
-          <tr v-for="k in keys" :key="k.id">
-            <td class="px-5 py-3.5 font-mono text-xs font-medium text-foreground">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="k in keys" :key="k.id">
+            <TableCell class="font-mono text-xs font-medium text-foreground">
               {{ k.keyPrefix || k.key || k.id }}
-            </td>
-            <td class="px-5 py-3.5 uppercase font-mono text-xs">{{ k.mode }}</td>
-            <td class="px-5 py-3.5 text-muted-foreground">{{ k.plan }}</td>
-            <td class="px-5 py-3.5 text-center font-mono text-xs tabular-nums">
+            </TableCell>
+            <TableCell class="uppercase font-mono text-xs">{{ k.mode }}</TableCell>
+            <TableCell class="text-muted-foreground">{{ k.plan }}</TableCell>
+            <TableCell class="text-center font-mono text-xs tabular-nums">
               {{ k.deviceSeats }}
-            </td>
-            <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+            </TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">
               {{ formatDateTime(k.createdAt) }}
-            </td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell>
               <StatusBadge
                 :status="k.redeemedAt ? 'synced' : k.mode === 'offline' ? 'perpetual' : 'pending'"
                 :label="
@@ -155,11 +162,11 @@ onMounted(loadKeys);
                     : t('ops.licenses.statusAvailable')
                 "
               />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
     <Dialog
       v-model:open="createOpen"

@@ -48,7 +48,25 @@ CI runs `web_check` on changes to `web/**`:
 
 ---
 
-## 4. Verification Checklist
+## 4. UI Component Consistency
+
+Always use the shared primitives in `web/src/components/ui/` with their built-in defaults — **do not** override `rounded-*`, `shadow-*`, or `p-*` on standard components, and do not hand-roll equivalents:
+
+- **Cards:** `<Card>` + `<CardContent>` (`@/components/ui/card`), not `rounded-(lg|xl|2xl) border bg-card` divs.
+- **Tables:** `<Table>` / `<TableHeader>` / `<TableBody>` / `<TableRow>` / `<TableHead>` / `<TableCell>` (`@/components/ui/table`), not raw `<table>`.
+- **Tabs & filters:** `<Tabs>` (`@/components/ui/tabs`) for tab bars and `<ToggleGroup>` (`@/components/ui/toggle-group`) for filter chips / segmented toggles.
+- **Feedback & chrome:** `<Alert>` for banners/callouts, `<Badge>` (use `variant="success"` for positive pills, not ad-hoc `bg-emerald-*`), `<Skeleton>` for loading rows (not `animate-pulse` divs), `<EmptyState>` for empty states, and `<Separator>` for dividers.
+- **Links styled as buttons:** Use `<Button as-child variant="..." size="...">` wrapping `<RouterLink>` or `<a>` instead of hand-rolling button classes on links.
+- **Color parity:** Any custom semantic color (e.g. `text-emerald-700`, `text-amber-600`) must include its `dark:` pair.
+
+### Modern Vue 3.5+ Idioms
+- **Reactive props destructure:** Use `const { variant = "default", class: className } = defineProps<Props>()` instead of `withDefaults(defineProps<...>(), {...})`.
+- **Two-way binding:** Use `defineModel()` (including `[model, modifiers] = defineModel<T, "number">()`) instead of manual `modelValue` + `update:modelValue` emits.
+- **Template refs & IDs:** Use `useTemplateRef()` instead of `ref<HTMLElement | null>(null)` and `useId()` for generated accessibility IDs.
+
+---
+
+## 5. Verification Checklist
 
 Before claiming any `web/` task complete:
 

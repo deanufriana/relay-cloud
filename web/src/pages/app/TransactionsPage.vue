@@ -4,12 +4,21 @@ import { useI18n } from "vue-i18n";
 import { Download, Eye, Printer, ReceiptText, Search } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
@@ -212,33 +221,27 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
       {{ error }}
     </Alert>
 
-    <div class="rounded-lg border border-border bg-card shadow-2xs overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground"
-        >
-          <tr>
-            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.invoice") }}</th>
-            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.time") }}</th>
-            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.cashier") }}</th>
-            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.method") }}</th>
-            <th class="px-4 py-3 font-medium text-right">
-              {{ t("owner.transactions.table.total") }}
-            </th>
-            <th class="px-4 py-3 font-medium">{{ t("owner.transactions.table.status") }}</th>
-            <th class="px-4 py-3 font-medium text-right">
-              {{ t("owner.transactions.table.actions") }}
-            </th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
-          <tr v-if="loading">
-            <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">
+    <Card class="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("owner.transactions.table.invoice") }}</TableHead>
+            <TableHead>{{ t("owner.transactions.table.time") }}</TableHead>
+            <TableHead>{{ t("owner.transactions.table.cashier") }}</TableHead>
+            <TableHead>{{ t("owner.transactions.table.method") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.transactions.table.total") }}</TableHead>
+            <TableHead>{{ t("owner.transactions.table.status") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.transactions.table.actions") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="loading">
+            <TableCell colspan="7" class="py-8 text-center text-muted-foreground">
               {{ t("owner.transactions.loading") }}
-            </td>
-          </tr>
-          <tr v-else-if="transactions.length === 0">
-            <td colspan="7" class="p-0">
+            </TableCell>
+          </TableRow>
+          <TableRow v-else-if="transactions.length === 0">
+            <TableCell colspan="7" class="p-0">
               <EmptyState
                 v-if="search.trim() || statusFilter"
                 :icon="Search"
@@ -263,33 +266,33 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
                 :title="t('owner.transactions.emptyTitle')"
                 :description="t('owner.transactions.emptyDescription')"
               />
-            </td>
-          </tr>
-          <tr v-for="txn in transactions" :key="txn.id" class="hover:bg-muted/30">
-            <td class="px-4 py-3 font-mono font-medium text-foreground">{{ txn.invoiceNo }}</td>
-            <td class="px-4 py-3 text-muted-foreground whitespace-nowrap">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="txn in transactions" :key="txn.id">
+            <TableCell class="font-mono font-medium text-foreground">{{ txn.invoiceNo }}</TableCell>
+            <TableCell class="text-muted-foreground whitespace-nowrap">
               {{ formatDateTime(txn.createdAt) }}
-            </td>
-            <td class="px-4 py-3 text-foreground">{{ txn.cashierName }}</td>
-            <td class="px-4 py-3 uppercase text-xs font-mono text-muted-foreground">
+            </TableCell>
+            <TableCell class="text-foreground">{{ txn.cashierName }}</TableCell>
+            <TableCell class="uppercase text-xs font-mono text-muted-foreground">
               {{ txn.paymentMethod }}
-            </td>
-            <td class="px-4 py-3 text-right font-mono font-semibold text-foreground">
+            </TableCell>
+            <TableCell class="text-right font-mono font-semibold text-foreground">
               {{ formatIDR(txn.total) }}
-            </td>
-            <td class="px-4 py-3">
+            </TableCell>
+            <TableCell>
               <StatusBadge :status="txn.status" />
-            </td>
-            <td class="px-4 py-3 text-right">
+            </TableCell>
+            <TableCell class="text-right">
               <Button variant="ghost" size="sm" class="gap-1" @click="openDetail(txn)">
                 <Eye class="h-3.5 w-3.5" />
                 {{ t("owner.transactions.table.detail") }}
               </Button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
     <!-- Detail Modal -->
     <Dialog

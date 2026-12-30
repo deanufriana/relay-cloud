@@ -12,6 +12,7 @@ const badgeVariants = cva(
         primary: "bg-primary-soft text-primary",
         secondary: "bg-secondary text-secondary-foreground",
         muted: "bg-muted text-muted-foreground",
+        success: "bg-emerald-600 text-white",
         outline: "border border-border text-foreground",
       },
     },
@@ -23,17 +24,12 @@ const badgeVariants = cva(
 
 type BadgeVariants = VariantProps<typeof badgeVariants>;
 
-const props = withDefaults(
-  defineProps<{
-    variant?: BadgeVariants["variant"];
-    class?: string;
-  }>(),
-  {
-    variant: "muted",
-  },
-);
+const { variant = "muted", class: className } = defineProps<{
+  variant?: BadgeVariants["variant"];
+  class?: string;
+}>();
 
-const classes = computed(() => cn(badgeVariants({ variant: props.variant }), props.class));
+const classes = computed(() => cn(badgeVariants({ variant }), className));
 </script>
 
 <template>

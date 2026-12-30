@@ -4,10 +4,20 @@ import { useI18n } from "vue-i18n";
 import { Pencil, Plus, Ruler, Tags, Trash2 } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Dialog from "@/components/ui/Dialog.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
@@ -143,61 +153,43 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
       </Button>
     </div>
 
-    <div class="inline-flex rounded-sm border border-border bg-muted/40 p-1 text-sm">
-      <button
-        type="button"
-        :class="[
-          'rounded-sm px-4 py-1.5 font-medium transition-colors',
-          tab === 'categories'
-            ? 'bg-background text-foreground shadow-2xs'
-            : 'text-muted-foreground hover:text-foreground',
-        ]"
-        @click="tab = 'categories'"
-      >
-        {{ t("owner.catalogue.tabCategories", { count: categories.length }) }}
-      </button>
-      <button
-        type="button"
-        :class="[
-          'rounded-sm px-4 py-1.5 font-medium transition-colors',
-          tab === 'units'
-            ? 'bg-background text-foreground shadow-2xs'
-            : 'text-muted-foreground hover:text-foreground',
-        ]"
-        @click="tab = 'units'"
-      >
-        {{ t("owner.catalogue.tabUnits", { count: units.length }) }}
-      </button>
-    </div>
+    <Tabs v-model="tab">
+      <TabsList>
+        <TabsTrigger value="categories">
+          {{ t("owner.catalogue.tabCategories", { count: categories.length }) }}
+        </TabsTrigger>
+        <TabsTrigger value="units">
+          {{ t("owner.catalogue.tabUnits", { count: units.length }) }}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
 
     <Alert v-if="error" variant="destructive">
       {{ error }}
     </Alert>
 
-    <div class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
-      <table class="w-full text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground"
-        >
-          <tr>
-            <th class="px-4 py-3 font-medium">{{ t("owner.catalogue.table.name") }}</th>
-            <th v-if="tab === 'categories'" class="px-4 py-3 font-medium">
+    <Card class="overflow-hidden">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("owner.catalogue.table.name") }}</TableHead>
+            <TableHead v-if="tab === 'categories'">
               {{ t("owner.catalogue.table.slug") }}
-            </th>
-            <th v-if="canWrite" class="px-4 py-3 font-medium text-right">
+            </TableHead>
+            <TableHead v-if="canWrite" class="text-right">
               {{ t("owner.catalogue.table.actions") }}
-            </th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
-          <tr v-if="loading">
-            <td :colspan="canWrite ? 3 : 2" class="px-4 py-8 text-center text-muted-foreground">
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-if="loading">
+            <TableCell :colspan="canWrite ? 3 : 2" class="py-8 text-center text-muted-foreground">
               {{ t("owner.catalogue.loading") }}
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
           <template v-else-if="tab === 'categories'">
-            <tr v-if="categories.length === 0">
-              <td :colspan="canWrite ? 3 : 2" class="p-0">
+            <TableRow v-if="categories.length === 0">
+              <TableCell :colspan="canWrite ? 3 : 2" class="p-0">
                 <EmptyState
                   compact
                   :icon="Tags"
@@ -209,12 +201,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                     {{ t("owner.catalogue.addCategory") }}
                   </Button>
                 </EmptyState>
-              </td>
-            </tr>
-            <tr v-for="cat in categories" :key="cat.id" class="hover:bg-muted/30">
-              <td class="px-4 py-3 font-medium text-foreground">{{ cat.name }}</td>
-              <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ cat.slug }}</td>
-              <td v-if="canWrite" class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="cat in categories" :key="cat.id">
+              <TableCell class="font-medium text-foreground">{{ cat.name }}</TableCell>
+              <TableCell class="font-mono text-xs text-muted-foreground">{{ cat.slug }}</TableCell>
+              <TableCell v-if="canWrite" class="text-right whitespace-nowrap space-x-1">
                 <Button variant="ghost" size="sm" @click="openEdit(cat.id, cat.name)">
                   <Pencil class="h-3.5 w-3.5" />
                 </Button>
@@ -226,12 +218,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                 >
                   <Trash2 class="h-3.5 w-3.5" />
                 </Button>
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           </template>
           <template v-else>
-            <tr v-if="units.length === 0">
-              <td :colspan="canWrite ? 2 : 1" class="p-0">
+            <TableRow v-if="units.length === 0">
+              <TableCell :colspan="canWrite ? 2 : 1" class="p-0">
                 <EmptyState
                   compact
                   :icon="Ruler"
@@ -243,11 +235,11 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                     {{ t("owner.catalogue.addUnit") }}
                   </Button>
                 </EmptyState>
-              </td>
-            </tr>
-            <tr v-for="unit in units" :key="unit.id" class="hover:bg-muted/30">
-              <td class="px-4 py-3 font-medium text-foreground">{{ unit.name }}</td>
-              <td v-if="canWrite" class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="unit in units" :key="unit.id">
+              <TableCell class="font-medium text-foreground">{{ unit.name }}</TableCell>
+              <TableCell v-if="canWrite" class="text-right whitespace-nowrap space-x-1">
                 <Button variant="ghost" size="sm" @click="openEdit(unit.id, unit.name)">
                   <Pencil class="h-3.5 w-3.5" />
                 </Button>
@@ -259,12 +251,12 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
                 >
                   <Trash2 class="h-3.5 w-3.5" />
                 </Button>
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           </template>
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </Card>
 
     <!-- Create / Edit Modal -->
     <Dialog

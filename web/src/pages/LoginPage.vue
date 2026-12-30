@@ -6,6 +6,7 @@ import { ArrowLeft, Store } from "@lucide/vue";
 import LoginForm from "@/components/auth/LoginForm.vue";
 import SignupForm from "@/components/auth/SignupForm.vue";
 import BrandLogo from "@/components/ui/BrandLogo.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import LocaleToggle from "@/components/ui/LocaleToggle.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
@@ -155,55 +156,55 @@ function switchMode(next: "login" | "signup", handle?: string) {
         {{ t("auth.page.asideEyebrow") }}
       </p>
 
-      <div
-        class="relative z-10 mx-auto w-full max-w-lg space-y-5 rounded-2xl border border-border-subtle bg-surface-elevated p-6 shadow-lg"
-      >
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="truncate text-sm font-semibold text-foreground">
-              {{ t("auth.page.asideTitle") }}
-            </p>
-            <p class="text-xs text-muted-foreground">{{ t("auth.page.asideSubtitle") }}</p>
-          </div>
-          <StatusBadge status="synced" />
-        </div>
-
-        <div class="grid grid-cols-3 gap-3">
-          <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-xs text-muted-foreground">{{ t("auth.page.metricRevenue") }}</p>
-            <p class="font-mono text-base font-bold tabular-nums text-foreground">Rp 14,2 jt</p>
-          </div>
-          <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-xs text-muted-foreground">{{ t("auth.page.metricTransactions") }}</p>
-            <p class="font-mono text-base font-bold tabular-nums text-foreground">312</p>
-          </div>
-          <div class="space-y-1 rounded-lg border border-border bg-background p-3">
-            <p class="text-xs text-muted-foreground">{{ t("auth.page.metricTerminals") }}</p>
-            <p class="font-mono text-base font-bold tabular-nums text-foreground">
-              {{ t("auth.page.metricTerminalsValue") }}
-            </p>
-          </div>
-        </div>
-
-        <div class="divide-y divide-border rounded-lg border border-border bg-background">
-          <div
-            v-for="branch in previewBranches"
-            :key="branch.name"
-            class="flex items-center justify-between gap-3 px-4 py-3"
-          >
-            <div class="flex min-w-0 items-center gap-2.5">
-              <Store class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div class="min-w-0">
-                <p class="truncate text-sm font-medium text-foreground">{{ branch.name }}</p>
-                <p class="text-xs text-muted-foreground">{{ branch.meta }}</p>
-              </div>
+      <Card class="relative z-10 mx-auto w-full max-w-lg bg-surface-elevated">
+        <CardContent class="space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold text-foreground">
+                {{ t("auth.page.asideTitle") }}
+              </p>
+              <p class="text-xs text-muted-foreground">{{ t("auth.page.asideSubtitle") }}</p>
             </div>
-            <span class="font-mono text-sm font-semibold tabular-nums text-foreground">
-              {{ branch.amount }}
-            </span>
+            <StatusBadge status="synced" />
           </div>
-        </div>
-      </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="space-y-1 rounded-lg border border-border bg-background p-3">
+              <p class="text-xs text-muted-foreground">{{ t("auth.page.metricRevenue") }}</p>
+              <p class="font-mono text-base font-bold tabular-nums text-foreground">Rp 14,2 jt</p>
+            </div>
+            <div class="space-y-1 rounded-lg border border-border bg-background p-3">
+              <p class="text-xs text-muted-foreground">{{ t("auth.page.metricTransactions") }}</p>
+              <p class="font-mono text-base font-bold tabular-nums text-foreground">312</p>
+            </div>
+            <div class="space-y-1 rounded-lg border border-border bg-background p-3">
+              <p class="text-xs text-muted-foreground">{{ t("auth.page.metricTerminals") }}</p>
+              <p class="font-mono text-base font-bold tabular-nums text-foreground">
+                {{ t("auth.page.metricTerminalsValue") }}
+              </p>
+            </div>
+          </div>
+
+          <div class="divide-y divide-border rounded-lg border border-border bg-background">
+            <div
+              v-for="branch in previewBranches"
+              :key="branch.name"
+              class="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div class="flex min-w-0 items-center gap-2.5">
+                <Store class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-foreground">{{ branch.name }}</p>
+                  <p class="text-xs text-muted-foreground">{{ branch.meta }}</p>
+                </div>
+              </div>
+              <span class="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {{ branch.amount }}
+              </span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <p class="relative z-10 text-xs text-muted-foreground">
         {{ t("auth.page.asideFooter") }}

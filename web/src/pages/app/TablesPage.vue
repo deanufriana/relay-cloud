@@ -14,7 +14,9 @@ import {
 import { downloadQrCardPng } from "@/lib/qrCard";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import Dialog from "@/components/ui/Dialog.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Switch from "@/components/ui/Switch.vue";
@@ -241,76 +243,67 @@ onMounted(load);
     </Alert>
 
     <template v-else>
-      <div
+      <EmptyState
         v-if="tables.length === 0"
-        class="rounded-lg border border-dashed border-border p-10 text-center"
-      >
-        <QrCode class="mx-auto h-8 w-8 text-muted-foreground" />
-        <p class="mt-3 text-sm font-medium text-foreground">{{ t("owner.tables.emptyTitle") }}</p>
-        <p class="mt-1 text-xs text-muted-foreground">
-          {{ t("owner.tables.emptyDescription") }}
-        </p>
-      </div>
+        :icon="QrCode"
+        :title="t('owner.tables.emptyTitle')"
+        :description="t('owner.tables.emptyDescription')"
+      />
 
       <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <div
-          v-for="table in tables"
-          :key="table.id"
-          class="flex flex-col justify-between rounded-lg border border-border bg-card shadow-2xs p-5"
-        >
-          <div>
-            <div class="flex items-start justify-between gap-2">
-              <h2 class="text-base font-semibold text-foreground">{{ table.label }}</h2>
-              <Switch
-                :model-value="table.isActive"
-                :disabled="busyId === table.id"
-                :aria-label="table.label"
-                @update:model-value="toggleActive(table)"
-              />
+        <Card v-for="table in tables" :key="table.id">
+          <CardContent class="flex h-full flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h2 class="text-base font-semibold text-foreground">{{ table.label }}</h2>
+                <Switch
+                  :model-value="table.isActive"
+                  :disabled="busyId === table.id"
+                  :aria-label="table.label"
+                  @update:model-value="toggleActive(table)"
+                />
+              </div>
+              <p class="mt-2 truncate font-mono text-xs text-muted-foreground">
+                {{ menuUrl(table.qrToken) }}
+              </p>
             </div>
-            <p class="mt-2 truncate font-mono text-xs text-muted-foreground">
-              {{ menuUrl(table.qrToken) }}
-            </p>
-          </div>
 
-          <div class="mt-4 flex flex-wrap gap-2">
-            <Button size="sm" class="gap-1.5" @click="downloadQrCard(table)">
-              <Download class="h-3.5 w-3.5" />
-              {{ t("owner.tables.downloadQr") }}
-            </Button>
-            <Button size="sm" variant="outline" class="gap-1.5" @click="copyUrl(table)">
-              <Copy class="h-3.5 w-3.5" />
-              {{ t("owner.tables.copyLink") }}
-            </Button>
-            <a
-              :href="menuUrl(table.qrToken)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
-            >
-              <ExternalLink class="h-3.5 w-3.5" />
-              {{ t("owner.tables.openMenu") }}
-            </a>
-            <Button
-              size="sm"
-              variant="outline"
-              class="gap-1.5"
-              :disabled="busyId === table.id"
-              @click="regenerateQR(table)"
-            >
-              <RefreshCw class="h-3.5 w-3.5" />
-              {{ t("owner.tables.regenerateQr") }}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              :disabled="busyId === table.id"
-              @click="removeTable(table)"
-            >
-              <Trash2 class="h-3.5 w-3.5 text-destructive" />
-            </Button>
-          </div>
-        </div>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" class="gap-1.5" @click="downloadQrCard(table)">
+                <Download class="h-3.5 w-3.5" />
+                {{ t("owner.tables.downloadQr") }}
+              </Button>
+              <Button size="sm" variant="outline" class="gap-1.5" @click="copyUrl(table)">
+                <Copy class="h-3.5 w-3.5" />
+                {{ t("owner.tables.copyLink") }}
+              </Button>
+              <Button as-child size="sm" variant="outline" class="gap-1.5">
+                <a :href="menuUrl(table.qrToken)" target="_blank" rel="noopener noreferrer">
+                  <ExternalLink class="h-3.5 w-3.5" />
+                  {{ t("owner.tables.openMenu") }}
+                </a>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                class="gap-1.5"
+                :disabled="busyId === table.id"
+                @click="regenerateQR(table)"
+              >
+                <RefreshCw class="h-3.5 w-3.5" />
+                {{ t("owner.tables.regenerateQr") }}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                :disabled="busyId === table.id"
+                @click="removeTable(table)"
+              >
+                <Trash2 class="h-3.5 w-3.5 text-destructive" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </template>
 

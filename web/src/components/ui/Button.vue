@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { Primitive, type PrimitiveProps } from "reka-ui";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
@@ -33,29 +34,35 @@ const buttonVariants = cva(
 
 type ButtonVariants = VariantProps<typeof buttonVariants>;
 
-const props = withDefaults(
-  defineProps<{
-    variant?: ButtonVariants["variant"];
-    size?: ButtonVariants["size"];
-    type?: "button" | "submit" | "reset";
-    disabled?: boolean;
-    class?: string;
-  }>(),
-  {
-    variant: "default",
-    size: "default",
-    type: "button",
-    disabled: false,
-  },
-);
+interface Props extends PrimitiveProps {
+  variant?: ButtonVariants["variant"];
+  size?: ButtonVariants["size"];
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  class?: string;
+}
 
-const classes = computed(() =>
-  cn(buttonVariants({ variant: props.variant, size: props.size }), props.class),
-);
+const {
+  as = "button",
+  asChild,
+  variant = "default",
+  size = "default",
+  type = "button",
+  disabled = false,
+  class: className,
+} = defineProps<Props>();
+
+const classes = computed(() => cn(buttonVariants({ variant, size }), className));
 </script>
 
 <template>
-  <button :type="type" :disabled="disabled" :class="classes">
+  <Primitive
+    :as="as"
+    :as-child="asChild"
+    :type="!asChild && as === 'button' ? type : undefined"
+    :disabled="disabled || undefined"
+    :class="classes"
+  >
     <slot />
-  </button>
+  </Primitive>
 </template>

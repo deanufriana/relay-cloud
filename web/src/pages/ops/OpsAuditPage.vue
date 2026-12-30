@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Code2, History, ShieldAlert } from "@lucide/vue";
+import { Code2, History } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
+import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Select from "@/components/ui/Select.vue";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { formatDateTime } from "@/lib/utils";
 import type { AuditEntry, Envelope, TenantSummary } from "@/lib/types";
@@ -75,14 +87,9 @@ onMounted(async () => {
 <template>
   <div class="space-y-6">
     <!-- Persistent Read-Only Tenant Privacy Banner -->
-    <div
-      class="rounded-sm bg-amber-500 px-4 py-2.5 text-amber-950 flex items-center gap-2 text-xs font-medium"
-    >
-      <ShieldAlert class="h-4 w-4 shrink-0" />
-      <span>
-        {{ t("ops.audit.banner") }}
-      </span>
-    </div>
+    <Alert variant="warning">
+      {{ t("ops.audit.banner") }}
+    </Alert>
 
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -102,47 +109,45 @@ onMounted(async () => {
       </Select>
     </div>
 
-    <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
-      <table class="w-full min-w-170 text-left text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
-        >
-          <tr>
-            <th class="px-5 py-3">{{ t("ops.audit.colTime") }}</th>
-            <th class="px-5 py-3">{{ t("ops.audit.colOperator") }}</th>
-            <th class="px-5 py-3">{{ t("ops.audit.colAction") }}</th>
-            <th class="px-5 py-3">{{ t("ops.audit.colChanges") }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
+    <Card class="overflow-x-auto">
+      <Table class="min-w-170">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("ops.audit.colTime") }}</TableHead>
+            <TableHead>{{ t("ops.audit.colOperator") }}</TableHead>
+            <TableHead>{{ t("ops.audit.colAction") }}</TableHead>
+            <TableHead>{{ t("ops.audit.colChanges") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <template v-if="loading">
-            <tr v-for="n in 3" :key="n">
-              <td colspan="4" class="px-5 py-3.5">
-                <div class="h-5 w-full animate-pulse rounded-sm bg-muted/60" />
-              </td>
-            </tr>
+            <TableRow v-for="n in 3" :key="n">
+              <TableCell colspan="4">
+                <Skeleton class="h-5 w-full" />
+              </TableCell>
+            </TableRow>
           </template>
-          <tr v-else-if="entries.length === 0">
-            <td colspan="4" class="p-0">
+          <TableRow v-else-if="entries.length === 0">
+            <TableCell colspan="4" class="p-0">
               <EmptyState
                 compact
                 :icon="History"
                 :title="t('ops.audit.emptyTitle')"
                 :description="t('ops.audit.emptyDesc')"
               />
-            </td>
-          </tr>
-          <tr v-for="e in entries" :key="e.id" class="align-top">
-            <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="e in entries" :key="e.id" class="align-top">
+            <TableCell class="font-mono text-xs text-muted-foreground whitespace-nowrap">
               {{ formatDateTime(e.createdAt) }}
-            </td>
-            <td class="px-5 py-3.5 text-xs font-mono text-foreground">
+            </TableCell>
+            <TableCell class="text-xs font-mono text-foreground">
               {{ e.actorEmail || e.actorName || e.actorId || "—" }}
-            </td>
-            <td class="px-5 py-3.5 font-mono text-xs font-medium text-foreground">
+            </TableCell>
+            <TableCell class="font-mono text-xs font-medium text-foreground">
               {{ e.action }}
-            </td>
-            <td class="px-5 py-3.5 space-y-2">
+            </TableCell>
+            <TableCell class="space-y-2">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span
                   v-for="pill in diffPills(e)"
@@ -154,14 +159,15 @@ onMounted(async () => {
                   <span>→</span>
                   <span class="font-semibold">{{ pill.after }}</span>
                 </span>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="font-mono"
                   @click="rawOpen[e.id] = !rawOpen[e.id]"
                 >
                   <Code2 class="h-3 w-3" />
                   {{ rawOpen[e.id] ? t("ops.audit.hideJson") : t("ops.audit.showJson") }}
-                </button>
+                </Button>
               </div>
               <pre
                 v-if="rawOpen[e.id]"
@@ -169,10 +175,10 @@ onMounted(async () => {
                 >{{
                   JSON.stringify({ before: e.before ?? null, after: e.after ?? null }, null, 2)
                 }}</pre>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
   </div>
 </template>

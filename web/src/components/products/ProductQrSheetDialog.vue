@@ -147,7 +147,8 @@ function printSheet() {
     .join("");
 
   win.document.open();
-  win.document.write(`<!doctype html>
+  win.document.write(
+    `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
@@ -227,9 +228,11 @@ function printSheet() {
     window.addEventListener("load", function () {
       setTimeout(function () { window.print(); }, 150);
     });
-  <\/script>
+  </` +
+      `script>
 </body>
-</html>`);
+</html>`,
+  );
   win.document.close();
 }
 </script>

@@ -4,7 +4,9 @@ import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { CreditCard, Laptop, Store as StoreIcon } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Separator } from "@/components/ui/separator";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
 import { formatDateTime } from "@/lib/utils";
@@ -51,102 +53,101 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div
-        v-for="store in auth.manageableStores"
-        :key="store.id"
-        class="rounded-lg border border-border bg-card p-5 shadow-2xs space-y-4"
-      >
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div
-              class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
-            >
-              <StoreIcon class="h-5 w-5" />
+      <Card v-for="store in auth.manageableStores" :key="store.id">
+        <CardContent class="space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div
+                class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+              >
+                <StoreIcon class="h-5 w-5" />
+              </div>
+              <div>
+                <h2 class="font-semibold text-foreground">{{ store.name }}</h2>
+                <p class="text-xs text-muted-foreground uppercase">
+                  {{ store.role }} · {{ store.timezone }}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 class="font-semibold text-foreground">{{ store.name }}</h2>
-              <p class="text-xs text-muted-foreground uppercase">
-                {{ store.role }} · {{ store.timezone }}
-              </p>
-            </div>
+            <StatusBadge
+              :status="
+                licenseStatus &&
+                (store.id === auth.activeStore?.id || auth.manageableStores.length === 1)
+                  ? licenseStatus.perpetual
+                    ? 'perpetual'
+                    : String(licenseStatus.state ?? 'active')
+                  : 'active'
+              "
+            />
           </div>
-          <StatusBadge
-            :status="
-              licenseStatus &&
-              (store.id === auth.activeStore?.id || auth.manageableStores.length === 1)
-                ? licenseStatus.perpetual
-                  ? 'perpetual'
-                  : String(licenseStatus.state ?? 'active')
-                : 'active'
-            "
-          />
-        </div>
 
-        <template v-if="store.id === auth.activeStore?.id || auth.manageableStores.length === 1">
-          <div
-            v-if="licenseStatus"
-            class="grid grid-cols-2 gap-2 rounded-sm bg-muted/40 p-3 text-xs"
-          >
-            <div>
-              <p class="text-muted-foreground">{{ t("owner.branches.planAndMode") }}</p>
-              <p class="font-semibold uppercase text-foreground">
-                {{ licenseStatus.plan || "—" }} · {{ licenseStatus.mode || "online" }}
-              </p>
+          <template v-if="store.id === auth.activeStore?.id || auth.manageableStores.length === 1">
+            <div
+              v-if="licenseStatus"
+              class="grid grid-cols-2 gap-2 rounded-sm bg-muted/40 p-3 text-xs"
+            >
+              <div>
+                <p class="text-muted-foreground">{{ t("owner.branches.planAndMode") }}</p>
+                <p class="font-semibold uppercase text-foreground">
+                  {{ licenseStatus.plan || "—" }} · {{ licenseStatus.mode || "online" }}
+                </p>
+              </div>
+              <div>
+                <p class="text-muted-foreground">{{ t("owner.branches.deviceQuota") }}</p>
+                <p class="font-mono font-semibold text-foreground">
+                  {{ licenseStatus.activeSeats ?? devices.length }} /
+                  {{ licenseStatus.deviceSeats ?? "—" }}
+                </p>
+              </div>
+              <div class="col-span-2">
+                <p class="text-muted-foreground">{{ t("owner.branches.validUntil") }}</p>
+                <p class="font-medium text-foreground">
+                  {{
+                    licenseStatus.perpetual
+                      ? t("owner.branches.perpetual")
+                      : licenseStatus.expiresAt
+                        ? formatDateTime(licenseStatus.expiresAt)
+                        : "—"
+                  }}
+                </p>
+              </div>
             </div>
-            <div>
-              <p class="text-muted-foreground">{{ t("owner.branches.deviceQuota") }}</p>
-              <p class="font-mono font-semibold text-foreground">
-                {{ licenseStatus.activeSeats ?? devices.length }} /
-                {{ licenseStatus.deviceSeats ?? "—" }}
-              </p>
-            </div>
-            <div class="col-span-2">
-              <p class="text-muted-foreground">{{ t("owner.branches.validUntil") }}</p>
-              <p class="font-medium text-foreground">
+
+            <Separator />
+            <div class="space-y-2">
+              <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {{
-                  licenseStatus.perpetual
-                    ? t("owner.branches.perpetual")
-                    : licenseStatus.expiresAt
-                      ? formatDateTime(licenseStatus.expiresAt)
-                      : "—"
+                  t("owner.branches.registeredTerminals", {
+                    count: loading ? "—" : devices.length,
+                  })
                 }}
               </p>
+              <EmptyState
+                v-if="devices.length === 0"
+                compact
+                :icon="Laptop"
+                :title="t('owner.branches.emptyTerminalsTitle')"
+                :description="t('owner.branches.emptyTerminalsDescription')"
+              />
+              <ul v-else class="space-y-1.5">
+                <li
+                  v-for="d in devices"
+                  :key="d.id"
+                  class="flex items-center justify-between rounded-sm bg-muted/40 px-3 py-2 text-xs"
+                >
+                  <span class="inline-flex items-center gap-2 font-medium text-foreground">
+                    <Laptop class="h-3.5 w-3.5 text-muted-foreground" />
+                    {{ d.name || d.deviceName || d.id.slice(0, 8) }}
+                  </span>
+                  <span class="font-mono text-muted-foreground">
+                    {{ formatDateTime(d.lastSeenAt ?? d.registeredAt) }}
+                  </span>
+                </li>
+              </ul>
             </div>
-          </div>
-
-          <div class="border-t border-border pt-3 space-y-2">
-            <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {{
-                t("owner.branches.registeredTerminals", {
-                  count: loading ? "—" : devices.length,
-                })
-              }}
-            </p>
-            <EmptyState
-              v-if="devices.length === 0"
-              compact
-              :icon="Laptop"
-              :title="t('owner.branches.emptyTerminalsTitle')"
-              :description="t('owner.branches.emptyTerminalsDescription')"
-            />
-            <ul v-else class="space-y-1.5">
-              <li
-                v-for="d in devices"
-                :key="d.id"
-                class="flex items-center justify-between rounded-sm bg-muted/40 px-3 py-2 text-xs"
-              >
-                <span class="inline-flex items-center gap-2 font-medium text-foreground">
-                  <Laptop class="h-3.5 w-3.5 text-muted-foreground" />
-                  {{ d.name || d.deviceName || d.id.slice(0, 8) }}
-                </span>
-                <span class="font-mono text-muted-foreground">
-                  {{ formatDateTime(d.lastSeenAt ?? d.registeredAt) }}
-                </span>
-              </li>
-            </ul>
-          </div>
-        </template>
-      </div>
+          </template>
+        </CardContent>
+      </Card>
     </div>
   </div>
 </template>

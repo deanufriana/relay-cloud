@@ -5,10 +5,12 @@ import { useI18n } from "vue-i18n";
 import { Lock } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import LocaleToggle from "@/components/ui/LocaleToggle.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
+import { Separator } from "@/components/ui/separator";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { isMockMode } from "@/lib/api";
@@ -105,55 +107,57 @@ onMounted(async () => {
       <LocaleToggle />
       <ThemeToggle />
     </div>
-    <div class="w-full max-w-sm rounded-xl border border-border bg-card p-8 shadow-sm space-y-6">
-      <div class="flex flex-col items-center text-center gap-2">
-        <div
-          class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-foreground text-background"
-        >
-          <Lock class="h-4 w-4" />
-        </div>
-        <h1 class="text-lg font-semibold tracking-tight text-foreground">
-          {{ t("ops.login.title") }}
-        </h1>
-      </div>
-
-      <form class="space-y-4" @submit.prevent="onSubmit">
-        <Alert v-if="error" variant="destructive">
-          {{ error }}
-        </Alert>
-
-        <Field v-slot="{ id }" :label="t('ops.login.handleLabel')">
-          <Input :id="id" v-model="handle" required autocomplete="username" />
-        </Field>
-
-        <Field v-slot="{ id }" :label="t('ops.login.passwordLabel')">
-          <PasswordInput :id="id" v-model="password" required autocomplete="current-password" />
-        </Field>
-
-        <p class="text-xs text-muted-foreground">
-          {{ t("ops.login.mfaHint") }}
-        </p>
-
-        <Button type="submit" class="w-full" :disabled="loading">
-          {{ loading ? t("ops.login.submitting") : t("ops.login.submit") }}
-        </Button>
-
-        <div v-if="googleClientId" class="flex flex-col gap-3">
-          <div class="relative flex items-center gap-3 text-xs text-muted-foreground">
-            <div class="h-px flex-1 bg-border" />
-            <span>{{ t("ops.login.or") }}</span>
-            <div class="h-px flex-1 bg-border" />
+    <Card class="w-full max-w-sm">
+      <CardContent class="space-y-6">
+        <div class="flex flex-col items-center text-center gap-2">
+          <div
+            class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-foreground text-background"
+          >
+            <Lock class="h-4 w-4" />
           </div>
-          <div ref="googleButtonEl" class="flex w-full justify-center" />
+          <h1 class="text-lg font-semibold tracking-tight text-foreground">
+            {{ t("ops.login.title") }}
+          </h1>
         </div>
 
-        <div
-          v-if="isMockMode"
-          class="rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-xs text-muted-foreground font-mono"
-        >
-          {{ t("ops.login.mockHint") }}
-        </div>
-      </form>
-    </div>
+        <form class="space-y-4" @submit.prevent="onSubmit">
+          <Alert v-if="error" variant="destructive">
+            {{ error }}
+          </Alert>
+
+          <Field v-slot="{ id }" :label="t('ops.login.handleLabel')">
+            <Input :id="id" v-model="handle" required autocomplete="username" />
+          </Field>
+
+          <Field v-slot="{ id }" :label="t('ops.login.passwordLabel')">
+            <PasswordInput :id="id" v-model="password" required autocomplete="current-password" />
+          </Field>
+
+          <p class="text-xs text-muted-foreground">
+            {{ t("ops.login.mfaHint") }}
+          </p>
+
+          <Button type="submit" class="w-full" :disabled="loading">
+            {{ loading ? t("ops.login.submitting") : t("ops.login.submit") }}
+          </Button>
+
+          <div v-if="googleClientId" class="flex flex-col gap-3">
+            <div class="relative flex items-center gap-3 text-xs text-muted-foreground">
+              <Separator class="flex-1" />
+              <span>{{ t("ops.login.or") }}</span>
+              <Separator class="flex-1" />
+            </div>
+            <div ref="googleButtonEl" class="flex w-full justify-center" />
+          </div>
+
+          <div
+            v-if="isMockMode"
+            class="rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-xs text-muted-foreground font-mono"
+          >
+            {{ t("ops.login.mockHint") }}
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   </main>
 </template>

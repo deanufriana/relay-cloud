@@ -21,29 +21,27 @@ const alertVariants = cva("flex items-start gap-2 rounded-sm border px-3 py-2.5 
 
 type AlertVariants = VariantProps<typeof alertVariants>;
 
-const props = withDefaults(
-  defineProps<{
-    variant?: AlertVariants["variant"];
-    showIcon?: boolean;
-    class?: string;
-  }>(),
-  {
-    variant: "default",
-    showIcon: true,
-  },
-);
+const {
+  variant = "default",
+  showIcon = true,
+  class: className,
+} = defineProps<{
+  variant?: AlertVariants["variant"];
+  showIcon?: boolean;
+  class?: string;
+}>();
 
 const role = computed(() =>
-  props.variant === "destructive" || props.variant === "warning" ? "alert" : "status",
+  variant === "destructive" || variant === "warning" ? "alert" : "status",
 );
 
 const iconComponent = computed(() => {
-  if (props.variant === "destructive") return AlertCircle;
-  if (props.variant === "warning") return AlertTriangle;
+  if (variant === "destructive") return AlertCircle;
+  if (variant === "warning") return AlertTriangle;
   return Info;
 });
 
-const classes = computed(() => cn(alertVariants({ variant: props.variant }), props.class));
+const classes = computed(() => cn(alertVariants({ variant }), className));
 </script>
 
 <template>

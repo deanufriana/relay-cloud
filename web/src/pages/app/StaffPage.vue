@@ -5,7 +5,17 @@ import { Building2, KeyRound, Plus, Search, Users, UserX } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
@@ -219,30 +229,28 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
       {{ error }}
     </Alert>
 
-    <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
-      <table class="w-full min-w-190 text-left text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
-        >
-          <tr>
-            <th class="px-5 py-3">{{ t("owner.staff.table.name") }}</th>
-            <th class="px-5 py-3">{{ t("owner.staff.table.username") }}</th>
-            <th class="px-5 py-3">{{ t("owner.staff.table.role") }}</th>
-            <th class="px-5 py-3">{{ t("owner.staff.table.branch") }}</th>
-            <th class="px-5 py-3">{{ t("owner.staff.table.status") }}</th>
-            <th class="px-5 py-3 text-right">{{ t("owner.staff.table.actions") }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
+    <Card class="overflow-x-auto">
+      <Table class="min-w-190">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("owner.staff.table.name") }}</TableHead>
+            <TableHead>{{ t("owner.staff.table.username") }}</TableHead>
+            <TableHead>{{ t("owner.staff.table.role") }}</TableHead>
+            <TableHead>{{ t("owner.staff.table.branch") }}</TableHead>
+            <TableHead>{{ t("owner.staff.table.status") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.staff.table.actions") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <template v-if="loading">
-            <tr v-for="n in 3" :key="n">
-              <td colspan="6" class="px-5 py-3.5">
-                <div class="h-5 w-full animate-pulse rounded-sm bg-muted/60" />
-              </td>
-            </tr>
+            <TableRow v-for="n in 3" :key="n">
+              <TableCell colspan="6">
+                <Skeleton class="h-5 w-full" />
+              </TableCell>
+            </TableRow>
           </template>
-          <tr v-else-if="filteredUsers.length === 0">
-            <td colspan="6" class="p-0">
+          <TableRow v-else-if="filteredUsers.length === 0">
+            <TableCell colspan="6" class="p-0">
               <EmptyState
                 v-if="search"
                 :icon="Search"
@@ -264,27 +272,24 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                   {{ t("owner.staff.addFirstStaff") }}
                 </Button>
               </EmptyState>
-            </td>
-          </tr>
-          <tr v-for="user in filteredUsers" :key="user.id">
-            <td class="px-5 py-3.5">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="user in filteredUsers" :key="user.id">
+            <TableCell>
               <p class="font-medium text-foreground">{{ user.fullName }}</p>
               <p class="text-xs text-muted-foreground">{{ user.email }}</p>
-            </td>
-            <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">{{ user.username }}</td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">{{
+              user.username
+            }}</TableCell>
+            <TableCell>
               <Badge variant="muted" class="uppercase text-foreground">
                 {{ user.role ?? user.memberships?.[0]?.role ?? "kasir" }}
               </Badge>
-            </td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell>
               <div class="flex flex-wrap gap-1">
-                <Badge
-                  v-for="m in user.memberships ?? []"
-                  :key="m.storeId"
-                  variant="muted"
-                  class="rounded-sm px-2"
-                >
+                <Badge v-for="m in user.memberships ?? []" :key="m.storeId" variant="muted">
                   {{
                     m.storeName ||
                     auth.manageableStores.find((s) => s.id === m.storeId)?.name ||
@@ -297,14 +302,14 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                   >—</span
                 >
               </div>
-            </td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell>
               <StatusBadge
                 :status="user.status === 'active' ? 'active' : 'expired'"
                 :label="user.status"
               />
-            </td>
-            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            </TableCell>
+            <TableCell class="text-right whitespace-nowrap">
               <div class="inline-flex items-center gap-1">
                 <Button
                   variant="ghost"
@@ -335,11 +340,11 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                   {{ t("owner.staff.actions.deactivate") }}
                 </Button>
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
     <!-- Add Staff Dialog -->
     <Dialog

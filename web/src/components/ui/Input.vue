@@ -6,37 +6,37 @@ defineOptions({
   inheritAttrs: false,
 });
 
-const props = withDefaults(
-  defineProps<{
-    modelValue?: string | number;
-    type?: string;
-    placeholder?: string;
-    disabled?: boolean;
-    required?: boolean;
-    autofocus?: boolean;
-    autocomplete?: string;
-    id?: string;
-    name?: string;
-    min?: string | number;
-    max?: string | number;
-    class?: string;
-    variant?: "default" | "muted";
-  }>(),
-  {
-    type: "text",
-    variant: "muted",
-  },
-);
+const model = defineModel<string | number>();
 
-const emit = defineEmits<{
-  "update:modelValue": [value: string];
+const {
+  type = "text",
+  placeholder,
+  disabled,
+  required,
+  autofocus,
+  autocomplete,
+  id,
+  name,
+  min,
+  max,
+  class: className,
+  variant = "muted",
+} = defineProps<{
+  type?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  required?: boolean;
+  autofocus?: boolean;
+  autocomplete?: string;
+  id?: string;
+  name?: string;
+  min?: string | number;
+  max?: string | number;
+  class?: string;
+  variant?: "default" | "muted";
 }>();
 
 const slots = useSlots();
-
-function onInput(event: Event) {
-  emit("update:modelValue", (event.target as HTMLInputElement).value);
-}
 </script>
 
 <template>
@@ -50,9 +50,9 @@ function onInput(event: Event) {
     <input
       v-bind="$attrs"
       :id="id"
+      v-model="model"
       :name="name"
       :type="type"
-      :value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
       :required="required"
@@ -63,22 +63,21 @@ function onInput(event: Event) {
       :class="
         cn(
           'flex w-full rounded-sm px-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-          props.variant === 'muted'
+          variant === 'muted'
             ? 'h-11 md:h-10 border-none bg-muted/40 focus-visible:bg-muted/70'
             : 'h-11 md:h-10 border border-input bg-background',
-          props.class,
+          className,
         )
       "
-      @input="onInput"
     />
   </div>
   <input
     v-else
     v-bind="$attrs"
     :id="id"
+    v-model="model"
     :name="name"
     :type="type"
-    :value="modelValue"
     :placeholder="placeholder"
     :disabled="disabled"
     :required="required"
@@ -89,12 +88,11 @@ function onInput(event: Event) {
     :class="
       cn(
         'flex w-full rounded-sm px-3 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-        props.variant === 'muted'
+        variant === 'muted'
           ? 'h-11 md:h-10 border-none bg-muted/40 focus-visible:bg-muted/70'
           : 'h-11 md:h-10 border border-input bg-background',
-        props.class,
+        className,
       )
     "
-    @input="onInput"
   />
 </template>

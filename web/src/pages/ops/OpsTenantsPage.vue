@@ -5,12 +5,23 @@ import { watchDebounced } from "@vueuse/core";
 import { Plus, Search, SlidersHorizontal, Store } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import LicenseSeatDrawer from "@/components/ops/LicenseSeatDrawer.vue";
 import { useOpsAuthStore } from "@/stores/opsAuth";
 import { useToastStore } from "@/stores/toast";
@@ -170,58 +181,44 @@ onMounted(loadTenants);
         <Input v-model="search" :placeholder="t('ops.tenants.searchPlaceholder')" />
       </div>
 
-      <div
-        class="flex flex-wrap items-center gap-1.5"
-        role="group"
+      <ToggleGroup
+        v-model="filterChip"
+        type="single"
         :aria-label="t('ops.tenants.filterAriaLabel')"
       >
-        <button
-          v-for="chip in filterChips"
-          :key="chip.id"
-          type="button"
-          :aria-pressed="filterChip === chip.id"
-          :class="[
-            'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-            filterChip === chip.id
-              ? 'bg-foreground text-background'
-              : 'bg-muted text-muted-foreground hover:text-foreground',
-          ]"
-          @click="filterChip = chip.id"
-        >
+        <ToggleGroupItem v-for="chip in filterChips" :key="chip.id" :value="chip.id">
           {{ chip.label }}
-        </button>
-      </div>
+        </ToggleGroupItem>
+      </ToggleGroup>
     </div>
 
     <Alert v-if="error" variant="destructive">
       {{ error }}
     </Alert>
 
-    <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
-      <table class="w-full min-w-190 text-left text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
-        >
-          <tr>
-            <th class="px-5 py-3">{{ t("ops.tenants.colStoreName") }}</th>
-            <th class="px-5 py-3">{{ t("ops.tenants.colOwner") }}</th>
-            <th class="px-5 py-3">{{ t("ops.tenants.colMode") }}</th>
-            <th class="px-5 py-3">{{ t("ops.tenants.colLicenseStatus") }}</th>
-            <th class="px-5 py-3 text-center">{{ t("ops.tenants.colSeats") }}</th>
-            <th class="px-5 py-3">{{ t("ops.tenants.colLastSync") }}</th>
-            <th class="px-5 py-3 text-right">{{ t("ops.tenants.colActions") }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
+    <Card class="overflow-x-auto">
+      <Table class="min-w-190">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("ops.tenants.colStoreName") }}</TableHead>
+            <TableHead>{{ t("ops.tenants.colOwner") }}</TableHead>
+            <TableHead>{{ t("ops.tenants.colMode") }}</TableHead>
+            <TableHead>{{ t("ops.tenants.colLicenseStatus") }}</TableHead>
+            <TableHead class="text-center">{{ t("ops.tenants.colSeats") }}</TableHead>
+            <TableHead>{{ t("ops.tenants.colLastSync") }}</TableHead>
+            <TableHead class="text-right">{{ t("ops.tenants.colActions") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <template v-if="loading">
-            <tr v-for="n in 3" :key="n">
-              <td colspan="7" class="px-5 py-3.5">
-                <div class="h-5 w-full animate-pulse rounded-sm bg-muted/60" />
-              </td>
-            </tr>
+            <TableRow v-for="n in 3" :key="n">
+              <TableCell colspan="7">
+                <Skeleton class="h-5 w-full" />
+              </TableCell>
+            </TableRow>
           </template>
-          <tr v-else-if="filteredTenants.length === 0">
-            <td colspan="7" class="p-0">
+          <TableRow v-else-if="filteredTenants.length === 0">
+            <TableCell colspan="7" class="p-0">
               <EmptyState
                 v-if="search || filterChip !== 'all'"
                 :icon="Search"
@@ -250,21 +247,21 @@ onMounted(loadTenants);
                   {{ t("ops.tenants.createButton") }}
                 </Button>
               </EmptyState>
-            </td>
-          </tr>
-          <tr v-for="tenant in filteredTenants" :key="tenant.id">
-            <td class="px-5 py-3.5">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="tenant in filteredTenants" :key="tenant.id">
+            <TableCell>
               <p class="font-medium text-foreground">{{ tenant.name }}</p>
               <p class="text-xs text-muted-foreground">{{ tenant.city || "—" }}</p>
-            </td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell>
               <p class="text-sm text-foreground">{{ tenant.owner.fullName }}</p>
               <p class="text-xs font-mono text-muted-foreground">{{ tenant.owner.email }}</p>
-            </td>
-            <td class="px-5 py-3.5 uppercase font-mono text-xs text-foreground">
+            </TableCell>
+            <TableCell class="uppercase font-mono text-xs text-foreground">
               {{ tenant.license.mode }}
-            </td>
-            <td class="px-5 py-3.5">
+            </TableCell>
+            <TableCell>
               <StatusBadge
                 :status="
                   tenant.license.perpetual
@@ -274,23 +271,23 @@ onMounted(loadTenants);
                       : tenant.license.state
                 "
               />
-            </td>
-            <td class="px-5 py-3.5 text-center font-mono text-xs tabular-nums">
+            </TableCell>
+            <TableCell class="text-center font-mono text-xs tabular-nums">
               {{ tenant.license.activeSeats }} / {{ tenant.license.deviceSeats }}
-            </td>
-            <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+            </TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">
               {{ formatDateTime(tenant.devices.lastSeenAt) }}
-            </td>
-            <td class="px-5 py-3.5 text-right">
+            </TableCell>
+            <TableCell class="text-right">
               <Button variant="outline" size="sm" @click="openDrawer(tenant)">
                 <SlidersHorizontal class="h-3.5 w-3.5" />
                 {{ t("ops.tenants.manageLicense") }}
               </Button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
     <LicenseSeatDrawer v-model:open="drawerOpen" :tenant="selectedTenant" @updated="loadTenants" />
 

@@ -19,7 +19,17 @@ import BarcodeScannerDialog from "@/components/products/BarcodeScannerDialog.vue
 import ProductQrSheetDialog from "@/components/products/ProductQrSheetDialog.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
@@ -473,32 +483,30 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       {{ error }}
     </Alert>
 
-    <div class="overflow-x-auto rounded-lg border border-border bg-card shadow-2xs">
-      <table class="w-full min-w-200 text-left text-sm">
-        <thead
-          class="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground"
-        >
-          <tr>
-            <th class="px-5 py-3">{{ t("owner.products.table.product") }}</th>
-            <th class="px-5 py-3">{{ t("owner.products.table.codeBarcode") }}</th>
-            <th class="px-5 py-3 text-right">{{ t("owner.products.table.sellPrice") }}</th>
-            <th v-if="canEditHpp" class="px-5 py-3 text-right">
+    <Card class="overflow-x-auto">
+      <Table class="min-w-200">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{{ t("owner.products.table.product") }}</TableHead>
+            <TableHead>{{ t("owner.products.table.codeBarcode") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.products.table.sellPrice") }}</TableHead>
+            <TableHead v-if="canEditHpp" class="text-right">
               {{ t("owner.products.table.buyPrice") }}
-            </th>
-            <th class="px-5 py-3 text-right">{{ t("owner.products.table.stock") }}</th>
-            <th class="px-5 py-3 text-right">{{ t("owner.products.table.actions") }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border">
+            </TableHead>
+            <TableHead class="text-right">{{ t("owner.products.table.stock") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.products.table.actions") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           <template v-if="loading">
-            <tr v-for="n in 3" :key="n">
-              <td :colspan="canEditHpp ? 6 : 5" class="px-5 py-3.5">
-                <div class="h-5 w-full animate-pulse rounded-sm bg-muted/60" />
-              </td>
-            </tr>
+            <TableRow v-for="n in 3" :key="n">
+              <TableCell :colspan="canEditHpp ? 6 : 5">
+                <Skeleton class="h-5 w-full" />
+              </TableCell>
+            </TableRow>
           </template>
-          <tr v-else-if="filteredProducts.length === 0">
-            <td :colspan="canEditHpp ? 6 : 5" class="p-0">
+          <TableRow v-else-if="filteredProducts.length === 0">
+            <TableCell :colspan="canEditHpp ? 6 : 5" class="p-0">
               <EmptyState
                 v-if="search || selectedCategory !== ALL_CATEGORIES || lowStockOnly"
                 :icon="Search"
@@ -528,10 +536,10 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                   {{ t("owner.products.addFirstProduct") }}
                 </Button>
               </EmptyState>
-            </td>
-          </tr>
-          <tr v-for="p in filteredProducts" :key="p.id">
-            <td class="px-5 py-3.5">
+            </TableCell>
+          </TableRow>
+          <TableRow v-for="p in filteredProducts" :key="p.id">
+            <TableCell>
               <div class="flex items-center gap-3">
                 <img
                   v-if="p.imageUrl"
@@ -552,23 +560,23 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                   </p>
                 </div>
               </div>
-            </td>
-            <td class="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+            </TableCell>
+            <TableCell class="font-mono text-xs text-muted-foreground">
               {{ p.code || p.barcode || "—" }}
-            </td>
-            <td class="px-5 py-3.5 text-right font-mono tabular-nums text-foreground">
+            </TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-foreground">
               {{ formatIDR(p.sellPrice) }}
-            </td>
-            <td
+            </TableCell>
+            <TableCell
               v-if="canEditHpp"
-              class="px-5 py-3.5 text-right font-mono tabular-nums text-muted-foreground"
+              class="text-right font-mono tabular-nums text-muted-foreground"
             >
               {{ p.buyPrice !== undefined ? formatIDR(p.buyPrice) : "—" }}
-            </td>
-            <td class="px-5 py-3.5 text-right font-mono tabular-nums text-foreground">
+            </TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-foreground">
               {{ formatNumber(p.stock) }}
-            </td>
-            <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-0.5">
+            </TableCell>
+            <TableCell class="text-right whitespace-nowrap space-x-0.5">
               <Button
                 variant="ghost"
                 size="sm"
@@ -615,11 +623,11 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               >
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Card>
 
     <!-- Create / Edit Product Dialog -->
     <Dialog

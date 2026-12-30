@@ -10,33 +10,28 @@ defineOptions({
   inheritAttrs: false,
 });
 
-const props = withDefaults(
-  defineProps<{
-    modelValue?: string;
-    placeholder?: string;
-    disabled?: boolean;
-    required?: boolean;
-    autocomplete?: string;
-    id?: string;
-    name?: string;
-    class?: string;
-  }>(),
-  {
-    modelValue: "",
-    placeholder: "",
-  },
-);
+const model = defineModel<string>({ default: "" });
 
-const emit = defineEmits<{
-  "update:modelValue": [value: string];
+const {
+  placeholder = "",
+  disabled,
+  required,
+  autocomplete,
+  id,
+  name,
+  class: className,
+} = defineProps<{
+  placeholder?: string;
+  disabled?: boolean;
+  required?: boolean;
+  autocomplete?: string;
+  id?: string;
+  name?: string;
+  class?: string;
 }>();
 
 const slots = useSlots();
 const visible = ref(false);
-
-function onInput(event: Event) {
-  emit("update:modelValue", (event.target as HTMLInputElement).value);
-}
 </script>
 
 <template>
@@ -51,9 +46,9 @@ function onInput(event: Event) {
     <input
       v-bind="$attrs"
       :id="id"
+      v-model="model"
       :name="name"
       :type="visible ? 'text' : 'password'"
-      :value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
       :required="required"
@@ -62,10 +57,9 @@ function onInput(event: Event) {
         cn(
           'flex h-11 md:h-10 w-full rounded-sm border-none bg-muted/40 px-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
           slots.prefix && 'pl-9',
-          props.class,
+          className,
         )
       "
-      @input="onInput"
     />
     <button
       type="button"

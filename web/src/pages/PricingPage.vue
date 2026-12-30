@@ -2,10 +2,12 @@
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { Check, Info } from "@lucide/vue";
+import { Check } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
+import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import {
   Table,
@@ -237,9 +239,7 @@ function scrollToSlide(idx: number) {
               </ToggleGroupItem>
               <ToggleGroupItem value="annual" class="gap-2 px-5 py-2">
                 <span>{{ t("marketing.pricing.annual") }}</span>
-                <Badge class="bg-emerald-600 px-2 font-semibold text-white">{{
-                  t("marketing.pricing.saveBadge")
-                }}</Badge>
+                <Badge variant="success">{{ t("marketing.pricing.saveBadge") }}</Badge>
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
@@ -251,138 +251,134 @@ function scrollToSlide(idx: number) {
           class="mt-6 -mx-4 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto scroll-smooth px-[7.5vw] py-4 sm:px-[calc(50%-12rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:mt-10 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:py-0"
           @scroll.passive="onCarouselScroll"
         >
-          <div
+          <Card
             v-for="(plan, idx) in allPlans"
             :key="plan.id"
             :class="[
-              'flex w-[85vw] max-w-sm shrink-0 snap-center flex-col rounded-2xl p-6 transition-all duration-300 ease-out motion-reduce:transition-none lg:w-auto lg:max-w-none lg:shrink lg:scale-100 lg:opacity-100 xl:p-7',
+              'w-[85vw] max-w-sm shrink-0 snap-center transition-all duration-300 ease-out motion-reduce:transition-none lg:w-auto lg:max-w-none lg:shrink lg:scale-100 lg:opacity-100',
               activeSlide === idx
                 ? 'scale-100 opacity-100'
                 : 'scale-[0.95] opacity-75 cursor-pointer lg:cursor-auto',
-              plan.highlighted
-                ? 'border-2 border-primary bg-surface-elevated shadow-lg'
-                : 'border border-border bg-card shadow-xs',
+              plan.highlighted ? 'border-2 border-primary bg-surface-elevated' : undefined,
             ]"
             @click="activeSlide !== idx && scrollToSlide(idx)"
           >
-            <!-- 1. Header -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <StatusBadge
-                :status="plan.mode === 'offline' ? 'perpetual' : 'active'"
-                :label="
-                  plan.mode === 'offline'
-                    ? t('marketing.pricing.offlineStatusLabel')
-                    : t('marketing.pricing.onlineStatusLabel')
-                "
-              />
-              <Badge
-                v-if="plan.badge"
-                :variant="plan.highlighted ? 'default' : 'muted'"
-                :class="
-                  plan.highlighted
-                    ? 'bg-primary text-primary-foreground font-semibold'
-                    : 'font-semibold'
-                "
-              >
-                {{ plan.badge }}
-              </Badge>
-            </div>
+            <CardContent class="flex h-full flex-col">
+              <!-- 1. Header -->
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <StatusBadge
+                  :status="plan.mode === 'offline' ? 'perpetual' : 'active'"
+                  :label="
+                    plan.mode === 'offline'
+                      ? t('marketing.pricing.offlineStatusLabel')
+                      : t('marketing.pricing.onlineStatusLabel')
+                  "
+                />
+                <Badge v-if="plan.badge" :variant="plan.highlighted ? 'primary' : 'muted'">
+                  {{ plan.badge }}
+                </Badge>
+              </div>
 
-            <h2 class="mt-4 text-xl font-bold text-foreground">
-              {{ plan.name }}
-            </h2>
-            <p class="mt-1.5 min-h-[2.5rem] text-sm text-muted-foreground">
-              {{ plan.description }}
-            </p>
+              <h2 class="mt-4 text-xl font-bold text-foreground">
+                {{ plan.name }}
+              </h2>
+              <p class="mt-1.5 min-h-[2.5rem] text-sm text-muted-foreground">
+                {{ plan.description }}
+              </p>
 
-            <!-- 2. Price -->
-            <div class="mt-5 min-h-[4.25rem]">
-              <Transition
-                mode="out-in"
-                enter-active-class="transition-all duration-200 ease-out"
-                enter-from-class="opacity-0 translate-y-1"
-                enter-to-class="opacity-100 translate-y-0"
-                leave-active-class="transition-all duration-150 ease-in"
-                leave-from-class="opacity-100 translate-y-0"
-                leave-to-class="opacity-0 -translate-y-1"
-              >
-                <div :key="`${plan.id}-${billingCycle}`">
-                  <div class="flex items-baseline gap-1.5">
-                    <span
-                      class="font-mono text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap text-foreground"
+              <!-- 2. Price -->
+              <div class="mt-5 min-h-[4.25rem]">
+                <Transition
+                  mode="out-in"
+                  enter-active-class="transition-all duration-200 ease-out"
+                  enter-from-class="opacity-0 translate-y-1"
+                  enter-to-class="opacity-100 translate-y-0"
+                  leave-active-class="transition-all duration-150 ease-in"
+                  leave-from-class="opacity-100 translate-y-0"
+                  leave-to-class="opacity-0 -translate-y-1"
+                >
+                  <div :key="`${plan.id}-${billingCycle}`">
+                    <div class="flex items-baseline gap-1.5">
+                      <span
+                        class="font-mono text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap text-foreground"
+                      >
+                        {{
+                          splitPrice(
+                            billingCycle === "annual" && plan.annualPriceLabel
+                              ? plan.annualPriceLabel
+                              : plan.priceLabel,
+                          ).amount
+                        }}
+                      </span>
+                      <span class="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                        {{
+                          splitPrice(
+                            billingCycle === "annual" && plan.annualPriceLabel
+                              ? plan.annualPriceLabel
+                              : plan.priceLabel,
+                          ).unit
+                        }}
+                      </span>
+                    </div>
+                    <p
+                      v-if="plan.annualSavingsLabel && billingCycle === 'annual'"
+                      class="mt-2 inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
                     >
-                      {{
-                        splitPrice(
-                          billingCycle === "annual" && plan.annualPriceLabel
-                            ? plan.annualPriceLabel
-                            : plan.priceLabel,
-                        ).amount
-                      }}
-                    </span>
-                    <span class="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                      {{
-                        splitPrice(
-                          billingCycle === "annual" && plan.annualPriceLabel
-                            ? plan.annualPriceLabel
-                            : plan.priceLabel,
-                        ).unit
-                      }}
-                    </span>
+                      {{ plan.annualSavingsLabel }}
+                    </p>
+                    <p
+                      v-else-if="plan.annualPriceLabel && plan.annualSavingsLabel"
+                      class="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                    >
+                      {{ t("marketing.pricing.annualPrefix") }} {{ plan.annualPriceLabel }} ·
+                      {{ plan.annualSavingsLabel }}
+                    </p>
+                    <p v-else class="mt-1.5 text-xs text-muted-foreground">
+                      {{ plan.billingNote }}
+                    </p>
                   </div>
-                  <p
-                    v-if="plan.annualSavingsLabel && billingCycle === 'annual'"
-                    class="mt-2 inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                  >
-                    {{ plan.annualSavingsLabel }}
-                  </p>
-                  <p
-                    v-else-if="plan.annualPriceLabel && plan.annualSavingsLabel"
-                    class="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                  >
-                    {{ t("marketing.pricing.annualPrefix") }} {{ plan.annualPriceLabel }} ·
-                    {{ plan.annualSavingsLabel }}
-                  </p>
-                  <p v-else class="mt-1.5 text-xs text-muted-foreground">
-                    {{ plan.billingNote }}
-                  </p>
+                </Transition>
+              </div>
+
+              <!-- 3. CTA -->
+              <RouterLink
+                :to="localizePath(plan.ctaTo, locale === 'en' ? 'en' : 'id')"
+                class="mt-6 block"
+              >
+                <Button
+                  :variant="plan.highlighted ? 'default' : 'outline'"
+                  class="w-full"
+                  size="lg"
+                >
+                  {{ plan.ctaLabel }}
+                </Button>
+              </RouterLink>
+
+              <!-- 4. Quota Strip -->
+              <div
+                class="mt-6 rounded-lg border border-border/60 bg-muted/40 p-3 text-xs space-y-1.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-muted-foreground">{{ t("marketing.pricing.included") }}</span>
+                  <span class="font-semibold text-foreground text-right">{{ plan.seats }}</span>
                 </div>
-              </Transition>
-            </div>
-
-            <!-- 3. CTA -->
-            <RouterLink
-              :to="localizePath(plan.ctaTo, locale === 'en' ? 'en' : 'id')"
-              class="mt-6 block"
-            >
-              <Button :variant="plan.highlighted ? 'default' : 'outline'" class="w-full" size="lg">
-                {{ plan.ctaLabel }}
-              </Button>
-            </RouterLink>
-
-            <!-- 4. Quota Strip -->
-            <div
-              class="mt-6 rounded-lg border border-border/60 bg-muted/40 p-3 text-xs space-y-1.5"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-muted-foreground">{{ t("marketing.pricing.included") }}</span>
-                <span class="font-semibold text-foreground text-right">{{ plan.seats }}</span>
+                <div v-if="plan.addonPriceLabel" class="flex items-center justify-between gap-2">
+                  <span class="text-muted-foreground">{{ t("marketing.pricing.addon") }}</span>
+                  <span class="font-medium text-foreground text-right">
+                    {{ plan.addonPriceLabel }}
+                  </span>
+                </div>
               </div>
-              <div v-if="plan.addonPriceLabel" class="flex items-center justify-between gap-2">
-                <span class="text-muted-foreground">{{ t("marketing.pricing.addon") }}</span>
-                <span class="font-medium text-foreground text-right">
-                  {{ plan.addonPriceLabel }}
-                </span>
-              </div>
-            </div>
 
-            <!-- 5. Features -->
-            <ul class="mt-5 space-y-2.5 text-sm">
-              <li v-for="feat in plan.features" :key="feat" class="flex items-start gap-2.5">
-                <Check class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <span class="text-muted-foreground">{{ feat }}</span>
-              </li>
-            </ul>
-          </div>
+              <!-- 5. Features -->
+              <ul class="mt-5 space-y-2.5 text-sm">
+                <li v-for="feat in plan.features" :key="feat" class="flex items-start gap-2.5">
+                  <Check class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <span class="text-muted-foreground">{{ feat }}</span>
+                </li>
+              </ul>
+            </CardContent>
+          </Card>
         </div>
 
         <!-- Mobile Carousel Dots -->
@@ -417,23 +413,17 @@ function scrollToSlide(idx: number) {
         </p>
 
         <!-- Upgrade Assurance Callout -->
-        <div
-          v-reveal
-          class="mt-10 mx-auto max-w-4xl rounded-xl border border-primary/20 bg-primary-soft p-5 flex items-start gap-3"
-        >
-          <Info class="h-5 w-5 shrink-0 text-primary mt-0.5" />
-          <p class="text-sm leading-relaxed text-foreground">
-            <strong>{{ t("marketing.pricing.assuranceStrong") }}</strong>
-            {{ t("marketing.pricing.assuranceBody") }}
-          </p>
-        </div>
+        <Alert v-reveal variant="info" class="mt-10 mx-auto max-w-4xl">
+          <strong>{{ t("marketing.pricing.assuranceStrong") }}</strong>
+          {{ t("marketing.pricing.assuranceBody") }}
+        </Alert>
 
         <!-- Comparison Table -->
         <div id="comparison" class="mt-16">
           <h2 class="text-2xl font-semibold tracking-tight text-foreground mb-6">
             {{ t("marketing.pricing.comparisonTitle") }}
           </h2>
-          <div v-reveal class="overflow-hidden rounded-xl border border-border bg-card">
+          <Card v-reveal class="overflow-hidden">
             <Table class="min-w-160">
               <TableHeader class="bg-muted/50">
                 <TableRow class="border-b border-border hover:bg-transparent">
@@ -468,7 +458,7 @@ function scrollToSlide(idx: number) {
                 </TableRow>
               </TableBody>
             </Table>
-          </div>
+          </Card>
         </div>
       </div>
     </section>

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Download, Monitor, Laptop, Smartphone, AlertCircle } from "@lucide/vue";
+import { Download, Monitor, Laptop, Smartphone } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
+import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import InstallationGuide from "@/components/marketing/InstallationGuide.vue";
 import { brand } from "@/config/brand";
 import { isMockMode } from "@/lib/api";
@@ -97,72 +99,63 @@ const platforms = computed(() => {
           </p>
         </div>
 
-        <div
-          v-if="unavailable"
-          class="mt-8 rounded-xl border border-border bg-surface-subtle p-4 flex items-start gap-3 text-sm text-muted-foreground"
-        >
-          <AlertCircle class="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
-          <p>
-            {{ t("marketing.download.unavailable") }}
-          </p>
-        </div>
+        <Alert v-if="unavailable" variant="warning" class="mt-8">
+          {{ t("marketing.download.unavailable") }}
+        </Alert>
 
         <div class="mt-10 mx-auto max-w-3xl grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div
+          <Card
             v-for="platform in platforms"
             :key="platform.id"
-            :class="[
-              'rounded-xl border p-6 flex flex-col justify-between gap-6 shadow-xs',
-              platform.comingSoon
-                ? 'border-dashed border-border bg-surface-subtle/60'
-                : 'border-border bg-card',
-            ]"
+            :class="platform.comingSoon ? 'border-dashed bg-surface-subtle/60' : undefined"
           >
-            <div class="space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <div
-                  class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
-                >
-                  <component :is="platform.icon" class="h-5 w-5" />
+            <CardContent class="flex h-full flex-col justify-between gap-6">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div
+                    class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+                  >
+                    <component :is="platform.icon" class="h-5 w-5" />
+                  </div>
+                  <span
+                    v-if="platform.comingSoon"
+                    class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                  >
+                    {{ t("marketing.download.comingSoonBadge") }}
+                  </span>
                 </div>
-                <span
-                  v-if="platform.comingSoon"
-                  class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-                >
-                  {{ t("marketing.download.comingSoonBadge") }}
-                </span>
+                <div>
+                  <h2 class="text-lg font-semibold text-foreground">{{ platform.name }}</h2>
+                  <p class="text-xs text-muted-foreground">{{ platform.subtitle }}</p>
+                  <p
+                    v-if="platform.comingSoon"
+                    class="mt-2 text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {{ t("marketing.download.androidNote") }}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 class="text-lg font-semibold text-foreground">{{ platform.name }}</h2>
-                <p class="text-xs text-muted-foreground">{{ platform.subtitle }}</p>
-                <p
-                  v-if="platform.comingSoon"
-                  class="mt-2 text-xs leading-relaxed text-muted-foreground"
-                >
-                  {{ t("marketing.download.androidNote") }}
-                </p>
-              </div>
-            </div>
 
-            <Button v-if="platform.comingSoon" variant="outline" class="w-full" disabled>
-              {{ t("marketing.download.comingSoonBtn") }}
-            </Button>
-            <a v-else-if="platform.url && !loading" :href="platform.url" class="block">
-              <Button class="w-full">
-                <Download class="h-4 w-4" />
-                {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}
+              <Button v-if="platform.comingSoon" variant="outline" class="w-full" disabled>
+                {{ t("marketing.download.comingSoonBtn") }}
               </Button>
-            </a>
-            <a v-else :href="`mailto:${brand.supportEmail}`" class="block">
-              <Button variant="outline" class="w-full" :disabled="loading">
-                {{
-                  loading
-                    ? t("marketing.download.checkingRelease")
-                    : t("marketing.download.requestInstaller")
-                }}
-              </Button>
-            </a>
-          </div>
+              <a v-else-if="platform.url && !loading" :href="platform.url" class="block">
+                <Button class="w-full">
+                  <Download class="h-4 w-4" />
+                  {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}
+                </Button>
+              </a>
+              <a v-else :href="`mailto:${brand.supportEmail}`" class="block">
+                <Button variant="outline" class="w-full" :disabled="loading">
+                  {{
+                    loading
+                      ? t("marketing.download.checkingRelease")
+                      : t("marketing.download.requestInstaller")
+                  }}
+                </Button>
+              </a>
+            </CardContent>
+          </Card>
         </div>
 
         <p class="mt-5 text-center text-xs text-muted-foreground">

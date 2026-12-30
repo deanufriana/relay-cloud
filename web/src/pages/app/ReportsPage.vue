@@ -2,7 +2,17 @@
 import { computed, inject, ref, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { BarChart3, CreditCard, Laptop, Package, Users } from "@lucide/vue";
+import { Card, CardContent } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatNumber } from "@/lib/utils";
 import type {
@@ -118,107 +128,107 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
       </p>
     </div>
 
-    <div class="flex flex-wrap gap-1 rounded-sm border border-border bg-muted/40 p-1 text-sm w-fit">
-      <button
-        v-for="item in tabItems"
-        :key="item.key"
-        type="button"
-        :class="[
-          'rounded-sm px-3.5 py-1.5 font-medium transition-colors',
-          tab === item.key
-            ? 'bg-background text-foreground shadow-2xs'
-            : 'text-muted-foreground hover:text-foreground',
-        ]"
-        @click="tab = item.key"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <Tabs v-model="tab">
+      <TabsList>
+        <TabsTrigger v-for="item in tabItems" :key="item.key" :value="item.key">
+          {{ item.label }}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
 
-    <div
-      v-if="loading"
-      class="rounded-lg border border-border bg-card shadow-2xs p-10 text-center text-sm text-muted-foreground"
-    >
-      {{ t("owner.reports.loading") }}
-    </div>
+    <Card v-if="loading">
+      <CardContent class="py-10 text-center text-sm text-muted-foreground">
+        {{ t("owner.reports.loading") }}
+      </CardContent>
+    </Card>
 
     <!-- Sales & Payment -->
     <div v-else-if="tab === 'sales'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
-        <h2 class="font-semibold text-foreground">
-          {{ t("owner.reports.sales.paymentMethodsTitle") }}
-        </h2>
-        <EmptyState
-          v-if="paymentRows.length === 0"
-          compact
-          :icon="CreditCard"
-          :title="t('owner.reports.sales.emptyPaymentTitle')"
-          :description="t('owner.reports.sales.emptyPaymentDescription')"
-        />
-        <ul v-else class="divide-y divide-border text-sm">
-          <li
-            v-for="row in paymentRows"
-            :key="row.method"
-            class="flex items-center justify-between py-2.5"
-          >
-            <div>
-              <p class="font-medium uppercase text-foreground">{{ row.method }}</p>
-              <p class="text-xs text-muted-foreground">
-                {{ t("owner.reports.sales.transactionCount", { count: formatNumber(row.count) }) }}
+      <Card>
+        <CardContent class="space-y-4">
+          <h2 class="font-semibold text-foreground">
+            {{ t("owner.reports.sales.paymentMethodsTitle") }}
+          </h2>
+          <EmptyState
+            v-if="paymentRows.length === 0"
+            compact
+            :icon="CreditCard"
+            :title="t('owner.reports.sales.emptyPaymentTitle')"
+            :description="t('owner.reports.sales.emptyPaymentDescription')"
+          />
+          <ul v-else class="divide-y divide-border text-sm">
+            <li
+              v-for="row in paymentRows"
+              :key="row.method"
+              class="flex items-center justify-between py-2.5"
+            >
+              <div>
+                <p class="font-medium uppercase text-foreground">{{ row.method }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{
+                    t("owner.reports.sales.transactionCount", { count: formatNumber(row.count) })
+                  }}
+                </p>
+              </div>
+              <span class="font-mono font-semibold text-foreground">{{
+                formatIDR(row.total)
+              }}</span>
+            </li>
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent class="space-y-4">
+          <h2 class="font-semibold text-foreground">
+            {{ t("owner.reports.sales.topProductsTitle") }}
+          </h2>
+          <EmptyState
+            v-if="topProducts.length === 0"
+            compact
+            :icon="Package"
+            :title="t('owner.reports.sales.emptyTopTitle')"
+            :description="t('owner.reports.sales.emptyTopDescription')"
+          />
+          <ul v-else class="divide-y divide-border text-sm">
+            <li
+              v-for="p in topProducts"
+              :key="p.name"
+              class="flex items-center justify-between py-2.5"
+            >
+              <div>
+                <p class="font-medium text-foreground">{{ p.name }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ t("owner.reports.sales.soldCount", { qty: formatNumber(p.qty) }) }}
+                </p>
+              </div>
+              <span class="font-mono font-semibold text-foreground">{{
+                formatIDR(p.revenue)
+              }}</span>
+            </li>
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card class="lg:col-span-2">
+        <CardContent class="space-y-4">
+          <h2 class="font-semibold text-foreground">
+            {{ t("owner.reports.sales.dailyTrendTitle") }}
+          </h2>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
+            <div
+              v-for="pt in trendPoints"
+              :key="pt.label"
+              class="rounded-sm border border-border bg-muted/30 p-3 text-center"
+            >
+              <p class="text-xs font-mono text-muted-foreground">{{ pt.label }}</p>
+              <p class="mt-1 text-xs font-mono font-semibold text-foreground">
+                {{ formatIDR(pt.total) }}
               </p>
             </div>
-            <span class="font-mono font-semibold text-foreground">{{ formatIDR(row.total) }}</span>
-          </li>
-        </ul>
-      </section>
-
-      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
-        <h2 class="font-semibold text-foreground">
-          {{ t("owner.reports.sales.topProductsTitle") }}
-        </h2>
-        <EmptyState
-          v-if="topProducts.length === 0"
-          compact
-          :icon="Package"
-          :title="t('owner.reports.sales.emptyTopTitle')"
-          :description="t('owner.reports.sales.emptyTopDescription')"
-        />
-        <ul v-else class="divide-y divide-border text-sm">
-          <li
-            v-for="p in topProducts"
-            :key="p.name"
-            class="flex items-center justify-between py-2.5"
-          >
-            <div>
-              <p class="font-medium text-foreground">{{ p.name }}</p>
-              <p class="text-xs text-muted-foreground">
-                {{ t("owner.reports.sales.soldCount", { qty: formatNumber(p.qty) }) }}
-              </p>
-            </div>
-            <span class="font-mono font-semibold text-foreground">{{ formatIDR(p.revenue) }}</span>
-          </li>
-        </ul>
-      </section>
-
-      <section
-        class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4 lg:col-span-2"
-      >
-        <h2 class="font-semibold text-foreground">
-          {{ t("owner.reports.sales.dailyTrendTitle") }}
-        </h2>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
-          <div
-            v-for="pt in trendPoints"
-            :key="pt.label"
-            class="rounded-sm border border-border bg-muted/30 p-3 text-center"
-          >
-            <p class="text-xs font-mono text-muted-foreground">{{ pt.label }}</p>
-            <p class="mt-1 text-xs font-mono font-semibold text-foreground">
-              {{ formatIDR(pt.total) }}
-            </p>
           </div>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
 
     <!-- Profit -->
@@ -231,177 +241,199 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         :description="t('owner.reports.profit.emptyDescription')"
       />
       <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.profit.netRevenue") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-            {{ formatIDR(profit.revenue) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.profit.cogs") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-            {{ formatIDR(profit.cogs) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.profit.grossProfit") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-emerald-700">
-            {{ formatIDR(profit.grossProfit) }}
-          </p>
-          <p v-if="profit.marginPercent !== undefined" class="text-xs text-muted-foreground mt-1">
-            {{ t("owner.reports.profit.margin", { pct: profit.marginPercent }) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.profit.netProfit") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-primary">
-            {{ formatIDR(profit.netProfit) }}
-          </p>
-          <p class="text-xs text-muted-foreground mt-1">
-            {{ t("owner.reports.profit.expenses", { value: formatIDR(profit.expenses) }) }}
-          </p>
-        </div>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.profit.netRevenue") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+              {{ formatIDR(profit.revenue) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.profit.cogs") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+              {{ formatIDR(profit.cogs) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.profit.grossProfit") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400">
+              {{ formatIDR(profit.grossProfit) }}
+            </p>
+            <p v-if="profit.marginPercent !== undefined" class="text-xs text-muted-foreground mt-1">
+              {{ t("owner.reports.profit.margin", { pct: profit.marginPercent }) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.profit.netProfit") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-primary">
+              {{ formatIDR(profit.netProfit) }}
+            </p>
+            <p class="text-xs text-muted-foreground mt-1">
+              {{ t("owner.reports.profit.expenses", { value: formatIDR(profit.expenses) }) }}
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
 
     <!-- Team & Devices -->
     <div v-else-if="tab === 'team'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
-        <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.cashierTitle") }}</h2>
-        <EmptyState
-          v-if="cashiers.length === 0"
-          compact
-          :icon="Users"
-          :title="t('owner.reports.team.emptyCashierTitle')"
-          :description="t('owner.reports.team.emptyCashierDescription')"
-        />
-        <table v-else class="w-full text-sm">
-          <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
-            <tr>
-              <th class="py-2">{{ t("owner.reports.team.colCashier") }}</th>
-              <th class="py-2 text-right">{{ t("owner.reports.team.colTrx") }}</th>
-              <th class="py-2 text-right">{{ t("owner.reports.team.colRevenue") }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            <tr v-for="c in cashiers" :key="c.cashierName">
-              <td class="py-2.5 font-medium text-foreground">{{ c.cashierName }}</td>
-              <td class="py-2.5 text-right font-mono text-muted-foreground">
-                {{ formatNumber(c.transactionCount) }}
-              </td>
-              <td class="py-2.5 text-right font-mono font-semibold text-foreground">
-                {{ formatIDR(c.totalRevenue) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+      <Card>
+        <CardContent class="space-y-4">
+          <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.cashierTitle") }}</h2>
+          <EmptyState
+            v-if="cashiers.length === 0"
+            compact
+            :icon="Users"
+            :title="t('owner.reports.team.emptyCashierTitle')"
+            :description="t('owner.reports.team.emptyCashierDescription')"
+          />
+          <Table v-else>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t("owner.reports.team.colCashier") }}</TableHead>
+                <TableHead class="text-right">{{ t("owner.reports.team.colTrx") }}</TableHead>
+                <TableHead class="text-right">{{ t("owner.reports.team.colRevenue") }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="c in cashiers" :key="c.cashierName">
+                <TableCell class="font-medium text-foreground">{{ c.cashierName }}</TableCell>
+                <TableCell class="text-right font-mono text-muted-foreground">
+                  {{ formatNumber(c.transactionCount) }}
+                </TableCell>
+                <TableCell class="text-right font-mono font-semibold text-foreground">
+                  {{ formatIDR(c.totalRevenue) }}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
-        <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.deviceTitle") }}</h2>
-        <EmptyState
-          v-if="devices.length === 0"
-          compact
-          :icon="Laptop"
-          :title="t('owner.reports.team.emptyDeviceTitle')"
-          :description="t('owner.reports.team.emptyDeviceDescription')"
-        />
-        <table v-else class="w-full text-sm">
-          <thead class="text-left text-xs uppercase text-muted-foreground border-b border-border">
-            <tr>
-              <th class="py-2">{{ t("owner.reports.team.colTerminal") }}</th>
-              <th class="py-2 text-right">{{ t("owner.reports.team.colTrx") }}</th>
-              <th class="py-2 text-right">{{ t("owner.reports.team.colRevenue") }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            <tr v-for="d in devices" :key="d.name">
-              <td class="py-2.5 font-medium text-foreground">{{ d.name }}</td>
-              <td class="py-2.5 text-right font-mono text-muted-foreground">
-                {{ formatNumber(d.count) }}
-              </td>
-              <td class="py-2.5 text-right font-mono font-semibold text-foreground">
-                {{ formatIDR(d.total) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+      <Card>
+        <CardContent class="space-y-4">
+          <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.deviceTitle") }}</h2>
+          <EmptyState
+            v-if="devices.length === 0"
+            compact
+            :icon="Laptop"
+            :title="t('owner.reports.team.emptyDeviceTitle')"
+            :description="t('owner.reports.team.emptyDeviceDescription')"
+          />
+          <Table v-else>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t("owner.reports.team.colTerminal") }}</TableHead>
+                <TableHead class="text-right">{{ t("owner.reports.team.colTrx") }}</TableHead>
+                <TableHead class="text-right">{{ t("owner.reports.team.colRevenue") }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="d in devices" :key="d.name">
+                <TableCell class="font-medium text-foreground">{{ d.name }}</TableCell>
+                <TableCell class="text-right font-mono text-muted-foreground">
+                  {{ formatNumber(d.count) }}
+                </TableCell>
+                <TableCell class="text-right font-mono font-semibold text-foreground">
+                  {{ formatIDR(d.total) }}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
 
     <!-- Inventory -->
     <div v-else class="space-y-6">
       <div v-if="invValue" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.inventory.totalSkus") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-            {{ formatNumber(invValue.totalSkus) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.inventory.totalUnits") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-            {{ formatNumber(invValue.totalUnits) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.inventory.costValue") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-            {{ formatIDR(invValue.costValue) }}
-          </p>
-        </div>
-        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
-          <p class="text-xs uppercase text-muted-foreground">
-            {{ t("owner.reports.inventory.retailValue") }}
-          </p>
-          <p class="mt-2 text-2xl font-bold font-mono text-primary">
-            {{ formatIDR(invValue.retailValue) }}
-          </p>
-        </div>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.inventory.totalSkus") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+              {{ formatNumber(invValue.totalSkus) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.inventory.totalUnits") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+              {{ formatNumber(invValue.totalUnits) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.inventory.costValue") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-foreground">
+              {{ formatIDR(invValue.costValue) }}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p class="text-xs uppercase text-muted-foreground">
+              {{ t("owner.reports.inventory.retailValue") }}
+            </p>
+            <p class="mt-2 text-2xl font-bold font-mono text-primary">
+              {{ formatIDR(invValue.retailValue) }}
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
-      <div class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-3">
-        <h2 class="font-semibold text-foreground">
-          {{ t("owner.reports.inventory.alertsTitle") }}
-        </h2>
-        <p
-          v-if="!invAlerts?.lowStock?.length && !invAlerts?.outOfStock?.length"
-          class="text-sm text-muted-foreground"
-        >
-          {{ t("owner.reports.inventory.allSafe") }}
-        </p>
-        <ul v-else class="divide-y divide-border text-sm">
-          <li
-            v-for="p in [...(invAlerts?.outOfStock ?? []), ...(invAlerts?.lowStock ?? [])]"
-            :key="p.id"
-            class="flex items-center justify-between py-2"
+      <Card>
+        <CardContent class="space-y-3">
+          <h2 class="font-semibold text-foreground">
+            {{ t("owner.reports.inventory.alertsTitle") }}
+          </h2>
+          <p
+            v-if="!invAlerts?.lowStock?.length && !invAlerts?.outOfStock?.length"
+            class="text-sm text-muted-foreground"
           >
-            <span class="font-medium text-foreground">{{ p.name }}</span>
-            <span class="font-mono text-xs text-amber-600 font-semibold">
-              {{
-                t("owner.reports.inventory.remainingMin", {
-                  stock: formatNumber(p.stock),
-                  min: formatNumber(p.minStock ?? 0),
-                })
-              }}
-            </span>
-          </li>
-        </ul>
-      </div>
+            {{ t("owner.reports.inventory.allSafe") }}
+          </p>
+          <ul v-else class="divide-y divide-border text-sm">
+            <li
+              v-for="p in [...(invAlerts?.outOfStock ?? []), ...(invAlerts?.lowStock ?? [])]"
+              :key="p.id"
+              class="flex items-center justify-between py-2"
+            >
+              <span class="font-medium text-foreground">{{ p.name }}</span>
+              <span class="font-mono text-xs text-amber-600 dark:text-amber-400 font-semibold">
+                {{
+                  t("owner.reports.inventory.remainingMin", {
+                    stock: formatNumber(p.stock),
+                    min: formatNumber(p.minStock ?? 0),
+                  })
+                }}
+              </span>
+            </li>
+          </ul>
+        </CardContent>
+      </Card>
     </div>
   </div>
 </template>
