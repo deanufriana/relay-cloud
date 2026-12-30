@@ -36,6 +36,7 @@ type Config struct {
 // Midtrans configures the Midtrans Snap payment gateway for subscription billing.
 type Midtrans struct {
 	ServerKey    string `env:"MIDTRANS_SERVER_KEY"`
+	SignatureKey string `env:"MIDTRANS_SIGNATURE_KEY"` // optional; defaults to MIDTRANS_SERVER_KEY for webhook verification
 	ClientKey    string `env:"MIDTRANS_CLIENT_KEY"`
 	IsProduction bool   `env:"MIDTRANS_IS_PRODUCTION" envDefault:"false"`
 }
@@ -217,6 +218,7 @@ func (c *Config) Validate() error {
 		problems = append(problems, "STORAGE_DRIVER must be local")
 	}
 	c.Storage.MediaSigningKey = cmp.Or(c.Storage.MediaSigningKey, c.Auth.JWTSecret)
+	c.Midtrans.SignatureKey = cmp.Or(strings.TrimSpace(c.Midtrans.SignatureKey), strings.TrimSpace(c.Midtrans.ServerKey))
 	if c.Env == "production" && c.Auth.DevResetTokenLogging {
 		problems = append(problems, "DEV_RESET_TOKEN_LOGGING must be off in production")
 	}

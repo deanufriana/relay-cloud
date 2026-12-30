@@ -80,7 +80,7 @@ type billingService struct {
 	repos        repository.Repository
 	tx           repository.TxManager
 	snap         SnapProvider
-	serverKey    string
+	signatureKey string
 	clientKey    string
 	isProduction bool
 	now          func() time.Time
@@ -90,7 +90,7 @@ func NewBillingService(
 	repos repository.Repository,
 	tx repository.TxManager,
 	snap SnapProvider,
-	serverKey, clientKey string,
+	signatureKey, clientKey string,
 	isProduction bool,
 	now func() time.Time,
 ) BillingUsecase {
@@ -101,7 +101,7 @@ func NewBillingService(
 		repos:        repos,
 		tx:           tx,
 		snap:         snap,
-		serverKey:    strings.TrimSpace(serverKey),
+		signatureKey: strings.TrimSpace(signatureKey),
 		clientKey:    strings.TrimSpace(clientKey),
 		isProduction: isProduction,
 		now:          now,
@@ -213,7 +213,7 @@ func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransW
 		return domain.NewValidation("incomplete webhook payload",
 			domain.FieldError{Field: "order_id", Message: "order_id, status_code, and gross_amount are required"})
 	}
-	if !midtrans.VerifySignature(in.OrderID, in.StatusCode, in.GrossAmount, s.serverKey, in.SignatureKey) {
+	if !midtrans.VerifySignature(in.OrderID, in.StatusCode, in.GrossAmount, s.signatureKey, in.SignatureKey) {
 		return domain.ErrUnauthenticated
 	}
 

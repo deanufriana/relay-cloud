@@ -87,7 +87,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		License:   usecase.NewLicenseService(repos, dbx, signer, nil),
 		Billing: usecase.NewBillingService(
 			repos, dbx, snapClient,
-			cfg.Midtrans.ServerKey, cfg.Midtrans.ClientKey, cfg.Midtrans.IsProduction,
+			cfg.Midtrans.SignatureKey, cfg.Midtrans.ClientKey, cfg.Midtrans.IsProduction,
 			nil,
 		),
 		Admin:        usecase.NewAdminService(repos, dbx, tokens),
