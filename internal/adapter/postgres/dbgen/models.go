@@ -86,6 +86,17 @@ type Device struct {
 	DeletedAt     pgtype.Timestamptz
 }
 
+type DiningTable struct {
+	ID        pgtype.UUID
+	StoreID   pgtype.UUID
+	Label     string
+	QrToken   string
+	IsActive  bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+}
+
 type Expense struct {
 	ID              pgtype.UUID
 	StoreID         pgtype.UUID
@@ -288,6 +299,7 @@ type Store struct {
 	City               pgtype.Text
 	Province           pgtype.Text
 	RegistrationSource string
+	Slug               pgtype.Text
 }
 
 type StoreMember struct {
@@ -312,6 +324,33 @@ type SyncConflict struct {
 	ResolvedAt    pgtype.Timestamptz
 	ResolvedBy    pgtype.UUID
 	CreatedAt     pgtype.Timestamptz
+}
+
+type TableOrder struct {
+	ID            pgtype.UUID
+	StoreID       pgtype.UUID
+	TableID       pgtype.UUID
+	OrderNo       string
+	Status        string
+	CustomerName  string
+	Note          string
+	Subtotal      int64
+	TransactionID pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type TableOrderItem struct {
+	ID          pgtype.UUID
+	StoreID     pgtype.UUID
+	OrderID     pgtype.UUID
+	ProductID   pgtype.UUID
+	ProductCode string
+	ProductName string
+	Price       int64
+	Qty         int32
+	Note        string
+	CreatedAt   pgtype.Timestamptz
 }
 
 type Transaction struct {

@@ -89,6 +89,8 @@ tags:
     description: Shift control and the Z-report (§9.13)
   - name: AuditLogs
     description: Change history (§9.14)
+  - name: TableOrdering
+    description: QR table ordering (online mode only)
 
 security:
   - bearerAuth: []
@@ -3198,6 +3200,165 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  # --------------------------------------------------- table ordering (online)
+  /public/tables/{token}/menu:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [TableOrdering]
+      summary: Public menu for a dining table QR token (online mode only).
+      security: []
+      responses:
+        "200":
+          description: Menu returned.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /public/stores/by-slug/{slug}/menu:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [TableOrdering]
+      summary: Public browse-only store menu resolved by custom subdomain slug.
+      security: []
+      responses:
+        "200":
+          description: Menu returned.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /public/tables/{token}/orders:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [TableOrdering]
+      summary: Submit a pending customer order from a dining table QR token.
+      security: []
+      responses:
+        "201":
+          description: Order created.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: Validation error.
+
+  /public/orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [TableOrdering]
+      summary: Check public status of a submitted table order.
+      security: []
+      responses:
+        "200":
+          description: Order status returned.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /tables:
+    get:
+      tags: [TableOrdering]
+      summary: List dining tables for the active store (online mode only).
+      parameters:
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "200":
+          description: Dining tables listed.
+    post:
+      tags: [TableOrdering]
+      summary: Create a dining table and generate its QR token (admin/owner).
+      parameters:
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "201":
+          description: Dining table created.
+
+  /tables/{id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [TableOrdering]
+      summary: Update a dining table label or active status (admin/owner).
+      responses:
+        "200":
+          description: Dining table updated.
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [TableOrdering]
+      summary: Soft-delete a dining table (admin/owner).
+      responses:
+        "204":
+          description: Dining table deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /tables/{id}/regenerate-qr:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [TableOrdering]
+      summary: Rotate a dining table's opaque QR token (admin/owner).
+      responses:
+        "200":
+          description: QR token regenerated.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /table-orders:
+    get:
+      tags: [TableOrdering]
+      summary: List incoming table orders for the active store (kasir+).
+      parameters:
+        - $ref: "#/components/parameters/StoreId"
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Table orders listed.
+
+  /table-orders/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [TableOrdering]
+      summary: Update a table order status and optionally link a transactionId (kasir+).
+      responses:
+        "200":
+          description: Order status updated.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Invalid status transition.
 
 components:
   securitySchemes:

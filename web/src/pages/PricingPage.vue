@@ -126,6 +126,13 @@ const comparisonRows = computed(() => [
     benefit: t("marketing.pricing.comparisonRows.multiDevice.benefit"),
   },
   {
+    key: "qrOrder",
+    aspect: t("marketing.pricing.comparisonRows.qrOrder.aspect"),
+    offline: t("marketing.pricing.comparisonRows.qrOrder.offline"),
+    online: t("marketing.pricing.comparisonRows.qrOrder.online"),
+    benefit: t("marketing.pricing.comparisonRows.qrOrder.benefit"),
+  },
+  {
     key: "backup",
     aspect: t("marketing.pricing.comparisonRows.backup.aspect"),
     offline: t("marketing.pricing.comparisonRows.backup.offline"),

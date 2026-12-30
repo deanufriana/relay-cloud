@@ -41,6 +41,8 @@ const form = reactive({
   maxOfflineDays: 7,
   staleAfterHours: 24,
   onExceed: "warn",
+  tableOrderingEnabled: false,
+  storeSlug: "",
 });
 
 function hydrate(s: SettingsView) {
@@ -63,6 +65,8 @@ function hydrate(s: SettingsView) {
   form.maxOfflineDays = s.offline.maxOfflineDays;
   form.staleAfterHours = s.offline.staleAfterHours;
   form.onExceed = s.offline.onExceed || "warn";
+  form.tableOrderingEnabled = s.tableOrdering?.enabled ?? false;
+  form.storeSlug = s.tableOrdering?.slug ?? "";
 }
 
 async function loadSettings() {
@@ -122,6 +126,8 @@ async function saveSettings() {
         maxOfflineDays: Number(form.maxOfflineDays || 7),
         staleAfterHours: Number(form.staleAfterHours || 24),
         onExceed: form.onExceed,
+        tableOrderingEnabled: form.tableOrderingEnabled,
+        storeSlug: form.storeSlug.trim().toLowerCase(),
       },
     });
     hydrate(updated);
@@ -285,6 +291,54 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
           {{ t("owner.settings.receiptSection.autoPrintLabel") }}
         </label>
       </div>
+    </section>
+
+    <!-- QR Table Ordering & Custom Subdomain (Online Mode) -->
+    <section class="rounded-lg border border-border bg-card p-6 space-y-4">
+      <div class="border-b border-border pb-3">
+        <h2 class="font-semibold text-foreground">
+          {{ t("owner.settings.tableOrderingSection.title") }}
+        </h2>
+        <p class="mt-0.5 text-xs text-muted-foreground">
+          {{ t("owner.settings.tableOrderingSection.subtitle") }}
+        </p>
+      </div>
+
+      <label class="flex items-start gap-2.5 text-sm text-foreground">
+        <input
+          v-model="form.tableOrderingEnabled"
+          type="checkbox"
+          class="mt-0.5 h-4 w-4 rounded-sm border-border"
+        />
+        <span>
+          <span class="font-medium">{{
+            t("owner.settings.tableOrderingSection.enableLabel")
+          }}</span>
+          <span class="block text-xs text-muted-foreground">
+            {{ t("owner.settings.tableOrderingSection.enableHint") }}
+          </span>
+        </span>
+      </label>
+
+      <Field
+        v-slot="{ id }"
+        :label="t('owner.settings.tableOrderingSection.slugLabel')"
+        :hint="t('owner.settings.tableOrderingSection.slugHint')"
+      >
+        <div class="flex items-center gap-2">
+          <Input
+            :id="id"
+            v-model="form.storeSlug"
+            :placeholder="t('owner.settings.tableOrderingSection.slugPlaceholder')"
+            maxlength="32"
+            class="max-w-xs"
+          />
+          <span class="text-sm text-muted-foreground">.tunaique.app</span>
+        </div>
+        <p v-if="form.storeSlug.trim()" class="mt-1 font-mono text-xs text-primary">
+          https://{{ form.storeSlug.trim().toLowerCase() }}.tunaique.app
+        </p>
+      </Field>
     </section>
   </form>
 </template>

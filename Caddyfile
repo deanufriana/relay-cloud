@@ -6,3 +6,13 @@
 www.{$DOMAIN:tunaique.app} {
 	redir https://{$DOMAIN:tunaique.app}{uri} permanent
 }
+
+# Wildcard store subdomains (Feature 2): e.g. kopisenja.tunaique.app
+# In Cloudflare DNS: add A/CNAME record for `*` -> server IP.
+# For HTTPS across arbitrary subdomains, either:
+#   1. Use Cloudflare Proxy (orange cloud) on `*` with SSL mode "Full (strict)" + Cloudflare Origin CA cert, OR
+#   2. Build Caddy with the caddy-dns/cloudflare plugin and configure `tls { dns cloudflare {env.CF_API_TOKEN} }`.
+# *.{$DOMAIN:tunaique.app} {
+# 	encode zstd gzip
+# 	reverse_proxy web:80
+# }

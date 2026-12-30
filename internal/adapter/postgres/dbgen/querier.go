@@ -35,6 +35,7 @@ type Querier interface {
 	CountProductsInCategory(ctx context.Context, arg CountProductsInCategoryParams) (int64, error)
 	CountProductsInUnit(ctx context.Context, arg CountProductsInUnitParams) (int64, error)
 	CountStores(ctx context.Context) (int64, error)
+	CountTableOrdersSince(ctx context.Context, arg CountTableOrdersSinceParams) (int64, error)
 	CountTransactionsInDay(ctx context.Context, arg CountTransactionsInDayParams) (CountTransactionsInDayRow, error)
 	CountUnits(ctx context.Context, arg CountUnitsParams) (int64, error)
 	CountUsersByStore(ctx context.Context, arg CountUsersByStoreParams) (int64, error)
@@ -43,6 +44,8 @@ type Querier interface {
 	// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
 	CreateCategorySeed(ctx context.Context, arg CreateCategorySeedParams) (Category, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
+	// Dining tables & QR ordering (online mode only).
+	CreateDiningTable(ctx context.Context, arg CreateDiningTableParams) (DiningTable, error)
 	CreateExpenseCategory(ctx context.Context, arg CreateExpenseCategoryParams) (ExpenseCategory, error)
 	CreateExpenseCategorySeed(ctx context.Context, arg CreateExpenseCategorySeedParams) (ExpenseCategory, error)
 	// Insert is the concurrency guard; losers re-read the winner's row.
@@ -62,6 +65,8 @@ type Querier interface {
 	CreateStoreMember(ctx context.Context, arg CreateStoreMemberParams) (StoreMember, error)
 	// §7.7: record offline oversells; caller ignores errors.
 	CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error)
+	CreateTableOrder(ctx context.Context, arg CreateTableOrderParams) (TableOrder, error)
+	CreateTableOrderItem(ctx context.Context, arg CreateTableOrderItemParams) (TableOrderItem, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
 	CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error)
 	CreateTransactionRefund(ctx context.Context, arg CreateTransactionRefundParams) (TransactionRefund, error)
@@ -86,6 +91,8 @@ type Querier interface {
 	GetCategoryBySlug(ctx context.Context, arg GetCategoryBySlugParams) (Category, error)
 	GetDevice(ctx context.Context, arg GetDeviceParams) (Device, error)
 	GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams) (Device, error)
+	GetDiningTable(ctx context.Context, arg GetDiningTableParams) (DiningTable, error)
+	GetDiningTableByToken(ctx context.Context, qrToken string) (DiningTable, error)
 	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
 	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error)
 	// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
@@ -100,11 +107,14 @@ type Querier interface {
 	GetProduct(ctx context.Context, arg GetProductParams) (Product, error)
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
 	GetProductByCode(ctx context.Context, arg GetProductByCodeParams) (Product, error)
+	GetPublicTableOrder(ctx context.Context, id pgtype.UUID) (GetPublicTableOrderRow, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, error)
 	GetStockForUpdate(ctx context.Context, arg GetStockForUpdateParams) (GetStockForUpdateRow, error)
 	GetStore(ctx context.Context, id pgtype.UUID) (Store, error)
+	GetStoreBySlug(ctx context.Context, lower string) (Store, error)
 	GetStoreMember(ctx context.Context, arg GetStoreMemberParams) (StoreMember, error)
+	GetTableOrder(ctx context.Context, arg GetTableOrderParams) (GetTableOrderRow, error)
 	GetTransaction(ctx context.Context, arg GetTransactionParams) (Transaction, error)
 	GetTransactionByInvoice(ctx context.Context, arg GetTransactionByInvoiceParams) (Transaction, error)
 	GetTransactionForUpdate(ctx context.Context, arg GetTransactionForUpdateParams) (Transaction, error)
@@ -130,6 +140,7 @@ type Querier interface {
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error)
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
+	ListDiningTables(ctx context.Context, storeID pgtype.UUID) ([]DiningTable, error)
 	ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ExpenseCategory, error)
 	// Excludes key_hash (BR-005).
 	ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error)
@@ -145,6 +156,8 @@ type Querier interface {
 	ListSettings(ctx context.Context, arg ListSettingsParams) ([]Setting, error)
 	ListStockMovements(ctx context.Context, arg ListStockMovementsParams) ([]StockMovement, error)
 	ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error)
+	ListTableOrderItems(ctx context.Context, arg ListTableOrderItemsParams) ([]TableOrderItem, error)
+	ListTableOrders(ctx context.Context, arg ListTableOrdersParams) ([]ListTableOrdersRow, error)
 	ListTransactionItems(ctx context.Context, arg ListTransactionItemsParams) ([]TransactionItem, error)
 	ListTransactionItemsByIDs(ctx context.Context, arg ListTransactionItemsByIDsParams) ([]TransactionItem, error)
 	ListTransactionRefunds(ctx context.Context, arg ListTransactionRefundsParams) ([]TransactionRefund, error)
@@ -223,6 +236,7 @@ type Querier interface {
 	SetUserSuperAdmin(ctx context.Context, arg SetUserSuperAdminParams) error
 	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 	SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error)
+	SoftDeleteDiningTable(ctx context.Context, arg SoftDeleteDiningTableParams) (int64, error)
 	// Soft delete keeps line-item snapshots intact for history (§6.3).
 	SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (Product, error)
 	SoftDeleteStore(ctx context.Context, id pgtype.UUID) error
@@ -236,10 +250,12 @@ type Querier interface {
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Device, error)
+	UpdateDiningTable(ctx context.Context, arg UpdateDiningTableParams) (DiningTable, error)
 	// No stock param: stock moves only through the ledger (§5.5, §9.5).
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 	UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store, error)
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
+	UpdateTableOrderStatus(ctx context.Context, arg UpdateTableOrderStatusParams) (TableOrder, error)
 	UpdateUnit(ctx context.Context, arg UpdateUnitParams) (Unit, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
 	UpsertDevice(ctx context.Context, arg UpsertDeviceParams) (Device, error)

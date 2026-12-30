@@ -12,6 +12,19 @@ const publicMarketingRoutes: RouteRecordRaw[] = [
     path: "/",
     name: "home",
     component: HomePage,
+    beforeEnter: () => {
+      if (typeof window !== "undefined") {
+        const host = window.location.hostname.toLowerCase();
+        const apex = "tunaique.app";
+        if (host.endsWith(`.${apex}`)) {
+          const sub = host.slice(0, -(apex.length + 1));
+          if (sub && sub !== "www" && !sub.includes(".")) {
+            return { name: "public-store-menu", params: { slug: sub }, replace: true };
+          }
+        }
+      }
+      return true;
+    },
     meta: {
       locale: "id",
       title: "Kasir Modern Tanpa Hambatan",
@@ -90,6 +103,21 @@ export const routes: RouteRecordRaw[] = [
   ...publicMarketingRoutes,
   ...englishPublicRoutes,
 
+  // Public QR table menu (online mode only; unauthenticated)
+  {
+    path: "/m/:token",
+    name: "public-table-menu",
+    component: () => import("@/pages/PublicMenuPage.vue"),
+    meta: { title: "Menu Meja", robots: "noindex, nofollow" },
+  },
+  // Public store menu by custom subdomain slug (Feature 2)
+  {
+    path: "/store/:slug",
+    name: "public-store-menu",
+    component: () => import("@/pages/PublicMenuPage.vue"),
+    meta: { title: "Menu Toko", robots: "index, follow" },
+  },
+
   // Tunaique Web Console (admin, owner)
   {
     path: "/app",
@@ -125,6 +153,17 @@ export const routes: RouteRecordRaw[] = [
         component: () => import("@/pages/app/ProductsPage.vue"),
         meta: {
           title: "Produk & Stok",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
+        path: "tables",
+        name: "app-tables",
+        component: () => import("@/pages/app/TablesPage.vue"),
+        meta: {
+          title: "Meja & QR Menu",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",

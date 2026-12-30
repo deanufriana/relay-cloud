@@ -267,6 +267,10 @@ export interface SettingsView {
     staleAfterHours: number;
     onExceed: string;
   };
+  tableOrdering?: {
+    enabled: boolean;
+    slug: string;
+  };
 }
 
 export interface SettingsPatchRequest {
@@ -290,6 +294,8 @@ export interface SettingsPatchRequest {
   maxOfflineDays?: number;
   staleAfterHours?: number;
   onExceed?: string;
+  tableOrderingEnabled?: boolean;
+  storeSlug?: string;
 }
 
 export interface LicenseStatusDTO {

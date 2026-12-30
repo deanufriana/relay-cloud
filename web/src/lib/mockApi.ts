@@ -84,6 +84,37 @@ const ownerStores: AuthStore[] = [
   },
 ];
 
+const mockTables: {
+  id: string;
+  storeId: string;
+  label: string;
+  qrToken: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}[] = [
+  {
+    id: "01900000-0000-7000-8000-000000001001",
+    storeId: ownerStores[0].id,
+    label: "Meja 1",
+    qrToken: "mock-meja-1",
+    isActive: true,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+  {
+    id: "01900000-0000-7000-8000-000000001002",
+    storeId: ownerStores[0].id,
+    label: "Meja 2",
+    qrToken: "mock-meja-2",
+    isActive: true,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  },
+];
+
+const mockTableOrders: Record<string, unknown>[] = [];
+
 const staffList: UserDTO[] = [
   {
     id: ownerUser.id,
@@ -2013,7 +2044,202 @@ export async function handleMockRequest<T>(
     if (body.staleAfterHours !== undefined)
       s.offline.staleAfterHours = Number(body.staleAfterHours);
     if (body.onExceed !== undefined) s.offline.onExceed = String(body.onExceed);
+    if (body.tableOrderingEnabled !== undefined || body.storeSlug !== undefined) {
+      s.tableOrdering = {
+        enabled:
+          body.tableOrderingEnabled !== undefined
+            ? Boolean(body.tableOrderingEnabled)
+            : (s.tableOrdering?.enabled ?? false),
+        slug:
+          body.storeSlug !== undefined
+            ? String(body.storeSlug).trim().toLowerCase()
+            : (s.tableOrdering?.slug ?? ""),
+      };
+    }
     return s as T;
+  }
+
+  const publicMenuMatch = pathOnly.match(/^\/public\/tables\/([^/]+)\/menu$/);
+  if (publicMenuMatch && method === "GET") {
+    const table = mockTables.find((t) => t.qrToken === decodeURIComponent(publicMenuMatch[1]));
+    if (!table || !table.isActive) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "QR meja tidak ditemukan." },
+        "Not found",
+      );
+    }
+    const s = getSettings(table.storeId);
+    const cats = mockCategories.map((c) => ({ id: c.id, name: c.name }));
+    const prods = products
+      .filter((p) => p.isActive)
+      .map((p) => ({
+        id: p.id,
+        categoryId: p.categoryId ?? null,
+        code: p.code,
+        name: p.name,
+        sellPrice: p.sellPrice,
+        imageUrl: p.imageUrl ?? "",
+        description: p.description ?? "",
+        stock: p.stock,
+      }));
+    return {
+      storeName: s.store.name,
+      storeLogo: s.store.logoUrl,
+      currency: s.store.currency,
+      tableLabel: table.label,
+      categories: cats,
+      products: prods,
+    } as T;
+  }
+
+  const publicSlugMenuMatch = pathOnly.match(/^\/public\/stores\/by-slug\/([^/]+)\/menu$/);
+  if (publicSlugMenuMatch && method === "GET") {
+    const slug = decodeURIComponent(publicSlugMenuMatch[1]).toLowerCase();
+    const matchStore = ownerStores.find((st) => getSettings(st.id).tableOrdering?.slug === slug);
+    if (!matchStore) {
+      throw new ApiError(404, { code: "NOT_FOUND", detail: "Toko tidak ditemukan." }, "Not found");
+    }
+    const s = getSettings(matchStore.id);
+    const cats = mockCategories.map((c) => ({ id: c.id, name: c.name }));
+    const prods = products
+      .filter((p) => p.isActive)
+      .map((p) => ({
+        id: p.id,
+        categoryId: p.categoryId ?? null,
+        code: p.code,
+        name: p.name,
+        sellPrice: p.sellPrice,
+        imageUrl: p.imageUrl ?? "",
+        description: p.description ?? "",
+        stock: p.stock,
+      }));
+    return {
+      storeName: s.store.name,
+      storeLogo: s.store.logoUrl,
+      currency: s.store.currency,
+      tableLabel: "",
+      categories: cats,
+      products: prods,
+    } as T;
+  }
+
+  const publicOrderCreateMatch = pathOnly.match(/^\/public\/tables\/([^/]+)\/orders$/);
+  if (publicOrderCreateMatch && method === "POST") {
+    const table = mockTables.find(
+      (t) => t.qrToken === decodeURIComponent(publicOrderCreateMatch[1]),
+    );
+    if (!table || !table.isActive) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "QR meja tidak ditemukan." },
+        "Not found",
+      );
+    }
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const items = rawItems.map((raw) => {
+      const it = raw as { productId?: string; qty?: number; note?: string };
+      const prod = products.find((p) => p.id === it.productId);
+      const qty = Math.max(1, Number(it.qty ?? 1));
+      return {
+        id: `oi-${crypto.randomUUID()}`,
+        productId: prod?.id ?? it.productId ?? null,
+        productCode: prod?.code ?? "",
+        productName: prod?.name ?? "Item",
+        price: prod?.sellPrice ?? 0,
+        qty,
+        note: String(it.note ?? ""),
+      };
+    });
+    const subtotal = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+    const created = {
+      id: `ord-${crypto.randomUUID()}`,
+      storeId: table.storeId,
+      tableId: table.id,
+      tableLabel: table.label,
+      orderNo: `ORD-${String(mockTableOrders.length + 1).padStart(3, "0")}`,
+      status: "pending",
+      customerName: String(body.customerName ?? ""),
+      note: String(body.note ?? ""),
+      subtotal,
+      transactionId: null,
+      items,
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+    };
+    mockTableOrders.push(created);
+    return created as T;
+  }
+
+  const publicOrderGetMatch = pathOnly.match(/^\/public\/orders\/([^/]+)$/);
+  if (publicOrderGetMatch && method === "GET") {
+    const order = mockTableOrders.find((o) => o.id === publicOrderGetMatch[1]);
+    if (!order) {
+      throw new ApiError(
+        404,
+        { code: "NOT_FOUND", detail: "Pesanan tidak ditemukan." },
+        "Not found",
+      );
+    }
+    return order as T;
+  }
+
+  // Dining Tables & QR Ordering (mock)
+  const tableKey =
+    options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+  if (method === "GET" && pathOnly === "/tables") {
+    return mockTables.filter((t) => t.storeId === tableKey) as T;
+  }
+  if (method === "POST" && pathOnly === "/tables") {
+    const label = String(body.label ?? "").trim();
+    if (!label) {
+      throw new ApiError(
+        422,
+        { code: "VALIDATION_ERROR", detail: "Nama meja wajib diisi." },
+        "Validation error",
+      );
+    }
+    const now = nowIso();
+    const created = {
+      id: `tbl-${crypto.randomUUID()}`,
+      storeId: tableKey,
+      label,
+      qrToken: `mock-${Math.random().toString(36).slice(2, 12)}`,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    mockTables.push(created);
+    return created as T;
+  }
+  const tableRegenMatch = pathOnly.match(/^\/tables\/([^/]+)\/regenerate-qr$/);
+  if (tableRegenMatch && method === "POST") {
+    const table = mockTables.find((t) => t.id === tableRegenMatch[1] && t.storeId === tableKey);
+    if (!table) {
+      throw new ApiError(404, { code: "NOT_FOUND", detail: "Meja tidak ditemukan." }, "Not found");
+    }
+    table.qrToken = `mock-${Math.random().toString(36).slice(2, 12)}`;
+    table.updatedAt = nowIso();
+    return { ...table } as T;
+  }
+  const tableMatch = pathOnly.match(/^\/tables\/([^/]+)$/);
+  if (tableMatch && method === "PATCH") {
+    const table = mockTables.find((t) => t.id === tableMatch[1] && t.storeId === tableKey);
+    if (!table) {
+      throw new ApiError(404, { code: "NOT_FOUND", detail: "Meja tidak ditemukan." }, "Not found");
+    }
+    if (body.label !== undefined) table.label = String(body.label).trim();
+    if (body.isActive !== undefined) table.isActive = Boolean(body.isActive);
+    table.updatedAt = nowIso();
+    return { ...table } as T;
+  }
+  if (tableMatch && method === "DELETE") {
+    const idx = mockTables.findIndex((t) => t.id === tableMatch[1] && t.storeId === tableKey);
+    if (idx === -1) {
+      throw new ApiError(404, { code: "NOT_FOUND", detail: "Meja tidak ditemukan." }, "Not found");
+    }
+    mockTables.splice(idx, 1);
+    return undefined as T;
   }
 
   const invoicePreviewMatch = pathOnly.match(/^\/stores\/([^/]+)\/invoice-format\/preview$/);

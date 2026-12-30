@@ -31,11 +31,18 @@ type SettingsUsecase interface {
 // `taxEnabled` flag, because two fields for one decision is how a store ends up with a
 // configuration that contradicts itself.
 type SettingsView struct {
-	Store   SettingsStoreGroup   `json:"store"`
-	Tax     SettingsTaxGroup     `json:"tax"`
-	Receipt SettingsReceiptGroup `json:"receipt"`
-	Printer SettingsPrinterGroup `json:"printer"`
-	Offline SettingsOfflineGroup `json:"offline"`
+	Store         SettingsStoreGroup         `json:"store"`
+	Tax           SettingsTaxGroup           `json:"tax"`
+	Receipt       SettingsReceiptGroup       `json:"receipt"`
+	Printer       SettingsPrinterGroup       `json:"printer"`
+	Offline       SettingsOfflineGroup       `json:"offline"`
+	TableOrdering SettingsTableOrderingGroup `json:"tableOrdering"`
+}
+
+// SettingsTableOrderingGroup controls opt-in QR table ordering and optional custom subdomain slug.
+type SettingsTableOrderingGroup struct {
+	Enabled bool   `json:"enabled"`
+	Slug    string `json:"slug"`
 }
 
 // SettingsStoreGroup mirrors the stores columns that are settings from the user's point of view.
@@ -114,6 +121,40 @@ type SettingsPatch struct {
 	MaxOfflineDays  *int64
 	StaleAfterHours *int64
 	OnExceed        *string
+
+	TableOrderingEnabled *bool
+	StoreSlug            *string
+}
+
+var reservedStoreSlugs = []string{
+	"www", "api", "app", "admin", "ops", "mail", "status", "docs", "cdn", "static",
+	"staging", "dev", "beta", "login", "signup", "pricing", "download", "help", "m",
+}
+
+func validateStoreSlug(raw string) (string, error) {
+	slug := strings.ToLower(strings.TrimSpace(raw))
+	if slug == "" {
+		return "", nil
+	}
+	if len(slug) < 3 || len(slug) > 32 {
+		return "", domain.NewValidation("subdomain must be 3-32 characters",
+			domain.FieldError{Field: "storeSlug", Message: "must be 3-32 characters"})
+	}
+	if slug[0] == '-' || slug[len(slug)-1] == '-' {
+		return "", domain.NewValidation("subdomain cannot start or end with a hyphen",
+			domain.FieldError{Field: "storeSlug", Message: "cannot start or end with '-'"})
+	}
+	for _, r := range slug {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return "", domain.NewValidation("subdomain may only contain lowercase letters, numbers, and hyphens",
+				domain.FieldError{Field: "storeSlug", Message: "use only a-z, 0-9, and '-'"})
+		}
+	}
+	if slices.Contains(reservedStoreSlugs, slug) {
+		return "", domain.NewValidation("subdomain is reserved",
+			domain.FieldError{Field: "storeSlug", Message: "reserved name"})
+	}
+	return slug, nil
 }
 
 type settingsService struct {
@@ -150,6 +191,10 @@ func (s *settingsService) Get(ctx context.Context, actor domain.Actor) (Settings
 			TaxRate:       money.FormatRateBP(store.TaxRateBP),
 			PriceRounding: int(store.PriceRounding),
 		},
+		TableOrdering: SettingsTableOrderingGroup{
+			Enabled: false,
+			Slug:    store.Slug,
+		},
 	}
 
 	for _, row := range rows {
@@ -183,6 +228,10 @@ func (s *settingsService) Get(ctx context.Context, actor domain.Actor) (Settings
 				view.Offline.StaleAfterHours = int(decodeInt64Default(row.Value, 6))
 			case "on_exceed":
 				view.Offline.OnExceed = decodeString(row.Value, "warn")
+			}
+		case domain.SettingGroupTableOrdering:
+			if row.Key == "enabled" {
+				view.TableOrdering.Enabled = decodeBool(row.Value, false)
 			}
 		}
 	}
@@ -274,11 +323,24 @@ func (s *settingsService) Update(
 		return SettingsView{}, domain.NewValidation("unsupported offline policy",
 			domain.FieldError{Field: "onExceed", Message: "must be warn or block"})
 	}
+	var clearSlug bool
+	if patch.StoreSlug != nil {
+		cleaned, err := validateStoreSlug(*patch.StoreSlug)
+		if err != nil {
+			return SettingsView{}, err
+		}
+		if cleaned != "" {
+			patch.StoreSlug = &cleaned
+		} else {
+			patch.StoreSlug = nil
+			clearSlug = true
+		}
+	}
 
 	storePatch := repository.StorePatch{
 		Name: patch.Name, Address: patch.Address, Phone: patch.Phone,
 		Whatsapp: patch.Whatsapp, NPWP: patch.NPWP, LogoURL: patch.LogoURL,
-		Timezone: patch.Timezone,
+		Timezone: patch.Timezone, Slug: patch.StoreSlug, ClearSlug: clearSlug,
 	}
 	if patch.TaxRate != nil {
 		bp, _ := validateTaxRate(*patch.TaxRate)
@@ -351,6 +413,11 @@ func (s *settingsService) Update(
 		}
 		if patch.OnExceed != nil {
 			if err := add(domain.SettingGroupOffline, "on_exceed", *patch.OnExceed); err != nil {
+				return err
+			}
+		}
+		if patch.TableOrderingEnabled != nil {
+			if err := add(domain.SettingGroupTableOrdering, "enabled", *patch.TableOrderingEnabled); err != nil {
 				return err
 			}
 		}

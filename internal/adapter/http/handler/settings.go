@@ -63,6 +63,9 @@ type SettingsPatchRequest struct {
 	MaxOfflineDays  *int64  `json:"maxOfflineDays"`
 	StaleAfterHours *int64  `json:"staleAfterHours"`
 	OnExceed        *string `json:"onExceed"`
+
+	TableOrderingEnabled *bool   `json:"tableOrderingEnabled"`
+	StoreSlug            *string `json:"storeSlug"`
 }
 
 // Update handles PATCH /settings. Admin only: these are business decisions, and a cashier
@@ -83,7 +86,9 @@ func (h *SettingsHandler) Update(c *gin.Context) {
 		AutoPrint: in.AutoPrint, FooterNote: in.FooterNote,
 		PaperSize: in.PaperSize, Margin: in.Margin,
 		MaxOfflineDays: in.MaxOfflineDays, StaleAfterHours: in.StaleAfterHours,
-		OnExceed: in.OnExceed,
+		OnExceed:             in.OnExceed,
+		TableOrderingEnabled: in.TableOrderingEnabled,
+		StoreSlug:            in.StoreSlug,
 	})
 	if err != nil {
 		httpx.Fail(c, err)

@@ -12,6 +12,7 @@ import {
   Keyboard,
   Mail,
   Printer,
+  QrCode,
   ShieldCheck,
   Store,
   X,
@@ -76,6 +77,11 @@ const onlinePreviewFeatures = computed(() => [
 ]);
 
 const previewFaq = computed<FaqItem[]>(() => [
+  {
+    id: "qr-table-order",
+    question: t("marketing.home.faq.items.qrTableOrder.question"),
+    answer: t("marketing.home.faq.items.qrTableOrder.answer"),
+  },
   {
     id: "offline-upgrade",
     question: t("marketing.home.faq.items.offlineUpgrade.question"),
@@ -380,6 +386,32 @@ TOTAL           85.000</pre>
                 }}</span>
               </span>
             </div>
+          </div>
+
+          <!-- QR Table Ordering Card (12 cols, Online Mode) -->
+          <div
+            class="md:col-span-6 lg:col-span-12 rounded-xl border border-primary/25 bg-primary-soft/40 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div class="flex items-start sm:items-center gap-3">
+              <div
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground"
+              >
+                <QrCode class="h-5 w-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-semibold text-foreground">
+                  {{ t("marketing.home.features.qrOrderTitle") }}
+                </h3>
+                <p class="text-sm text-muted-foreground">
+                  {{ t("marketing.home.features.qrOrderDesc") }}
+                </p>
+              </div>
+            </div>
+            <StatusBadge
+              status="active"
+              :label="t('marketing.home.features.qrOrderBadge')"
+              class="shrink-0 self-start sm:self-center"
+            />
           </div>
 
           <!-- Card 6 (12 cols) -->

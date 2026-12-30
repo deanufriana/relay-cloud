@@ -87,6 +87,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		Report:       usecase.NewReportService(repos),
 		Device:       usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),
 		InvoiceBlock: usecase.NewInvoiceBlockService(repos, dbx),
+		TableOrder:   usecase.NewTableOrderService(repos, dbx),
 		Idem:         usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
 		Member:       dbx.MemberRoleLookup(),
 		Health:       handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),

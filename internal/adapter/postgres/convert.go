@@ -216,6 +216,7 @@ func storeFrom(r dbgenStore) (domain.Store, error) {
 		RegistrationSource: r.RegistrationSource,
 		LogoURL:            r.LogoUrl,
 		Timezone:           r.Timezone,
+		Slug:               textOf(r.Slug),
 		Currency:           r.Currency,
 		TaxRateBP:          bp,
 		PriceRounding:      int64(r.PriceRounding),

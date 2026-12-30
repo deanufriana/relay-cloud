@@ -80,10 +80,11 @@ var (
 
 // Setting groups (§5.4). Tax/rounding/invoice live on stores, not here.
 const (
-	SettingGroupTax     = "tax"
-	SettingGroupReceipt = "receipt"
-	SettingGroupPrinter = "printer"
-	SettingGroupOffline = "offline"
+	SettingGroupTax           = "tax"
+	SettingGroupReceipt       = "receipt"
+	SettingGroupPrinter       = "printer"
+	SettingGroupOffline       = "offline"
+	SettingGroupTableOrdering = "table_ordering"
 )
 
 var SettingDefaults = []struct {

@@ -27,6 +27,10 @@ RETURNING *;
 SELECT * FROM stores
 WHERE id = $1 AND deleted_at IS NULL;
 
+-- name: GetStoreBySlug :one
+SELECT * FROM stores
+WHERE lower(slug) = lower($1) AND deleted_at IS NULL;
+
 -- name: ListStoresForUser :many
 SELECT s.*, m.role, m.status AS member_status
 FROM store_members m
@@ -50,6 +54,7 @@ UPDATE stores SET
   npwp           = COALESCE(sqlc.narg('npwp'), npwp),
   logo_url       = COALESCE(sqlc.narg('logo_url'), logo_url),
   timezone       = COALESCE(sqlc.narg('timezone'), timezone),
+  slug           = CASE WHEN sqlc.arg('clear_slug')::boolean THEN NULL ELSE COALESCE(sqlc.narg('slug'), slug) END,
   tax_rate       = COALESCE(sqlc.narg('tax_rate'), tax_rate),
   price_rounding = COALESCE(sqlc.narg('price_rounding'), price_rounding),
   invoice_format = COALESCE(sqlc.narg('invoice_format'), invoice_format),

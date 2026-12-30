@@ -36,7 +36,7 @@ INSERT INTO stores (
   $14::text, $15::text,
   $16::text
 )
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source
+RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug
 `
 
 type CreateStoreParams struct {
@@ -101,12 +101,13 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 		&i.City,
 		&i.Province,
 		&i.RegistrationSource,
+		&i.Slug,
 	)
 	return i, err
 }
 
 const getStore = `-- name: GetStore :one
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source FROM stores
+SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -134,12 +135,47 @@ func (q *Queries) GetStore(ctx context.Context, id pgtype.UUID) (Store, error) {
 		&i.City,
 		&i.Province,
 		&i.RegistrationSource,
+		&i.Slug,
+	)
+	return i, err
+}
+
+const getStoreBySlug = `-- name: GetStoreBySlug :one
+SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
+WHERE lower(slug) = lower($1) AND deleted_at IS NULL
+`
+
+func (q *Queries) GetStoreBySlug(ctx context.Context, lower string) (Store, error) {
+	row := q.db.QueryRow(ctx, getStoreBySlug, lower)
+	var i Store
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Address,
+		&i.Phone,
+		&i.Whatsapp,
+		&i.Npwp,
+		&i.LogoUrl,
+		&i.Timezone,
+		&i.Currency,
+		&i.TaxRate,
+		&i.PriceRounding,
+		&i.InvoiceFormat,
+		&i.InvoiceSeqWidth,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.City,
+		&i.Province,
+		&i.RegistrationSource,
+		&i.Slug,
 	)
 	return i, err
 }
 
 const listAllStores = `-- name: ListAllStores :many
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source FROM stores
+SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
 WHERE deleted_at IS NULL
 ORDER BY created_at
 `
@@ -174,6 +210,7 @@ func (q *Queries) ListAllStores(ctx context.Context) ([]Store, error) {
 			&i.City,
 			&i.Province,
 			&i.RegistrationSource,
+			&i.Slug,
 		); err != nil {
 			return nil, err
 		}
@@ -230,7 +267,7 @@ func (q *Queries) ListSettings(ctx context.Context, arg ListSettingsParams) ([]S
 }
 
 const listStoresForUser = `-- name: ListStoresForUser :many
-SELECT s.id, s.name, s.address, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.is_active, s.created_at, s.updated_at, s.deleted_at, s.city, s.province, s.registration_source, m.role, m.status AS member_status
+SELECT s.id, s.name, s.address, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.is_active, s.created_at, s.updated_at, s.deleted_at, s.city, s.province, s.registration_source, s.slug, m.role, m.status AS member_status
 FROM store_members m
 JOIN stores s ON s.id = m.store_id
 WHERE m.user_id = $1 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
@@ -258,6 +295,7 @@ type ListStoresForUserRow struct {
 	City               pgtype.Text
 	Province           pgtype.Text
 	RegistrationSource string
+	Slug               pgtype.Text
 	Role               string
 	MemberStatus       string
 }
@@ -292,6 +330,7 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 			&i.City,
 			&i.Province,
 			&i.RegistrationSource,
+			&i.Slug,
 			&i.Role,
 			&i.MemberStatus,
 		); err != nil {
@@ -371,14 +410,15 @@ UPDATE stores SET
   npwp           = COALESCE($7, npwp),
   logo_url       = COALESCE($8, logo_url),
   timezone       = COALESCE($9, timezone),
-  tax_rate       = COALESCE($10, tax_rate),
-  price_rounding = COALESCE($11, price_rounding),
-  invoice_format = COALESCE($12, invoice_format),
-  invoice_seq_width = COALESCE($13, invoice_seq_width),
-  is_active      = COALESCE($14, is_active),
+  slug           = CASE WHEN $10::boolean THEN NULL ELSE COALESCE($11, slug) END,
+  tax_rate       = COALESCE($12, tax_rate),
+  price_rounding = COALESCE($13, price_rounding),
+  invoice_format = COALESCE($14, invoice_format),
+  invoice_seq_width = COALESCE($15, invoice_seq_width),
+  is_active      = COALESCE($16, is_active),
   updated_at     = now()
-WHERE id = $15 AND deleted_at IS NULL
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source
+WHERE id = $17 AND deleted_at IS NULL
+RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug
 `
 
 type UpdateStoreParams struct {
@@ -391,6 +431,8 @@ type UpdateStoreParams struct {
 	Npwp            pgtype.Text
 	LogoUrl         pgtype.Text
 	Timezone        pgtype.Text
+	ClearSlug       bool
+	Slug            pgtype.Text
 	TaxRate         pgtype.Numeric
 	PriceRounding   pgtype.Int4
 	InvoiceFormat   pgtype.Text
@@ -410,6 +452,8 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		arg.Npwp,
 		arg.LogoUrl,
 		arg.Timezone,
+		arg.ClearSlug,
+		arg.Slug,
 		arg.TaxRate,
 		arg.PriceRounding,
 		arg.InvoiceFormat,
@@ -439,6 +483,7 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		&i.City,
 		&i.Province,
 		&i.RegistrationSource,
+		&i.Slug,
 	)
 	return i, err
 }

@@ -30,6 +30,7 @@ var storeScopeDecl = map[string]struct {
 	"StoreRepo.LockBootstrap":    {scopeNone, 0, "serialises first-run bootstrap before any tenant exists"},
 	"StoreRepo.Create":           {scopeNone, 0, "creates the store, so its id is not yet a scope"},
 	"StoreRepo.Get":              {scopeParam, 1, "the parameter is the store id itself"},
+	"StoreRepo.GetBySlug":        {scopeNone, 0, "public subdomain routing resolves a store by slug"},
 	"StoreRepo.ListForUser":      {scopeParam, 1, "parameter is a USER id: lists that user's stores"},
 	"StoreRepo.ListAll":          {scopeNone, 0, "super-admin only; deliberately crosses tenants"},
 	"StoreRepo.Update":           {scopeParam, 1, "parameter is the store id"},
@@ -136,6 +137,20 @@ var storeScopeDecl = map[string]struct {
 	"LicenseRepo.ReleaseSeat": {scopeParam, 1, "params are (storeID, deviceID): the store is the tenant"},
 
 	"AuditRepo.List": {scopeParam, 1, "parameter is the store id"},
+
+	"DiningTableRepo.Create":     {scopeEntity, 1, "domain.DiningTable carries its own StoreID"},
+	"DiningTableRepo.Get":        {scopeParam, 1, "params are (storeID, id)"},
+	"DiningTableRepo.GetByToken": {scopeNone, 0, "public QR scans only carry the opaque qr_token"},
+	"DiningTableRepo.List":       {scopeParam, 1, "parameter is the store id"},
+	"DiningTableRepo.Update":     {scopeParam, 1, "params are (storeID, id)"},
+	"DiningTableRepo.SoftDelete": {scopeParam, 1, "params are (storeID, id)"},
+
+	"TableOrderRepo.Create":       {scopeEntity, 1, "domain.TableOrder carries its own StoreID"},
+	"TableOrderRepo.Get":          {scopeParam, 1, "params are (storeID, id)"},
+	"TableOrderRepo.GetPublic":    {scopeNone, 0, "customer status polling uses the unguessable order UUID"},
+	"TableOrderRepo.List":         {scopeParam, 1, "parameter is the store id"},
+	"TableOrderRepo.UpdateStatus": {scopeParam, 1, "params are (storeID, id)"},
+	"TableOrderRepo.CountSince":   {scopeParam, 1, "parameter is the store id"},
 }
 
 func allRepoTypes() map[string]reflect.Type {
@@ -154,6 +169,8 @@ func allRepoTypes() map[string]reflect.Type {
 		"IdempotencyRepo":     reflect.TypeFor[IdempotencyRepo](),
 		"LicenseRepo":         reflect.TypeFor[LicenseRepo](),
 		"NumberBlockRepo":     reflect.TypeFor[NumberBlockRepo](),
+		"DiningTableRepo":     reflect.TypeFor[DiningTableRepo](),
+		"TableOrderRepo":      reflect.TypeFor[TableOrderRepo](),
 	}
 }
 

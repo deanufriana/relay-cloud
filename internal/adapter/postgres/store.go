@@ -65,6 +65,14 @@ func (r *storeRepo) Get(ctx context.Context, storeID uuid.UUID) (domain.Store, e
 	return storeFrom(row)
 }
 
+func (r *storeRepo) GetBySlug(ctx context.Context, slug string) (domain.Store, error) {
+	row, err := r.q.GetStoreBySlug(ctx, slug)
+	if err != nil {
+		return domain.Store{}, toDBErr(err)
+	}
+	return storeFrom(row)
+}
+
 func (r *storeRepo) ListForUser(ctx context.Context, userID uuid.UUID) ([]domain.StoreWithRole, error) {
 	rows, err := r.q.ListStoresForUser(ctx, toUUID(userID))
 	if err != nil {
@@ -134,6 +142,8 @@ func (r *storeRepo) Update(ctx context.Context, storeID uuid.UUID, p repository.
 		Npwp:            textOrNil(p.NPWP),
 		LogoUrl:         textOrNil(p.LogoURL),
 		Timezone:        textOrNil(p.Timezone),
+		Slug:            textOrNil(p.Slug),
+		ClearSlug:       p.ClearSlug,
 		PriceRounding:   int64ToInt4(p.PriceRounding),
 		InvoiceFormat:   textOrNil(p.InvoiceFormat),
 		InvoiceSeqWidth: int32OrNil(p.InvoiceSeqWidth),

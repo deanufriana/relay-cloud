@@ -30,6 +30,8 @@ type Repository struct {
 	Report          ReportRepo // §9.10, BR-007
 	Admin           AdminRepo  // cross-tenant super-admin projection (BR-002)
 	NumberBlock     NumberBlockRepo
+	DiningTable     DiningTableRepo
+	TableOrder      TableOrderRepo
 }
 
 // TxManager runs fn in a single DB transaction (§9.2).
@@ -43,6 +45,8 @@ type StoreRepo interface {
 	LockBootstrap(ctx context.Context) error
 	Create(ctx context.Context, s domain.Store) (domain.Store, error)
 	Get(ctx context.Context, storeID uuid.UUID) (domain.Store, error)
+	// GetBySlug is intentionally global: public subdomain routing resolves a store by slug.
+	GetBySlug(ctx context.Context, slug string) (domain.Store, error)
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]domain.StoreWithRole, error)
 	ListAll(ctx context.Context) ([]domain.Store, error)
 	Update(ctx context.Context, storeID uuid.UUID, p StorePatch) (domain.Store, error)
@@ -60,6 +64,8 @@ type StorePatch struct {
 	NPWP            *string
 	LogoURL         *string
 	Timezone        *string
+	Slug            *string
+	ClearSlug       bool
 	TaxRateBP       *int64
 	PriceRounding   *int64
 	InvoiceFormat   *string

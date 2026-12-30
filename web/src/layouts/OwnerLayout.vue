@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Package,
+  QrCode,
   ReceiptText,
   Settings,
   Store,
@@ -136,6 +137,12 @@ const navGroups = computed<NavGroup[]>(() => [
         label: t("common.ownerNav.items.products"),
         to: "/app/products",
         icon: Package,
+        minRole: "admin",
+      },
+      {
+        label: t("common.ownerNav.items.tables"),
+        to: "/app/tables",
+        icon: QrCode,
         minRole: "admin",
       },
       {

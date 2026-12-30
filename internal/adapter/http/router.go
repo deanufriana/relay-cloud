@@ -41,6 +41,7 @@ type Deps struct {
 	Report       usecase.ReportUsecase
 	Device       usecase.DeviceUsecase
 	InvoiceBlock usecase.InvoiceBlockUsecase
+	TableOrder   usecase.TableOrderUsecase
 	Admin        usecase.AdminUsecase // cross-tenant; never scope from caller's store
 	Idem         *usecase.IdempotencyGuard
 
@@ -107,6 +108,7 @@ func New(d Deps) *gin.Engine {
 		report:       handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage, d.MediaURLFor),
 		device:       handler.NewDeviceHandler(d.Device),
 		invoiceBlock: handler.NewInvoiceBlockHandler(d.InvoiceBlock),
+		tableOrder:   handler.NewTableOrderHandler(d.TableOrder, d.MediaURLFor),
 	}
 
 	auth := middleware.Authenticator(d.Auth)
@@ -307,6 +309,26 @@ func New(d Deps) *gin.Engine {
 	reports.GET("/multi-store/dashboard", hs.report.MultiStoreDashboard)
 	reports.GET("/multi-store/sales-trend", hs.report.MultiStoreTrend)
 
+	publicOrderLimiter := httpx.NewRateLimiter(30, time.Minute)
+	publicTables := v1.Group("/public")
+	publicTables.GET("/tables/:token/menu", middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.tableOrder.PublicMenu)
+	publicTables.GET("/stores/by-slug/:slug/menu", middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.tableOrder.PublicMenuBySlug)
+	publicTables.POST("/tables/:token/orders", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(publicOrderLimiter, middleware.IPKey), hs.tableOrder.CreatePublicOrder)
+	publicTables.GET("/orders/:id", middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.tableOrder.GetPublicOrder)
+
+	// tables & QR table ordering (online mode only)
+	tablesGroup := authed.Group("/tables", requireStore)
+	tablesGroup.GET("", hs.tableOrder.ListTables)
+	tablesGroup.POST("", adminOnly, maxBodyMiddleware(maxBody), hs.tableOrder.CreateTable)
+	tablesGroup.PATCH("/:id", adminOnly, maxBodyMiddleware(maxBody), hs.tableOrder.UpdateTable)
+	tablesGroup.DELETE("/:id", adminOnly, hs.tableOrder.DeleteTable)
+	tablesGroup.POST("/:id/regenerate-qr", adminOnly, hs.tableOrder.RegenerateQR)
+
+	tableOrdersGroup := authed.Group("/table-orders", requireStore)
+	tableOrdersGroup.GET("", kasirOrAbove, hs.tableOrder.ListOrders)
+	tableOrdersGroup.PATCH("/:id/status", kasirOrAbove, maxBodyMiddleware(maxBody), hs.tableOrder.UpdateOrderStatus)
+
 	// sync (§9.11): terminal registration, listing & offline invoice blocks
 	syncGroup := authed.Group("/sync", requireStore)
 	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
@@ -352,6 +374,7 @@ type handlerSet struct {
 	report       *handler.ReportHandler
 	device       *handler.DeviceHandler
 	invoiceBlock *handler.InvoiceBlockHandler
+	tableOrder   *handler.TableOrderHandler
 }
 
 // validUpdateName restricts /updates/files/:name to a flat filename (no path traversal).

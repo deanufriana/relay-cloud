@@ -23,7 +23,7 @@ export const marketingId = {
         "Data toko tersimpan aman langsung di komputer kasir. Tidak butuh internet untuk transaksi, cetak struk tetap jalan, backup file kapan saja, dan kasir tidak pernah dikunci meski langganan berakhir.",
       cloudTitle: "Mode Cloud · Multi-Cabang",
       cloudDesc:
-        "Sinkronisasi otomatis saat internet kembali, pantau stok dan omzet seluruh cabang dari laptop atau HP, plus backup cloud otomatis. Bisa aktifkan kapan saja tanpa instal ulang atau pindah data.",
+        "Sinkronisasi otomatis saat internet kembali, pantau stok dan omzet seluruh cabang dari laptop atau HP, Pesan dari Meja via QR, plus backup cloud otomatis. Bisa aktifkan kapan saja tanpa instal ulang atau pindah data.",
     },
     features: {
       title: "Cegah kebocoran kasir sebelum terjadi.",
@@ -60,6 +60,10 @@ export const marketingId = {
       ownershipDesc:
         "Ekspor katalog, riwayat, dan backup toko ke file Excel/JSON kapan saja—aman di mode offline maupun online.",
       oneClick: "· 1 Klik",
+      qrOrderTitle: "Pesan dari Meja via QR (Mode Online)",
+      qrOrderDesc:
+        "Cukup tempel QR di tiap meja. Pelanggan scan untuk melihat menu dan kirim pesanan langsung ke layar kasir—bayar tetap lewat checkout biasa.",
+      qrOrderBadge: "Khusus Mode Cloud / Online",
       hardwareTitle: "Tak Perlu Beli Mesin Kasir Baru",
       hardwareDesc:
         "Langsung jalan ringan di laptop atau PC Windows/macOS yang sudah ada di toko—bahkan di layar 1024×600. Tinggal colok printer thermal 58/80mm dan barcode scanner USB.",
@@ -117,6 +121,11 @@ export const marketingId = {
       subtitlePrefix: "Lihat jawaban lengkap di halaman",
       linkText: "Bantuan & FAQ",
       items: {
+        qrTableOrder: {
+          question: "Apakah fitur Pesan dari Meja via QR bisa dipakai di Mode Offline?",
+          answer:
+            "Fitur Pesan dari Meja via QR membutuhkan Mode Cloud / Online karena pesanan dikirim dari HP pelanggan ke server lalu masuk ke kasir. Untuk transaksi biasa di meja kasir, aplikasi tetap jalan offline.",
+        },
         offlineUpgrade: {
           question: "Bisakah saya mulai gratis 1 terminal offline lalu upgrade ke Cloud Online?",
           answer:
@@ -246,6 +255,12 @@ export const marketingId = {
         offline: "1 perangkat kasir fisik",
         online: "Real-time terpusat antar-terminal & cabang",
         benefit: "Pemilik bisa pantau omzet dari rumah / smartphone.",
+      },
+      qrOrder: {
+        aspect: "Pesan dari Meja via QR",
+        offline: "Tidak tersedia (butuh internet)",
+        online: "Tersedia (QR per meja + antrean kasir)",
+        benefit: "Kurangi antrean & salah catat pesanan di jam ramai.",
       },
       backup: {
         aspect: "Mekanisme Backup",
@@ -455,7 +470,7 @@ export const marketingEn: typeof marketingId = {
         "Store data stays safely on your cashier computer. No internet needed for sales, receipt printing always works, back up files anytime, and your register is never locked even if a plan expires.",
       cloudTitle: "Cloud Mode · Multi-Branch",
       cloudDesc:
-        "Auto-syncs when internet returns, monitor stock and revenue across all branches from laptop or phone, plus automatic cloud backups. Activate anytime without reinstalling or migrating data.",
+        "Auto-syncs when internet returns, monitor stock and revenue across all branches from laptop or phone, QR Table Ordering, plus automatic cloud backups. Activate anytime without reinstalling or migrating data.",
     },
     features: {
       title: "Stop cashier leakage before it happens.",
@@ -491,6 +506,10 @@ export const marketingEn: typeof marketingId = {
       ownershipDesc:
         "Export catalogs, history, and store backups to Excel/JSON anytime—safe in both offline and online modes.",
       oneClick: "· 1 Click",
+      qrOrderTitle: "QR Table Ordering (Online Mode)",
+      qrOrderDesc:
+        "Place a QR code on each table. Customers scan to browse your menu and send orders straight to the cashier queue—settled through normal checkout.",
+      qrOrderBadge: "Cloud / Online Mode Only",
       hardwareTitle: "No Need to Buy New POS Hardware",
       hardwareDesc:
         "Runs smoothly on existing store laptops or Windows/macOS PCs—even at 1024×600. Just plug in a 58/80mm thermal printer and USB barcode scanner.",
@@ -548,6 +567,11 @@ export const marketingEn: typeof marketingId = {
       subtitlePrefix: "See full answers on our",
       linkText: "Help & FAQ",
       items: {
+        qrTableOrder: {
+          question: "Does QR Table Ordering work in Offline Mode?",
+          answer:
+            "QR Table Ordering requires Cloud / Online mode because orders travel from the customer's phone to the cashier queue. Normal walk-in sales at the register still work offline.",
+        },
         offlineUpgrade: {
           question: "Can I start free with 1 offline terminal and upgrade to Cloud Online later?",
           answer:
@@ -677,6 +701,12 @@ export const marketingEn: typeof marketingId = {
         offline: "1 physical cashier device",
         online: "Real-time sync across terminals & branches",
         benefit: "Owners can monitor revenue from home or smartphone.",
+      },
+      qrOrder: {
+        aspect: "QR Table Ordering",
+        offline: "Not available (requires internet)",
+        online: "Included (per-table QR + cashier queue)",
+        benefit: "Shorter lines and fewer order mistakes during rush hours.",
       },
       backup: {
         aspect: "Backup Mechanism",

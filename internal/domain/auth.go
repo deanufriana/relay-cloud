@@ -104,6 +104,7 @@ type Store struct {
 	RegistrationSource string // "self_service" | "manual"
 	LogoURL            string
 	Timezone           string
+	Slug               string
 	Currency           string
 	TaxRateBP          int64 // numeric(5,4) carried as basis points: 0.1100 -> 1100
 	PriceRounding      int64 // 0 = none, else 10/50/100/1000
