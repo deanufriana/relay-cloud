@@ -68,6 +68,8 @@ export const commonId = {
     offlineVsOnline: "Offline vs Online",
     ownerConsole: "Owner Console",
     support: "Dukungan",
+    privacyPolicy: "Kebijakan Privasi",
+    deleteAccount: "Hapus Akun",
     copyright: "© {year} {name}. Hak cipta dilindungi.",
     bottomTagline: "Tetap Jalan Tanpa Internet · Sinkron Cloud Multi-Cabang",
   },
@@ -133,6 +135,12 @@ export const commonId = {
     helpTitle: "Bantuan & FAQ",
     helpDescription:
       "Pertanyaan umum seputar Tunaique: dukungan printer thermal 58/80mm, barcode scanner USB, upgrade Offline ke Online, dan keamanan data toko.",
+    privacyTitle: "Kebijakan Privasi",
+    privacyDescription:
+      "Kebijakan Privasi Tunaique: informasi yang dikumpulkan, penggunaan data, keamanan, retensi, dan hak penghapusan akun.",
+    "delete-accountTitle": "Hapus Akun & Data",
+    "delete-accountDescription":
+      "Ajukan penghapusan permanen akun Tunaique beserta data cloud terkait dengan mudah dan transparan.",
     loginTitle: "Masuk ke Tunaique",
     "app-transactionsTitle": "Transaksi",
     "app-overviewTitle": "Overview",
@@ -221,6 +229,8 @@ export const commonEn: typeof commonId = {
     offlineVsOnline: "Offline vs Online",
     ownerConsole: "Owner Console",
     support: "Support",
+    privacyPolicy: "Privacy Policy",
+    deleteAccount: "Delete Account",
     copyright: "© {year} {name}. All rights reserved.",
     bottomTagline: "Works Offline · Multi-Branch Cloud Sync",
   },
@@ -286,6 +296,12 @@ export const commonEn: typeof commonId = {
     helpTitle: "Help & FAQ",
     helpDescription:
       "Common questions about Tunaique: 58/80mm thermal printer support, USB barcode scanners, upgrading from Offline to Online, and store data security.",
+    privacyTitle: "Privacy Policy",
+    privacyDescription:
+      "Tunaique Privacy Policy: what information we collect, how we use it, security, retention, and account deletion rights.",
+    "delete-accountTitle": "Delete Account & Data",
+    "delete-accountDescription":
+      "Request permanent deletion of your Tunaique account and associated cloud data.",
     loginTitle: "Sign in to Tunaique",
     "app-transactionsTitle": "Transactions",
     "app-overviewTitle": "Overview",

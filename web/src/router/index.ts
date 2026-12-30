@@ -5,6 +5,8 @@ import PricingPage from "@/pages/PricingPage.vue";
 import DownloadPage from "@/pages/DownloadPage.vue";
 import LoginPage from "@/pages/LoginPage.vue";
 import HelpPage from "@/pages/HelpPage.vue";
+import PrivacyPolicyPage from "@/pages/PrivacyPolicyPage.vue";
+import DeleteAccountPage from "@/pages/DeleteAccountPage.vue";
 import NotFoundPage from "@/pages/NotFoundPage.vue";
 
 const publicMarketingRoutes: RouteRecordRaw[] = [
@@ -77,6 +79,30 @@ const publicMarketingRoutes: RouteRecordRaw[] = [
       title: "Bantuan & FAQ",
       description:
         "Pertanyaan umum seputar Tunaique: dukungan printer thermal 58/80mm, barcode scanner USB, upgrade Offline ke Online, dan keamanan data toko.",
+      robots: "index, follow",
+    },
+  },
+  {
+    path: "/privacy",
+    name: "privacy",
+    component: PrivacyPolicyPage,
+    meta: {
+      locale: "id",
+      title: "Kebijakan Privasi",
+      description:
+        "Kebijakan Privasi Tunaique: informasi yang dikumpulkan, penggunaan data, keamanan, retensi, dan hak penghapusan akun.",
+      robots: "index, follow",
+    },
+  },
+  {
+    path: "/delete-account",
+    name: "delete-account",
+    component: DeleteAccountPage,
+    meta: {
+      locale: "id",
+      title: "Hapus Akun & Data",
+      description:
+        "Ajukan penghapusan permanen akun Tunaique beserta data cloud terkait dengan mudah dan transparan.",
       robots: "index, follow",
     },
   },

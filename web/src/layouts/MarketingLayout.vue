@@ -195,6 +195,16 @@ const navLinks = computed(() => [
                   {{ brand.supportEmail }}
                 </a>
               </li>
+              <li>
+                <RouterLink :to="lp('/privacy')" class="hover:text-foreground">{{
+                  t("common.footer.privacyPolicy")
+                }}</RouterLink>
+              </li>
+              <li>
+                <RouterLink :to="lp('/delete-account')" class="hover:text-foreground">{{
+                  t("common.footer.deleteAccount")
+                }}</RouterLink>
+              </li>
             </ul>
           </div>
         </div>
