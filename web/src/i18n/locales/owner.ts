@@ -221,6 +221,34 @@ export const ownerId = {
       emptyDescription: "Riwayat penyesuaian stok dan penjualan produk akan muncul di sini.",
       remaining: "Sisa {qty}",
     },
+    qrSheet: {
+      button: "Cetak QR",
+      title: "Kartu QR Produk",
+      description:
+        "Cetak kartu QR untuk tiap menu/makanan agar kasir cukup memindai pakai kamera atau scanner 2D.",
+      missingCodeNotice: "{count} produk dilewati karena belum memiliki Kode/SKU atau Barcode.",
+      generating: "Membuat kode QR...",
+      empty:
+        "Belum ada produk dengan Kode/SKU atau Barcode. Isi salah satunya pada produk terlebih dahulu.",
+      selectAll: "Pilih semua ({selected}/{total})",
+      downloadCard: "Unduh kartu PNG",
+      print: "Cetak ({count})",
+      generateError: "Gagal membuat gambar QR.",
+      popupBlocked: "Popup diblokir browser. Izinkan popup untuk mencetak kartu QR.",
+    },
+    scanner: {
+      buttonTitle: "Pindai barcode / QR dengan kamera",
+      title: "Pindai Barcode / QR",
+      description:
+        "Arahkan kamera ke barcode atau kartu QR produk untuk mengisi kolom Barcode otomatis.",
+      starting: "Membuka kamera...",
+      unsupported: "Perangkat atau browser ini tidak mendukung akses kamera.",
+      permissionDenied: "Izin kamera ditolak. Izinkan akses kamera di pengaturan browser.",
+      noCamera: "Kamera tidak ditemukan pada perangkat ini.",
+      startError: "Gagal membuka kamera. Pastikan kamera tidak sedang dipakai aplikasi lain.",
+      retry: "Coba lagi",
+      switchCamera: "Ganti kamera",
+    },
     image: {
       uploadSuccess: "Gambar produk diperbarui.",
       uploadError: "Gagal mengunggah gambar.",
@@ -833,6 +861,35 @@ export const ownerEn: typeof ownerId = {
       emptyTitle: "No stock movements yet",
       emptyDescription: "Stock adjustments and product sales history will appear here.",
       remaining: "Left {qty}",
+    },
+    qrSheet: {
+      button: "Print QR",
+      title: "Product QR Cards",
+      description:
+        "Print QR cards for each dish or item so staff can scan them directly with a camera or 2D scanner.",
+      missingCodeNotice:
+        "{count} products were skipped because they have no Code/SKU or Barcode yet.",
+      generating: "Generating QR codes...",
+      empty: "No products have a Code/SKU or Barcode yet. Add one to your products first.",
+      selectAll: "Select all ({selected}/{total})",
+      downloadCard: "Download PNG card",
+      print: "Print ({count})",
+      generateError: "Failed to generate QR images.",
+      popupBlocked: "Browser blocked the print popup. Allow popups to print QR cards.",
+    },
+    scanner: {
+      buttonTitle: "Scan barcode / QR with camera",
+      title: "Scan Barcode / QR",
+      description:
+        "Point the camera at a barcode or product QR card to fill the Barcode field automatically.",
+      starting: "Starting camera...",
+      unsupported: "This device or browser does not support camera access.",
+      permissionDenied:
+        "Camera permission was denied. Allow camera access in your browser settings.",
+      noCamera: "No camera was found on this device.",
+      startError: "Could not start the camera. Make sure no other app is using it.",
+      retry: "Try again",
+      switchCamera: "Switch camera",
     },
     image: {
       uploadSuccess: "Product image updated.",

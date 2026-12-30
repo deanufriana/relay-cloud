@@ -66,7 +66,7 @@ export const marketingId = {
       qrOrderBadge: "Khusus Mode Cloud / Online",
       hardwareTitle: "Tak Perlu Beli Mesin Kasir Baru",
       hardwareDesc:
-        "Langsung jalan ringan di laptop atau PC Windows/macOS yang sudah ada di toko—bahkan di layar 1024×600. Tinggal colok printer thermal 58/80mm dan barcode scanner USB.",
+        "Langsung jalan ringan di laptop atau PC Windows/macOS yang sudah ada di toko—bahkan di layar 1024×600. Scan barcode langsung pakai kamera laptop/HP atau colok scanner USB, cetak lembar QR produk sendiri, plus dukungan printer thermal 58/80mm.",
       downloadInstaller: "Unduh Installer",
     },
     comparison: {
@@ -132,14 +132,14 @@ export const marketingId = {
             'Ya. Anda dapat beralih ke langganan Cloud Online kapan saja tanpa instal ulang aplikasi. Cukup tekan "Periksa Lisensi" di Pengaturan setelah paket diaktifkan.',
         },
         expiredFloor: {
-          question: "Apa yang terjadi jika langganan Online saya terlambat diperpanjang?",
+          question: "Apa yang terjadi jika uji coba 30 hari atau langganan Online saya berakhir?",
           answer:
-            "Kasir toko TIDAK pernah dikunci. Sistem otomatis turun ke mode lokal sehingga kasir tetap melayani pembeli hingga langganan diperpanjang.",
+            "Kasir toko TIDAK pernah dikunci. Baik uji coba 30 hari maupun langganan Online otomatis turun ke mode offline gratis 1 terminal sehingga kasir tetap melayani pembeli.",
         },
         hardware: {
           question: "Printer thermal dan scanner barcode apa yang didukung?",
           answer:
-            "Printer thermal 58mm dan 80mm melalui dialog cetak sistem operasi, serta USB barcode scanner mode keyboard wedge (otomatis diakhiri Enter).",
+            "Printer thermal 58mm dan 80mm melalui dialog cetak sistem operasi, USB barcode scanner (keyboard wedge), scan langsung pakai kamera laptop/HP, serta cetak lembar QR produk sendiri.",
         },
       },
     },
@@ -512,7 +512,7 @@ export const marketingEn: typeof marketingId = {
       qrOrderBadge: "Cloud / Online Mode Only",
       hardwareTitle: "No Need to Buy New POS Hardware",
       hardwareDesc:
-        "Runs smoothly on existing store laptops or Windows/macOS PCs—even at 1024×600. Just plug in a 58/80mm thermal printer and USB barcode scanner.",
+        "Runs smoothly on existing store laptops or Windows/macOS PCs—even at 1024×600. Scan barcodes straight from your laptop/phone camera or a USB scanner, print your own product QR label sheets, and plug in any 58/80mm thermal printer.",
       downloadInstaller: "Download Installer",
     },
     comparison: {
@@ -578,14 +578,14 @@ export const marketingEn: typeof marketingId = {
             'Yes. You can switch to a Cloud Online subscription anytime without reinstalling the app. Just click "Check License" in Settings once your plan is activated.',
         },
         expiredFloor: {
-          question: "What happens if my Online subscription is overdue?",
+          question: "What happens when my 30-day trial or Online subscription ends?",
           answer:
-            "Your store register is NEVER locked. The system automatically drops to local mode so cashiers keep serving customers until you renew.",
+            "Your store register is NEVER locked. Both the 30-day trial and Online subscriptions automatically drop to the free 1-terminal offline mode so cashiers keep serving customers.",
         },
         hardware: {
           question: "Which thermal printers and barcode scanners are supported?",
           answer:
-            "58mm and 80mm thermal printers via your operating system's print dialog, plus USB barcode scanners in keyboard wedge mode (terminated with Enter).",
+            "58mm and 80mm thermal printers via your operating system's print dialog, USB barcode scanners (keyboard wedge), built-in laptop/phone camera scanning, and printable product QR label sheets.",
         },
       },
     },

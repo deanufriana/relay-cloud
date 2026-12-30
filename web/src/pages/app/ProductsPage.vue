@@ -3,16 +3,20 @@ import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   ArrowLeftRight,
+  Camera,
   Download,
   History,
   ImagePlus,
   Package,
   Pencil,
   Plus,
+  QrCode,
   Search,
   Trash2,
   Upload,
 } from "@lucide/vue";
+import BarcodeScannerDialog from "@/components/products/BarcodeScannerDialog.vue";
+import ProductQrSheetDialog from "@/components/products/ProductQrSheetDialog.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -93,6 +97,16 @@ const importError = ref("");
 // Delete confirm
 const deleteTarget = ref<ProductDTO | null>(null);
 const deleting = ref(false);
+
+// Printable QR sheet modal
+const qrSheetOpen = ref(false);
+
+// Camera barcode scanner modal (for form input)
+const barcodeScannerOpen = ref(false);
+
+function handleBarcodeDecoded(code: string) {
+  form.barcode = code;
+}
 
 const categories = computed(() => {
   const unique = new Set<string>();
@@ -396,6 +410,10 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           <Upload class="h-4 w-4" />
           {{ t("owner.products.import") }}
         </Button>
+        <Button variant="outline" @click="qrSheetOpen = true">
+          <QrCode class="h-4 w-4" />
+          {{ t("owner.products.qrSheet.button") }}
+        </Button>
         <Button variant="outline" @click="exportCatalog">
           <Download class="h-4 w-4" />
           {{ t("owner.products.export") }}
@@ -631,12 +649,25 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             />
           </Field>
           <Field v-slot="{ id }" :label="t('owner.products.form.barcodeLabel')">
-            <Input
-              :id="id"
-              v-model="form.barcode"
-              :placeholder="t('owner.products.form.barcodePlaceholder')"
-              class="font-mono"
-            />
+            <div class="flex items-center gap-1.5">
+              <Input
+                :id="id"
+                v-model="form.barcode"
+                :placeholder="t('owner.products.form.barcodePlaceholder')"
+                class="font-mono flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                class="shrink-0"
+                :title="t('owner.products.scanner.buttonTitle')"
+                :aria-label="t('owner.products.scanner.buttonTitle')"
+                @click="barcodeScannerOpen = true"
+              >
+                <Camera class="h-4 w-4" />
+              </Button>
+            </div>
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -879,5 +910,8 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         </Button>
       </div>
     </Dialog>
+    <ProductQrSheetDialog v-model:open="qrSheetOpen" :products="filteredProducts" />
+
+    <BarcodeScannerDialog v-model:open="barcodeScannerOpen" @decode="handleBarcodeDecoded" />
   </div>
 </template>

@@ -196,8 +196,8 @@ func (s *licenseService) liveOrTrial(
 		return domain.License{}, err
 	}
 
-	free := domain.NewFreeLicense(storeID, now)
-	created, err := s.repos.License.Create(ctx, free)
+	trial := domain.NewTrialLicense(storeID, now)
+	created, err := s.repos.License.Create(ctx, trial)
 	if err != nil {
 		if errors.Is(err, domain.ErrDuplicate) {
 			return s.repos.License.GetLive(ctx, storeID)

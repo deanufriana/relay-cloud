@@ -84,7 +84,7 @@ func (s *tableOrderService) requireOnlineMode(ctx context.Context, storeID uuid.
 	if lic.State(s.now()) != domain.LicenseActive {
 		return fmt.Errorf("%w: QR table ordering requires an active online license", domain.ErrBizRule)
 	}
-	if lic.Mode == domain.ModeOffline {
+	if lic.Mode == domain.ModeOffline && lic.Plan != domain.PlanTrial {
 		return fmt.Errorf("%w: QR table ordering is only available in online mode", domain.ErrBizRule)
 	}
 	return nil

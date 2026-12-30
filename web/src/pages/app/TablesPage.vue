@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from "@lucide/vue";
-import QRCode from "qrcode";
+import { downloadQrCardPng } from "@/lib/qrCard";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -33,6 +33,7 @@ interface DiningTable {
 }
 
 interface LicenseSummary {
+  plan?: "trial" | "standard";
   mode: "online" | "offline";
   state: string;
 }
@@ -67,7 +68,8 @@ async function load() {
   error.value = "";
   try {
     const lic = await auth.api<LicenseSummary>("/license/summary");
-    if (lic.mode === "offline" || lic.state !== "active") {
+    const allowed = lic.state === "active" && (lic.mode === "online" || lic.plan === "trial");
+    if (!allowed) {
       isOnlineMode.value = false;
       tables.value = [];
       return;
@@ -176,71 +178,14 @@ async function removeTable(table: DiningTable) {
 
 async function downloadQrCard(table: DiningTable) {
   try {
-    const url = menuUrl(table.qrToken);
-    const width = 600;
-    const height = 740;
-    const qrSize = 460;
-
-    const qrCanvas = document.createElement("canvas");
-    await QRCode.toCanvas(qrCanvas, url, {
-      width: qrSize,
-      margin: 1,
-      errorCorrectionLevel: "M",
-      color: { dark: "#09090b", light: "#ffffff" },
+    await downloadQrCardPng({
+      value: menuUrl(table.qrToken),
+      filename: table.label,
+      title: auth.activeStore?.name || "Tunaique",
+      footerTitle: table.label,
+      footerSubtitle: t("owner.tables.scanToOrder"),
+      branding: true,
     });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    // White print-ready card background
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.strokeStyle = "#e4e4e7";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(20, 20, width - 40, height - 40);
-
-    // Store name
-    ctx.fillStyle = "#18181b";
-    ctx.textAlign = "center";
-    ctx.font = "600 28px Inter, system-ui, sans-serif";
-    ctx.fillText(auth.activeStore?.name || "Tunaique", width / 2, 78);
-
-    // QR image
-    const qrX = (width - qrSize) / 2;
-    const qrY = 104;
-    ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
-
-    // Table label
-    ctx.fillStyle = "#09090b";
-    ctx.font = "700 44px Inter, system-ui, sans-serif";
-    ctx.fillText(table.label, width / 2, 628);
-
-    // Helper subtitle
-    ctx.fillStyle = "#71717a";
-    ctx.font = "400 22px Inter, system-ui, sans-serif";
-    ctx.fillText(t("owner.tables.scanToOrder"), width / 2, 670);
-
-    // Subtle mini branding on bottom right
-    ctx.fillStyle = "#a1a1aa";
-    ctx.textAlign = "right";
-    ctx.font = "500 13px Inter, system-ui, sans-serif";
-    ctx.fillText("Powered by ", width - 98, height - 34);
-    ctx.fillStyle = "#059669";
-    ctx.font = "700 13px Inter, system-ui, sans-serif";
-    ctx.fillText("Tunaique", width - 38, height - 34);
-
-    const slug = table.label
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    const link = document.createElement("a");
-    link.download = `qr-${slug || "table"}.png`;
-    link.href = canvas.toDataURL("image/png");
-    link.click();
   } catch {
     toast.error(t("owner.tables.regenerateError"));
   }
