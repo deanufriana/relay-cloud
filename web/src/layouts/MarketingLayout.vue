@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { Menu, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -14,8 +14,26 @@ import { useAuthStore } from "@/stores/auth";
 const { locale, t } = useI18n();
 const auth = useAuthStore();
 const mounted = ref(false);
+const scrolled = ref(false);
+const scrollProgress = ref(0);
+
+function updateScroll() {
+  const y = window.scrollY;
+  scrolled.value = y > 12;
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  scrollProgress.value = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+}
+
 onMounted(() => {
   mounted.value = true;
+  updateScroll();
+  window.addEventListener("scroll", updateScroll, { passive: true });
+  window.addEventListener("resize", updateScroll, { passive: true });
+});
+
+onUnmounted(() => {
+  window.removeEventListener("scroll", updateScroll);
+  window.removeEventListener("resize", updateScroll);
 });
 const isLoggedIn = computed(() => mounted.value && auth.isAuthenticated && auth.canAccessConsole);
 const activeLocale = computed<AppLocale>(() => (locale.value === "en" ? "en" : "id"));
@@ -34,28 +52,42 @@ const navLinks = computed(() => [
 <template>
   <div class="min-h-screen flex flex-col bg-background text-foreground">
     <header
-      class="sticky top-0 z-40 h-16 border-b border-border/60 bg-background/85 backdrop-blur-md"
+      :class="[
+        'sticky top-0 z-40 h-16 border-b backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200',
+        scrolled ? 'border-border bg-background/95 shadow-xs' : 'border-border/60 bg-background/85',
+      ]"
     >
-      <div class="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-primary/80 transition-opacity duration-200"
+        :class="scrolled ? 'opacity-100' : 'opacity-0'"
+        :style="{ transform: `scaleX(${scrollProgress})` }"
+      />
+      <div
+        class="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4 md:grid md:grid-cols-[1fr_auto_1fr] md:px-6"
+      >
         <RouterLink
           :to="lp('/')"
-          class="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+          class="shrink-0 justify-self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
         >
           <BrandLogo />
         </RouterLink>
 
-        <nav :aria-label="t('common.nav.mainAria')" class="hidden md:flex items-center gap-6">
+        <nav
+          :aria-label="t('common.nav.mainAria')"
+          class="hidden md:flex items-center justify-self-center gap-6"
+        >
           <RouterLink
             v-for="link in navLinks"
             :key="link.to"
             :to="link.to"
-            class="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            class="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
           >
             {{ link.label }}
           </RouterLink>
         </nav>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center justify-self-end gap-2">
           <LocaleToggle />
           <ThemeToggle />
           <template v-if="isLoggedIn">

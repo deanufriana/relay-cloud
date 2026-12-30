@@ -137,14 +137,14 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
     <div
       v-if="loading"
-      class="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground"
+      class="rounded-lg border border-border bg-card shadow-2xs p-10 text-center text-sm text-muted-foreground"
     >
       {{ t("owner.reports.loading") }}
     </div>
 
     <!-- Sales & Payment -->
     <div v-else-if="tab === 'sales'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
         <h2 class="font-semibold text-foreground">
           {{ t("owner.reports.sales.paymentMethodsTitle") }}
         </h2>
@@ -172,7 +172,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         </ul>
       </section>
 
-      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
         <h2 class="font-semibold text-foreground">
           {{ t("owner.reports.sales.topProductsTitle") }}
         </h2>
@@ -200,7 +200,9 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         </ul>
       </section>
 
-      <section class="rounded-lg border border-border bg-card p-5 space-y-4 lg:col-span-2">
+      <section
+        class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4 lg:col-span-2"
+      >
         <h2 class="font-semibold text-foreground">
           {{ t("owner.reports.sales.dailyTrendTitle") }}
         </h2>
@@ -229,7 +231,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         :description="t('owner.reports.profit.emptyDescription')"
       />
       <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.profit.netRevenue") }}
           </p>
@@ -237,7 +239,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ formatIDR(profit.revenue) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.profit.cogs") }}
           </p>
@@ -245,7 +247,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ formatIDR(profit.cogs) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.profit.grossProfit") }}
           </p>
@@ -256,7 +258,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ t("owner.reports.profit.margin", { pct: profit.marginPercent }) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.profit.netProfit") }}
           </p>
@@ -272,7 +274,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
     <!-- Team & Devices -->
     <div v-else-if="tab === 'team'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
         <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.cashierTitle") }}</h2>
         <EmptyState
           v-if="cashiers.length === 0"
@@ -303,7 +305,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         </table>
       </section>
 
-      <section class="rounded-lg border border-border bg-card p-5 space-y-4">
+      <section class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-4">
         <h2 class="font-semibold text-foreground">{{ t("owner.reports.team.deviceTitle") }}</h2>
         <EmptyState
           v-if="devices.length === 0"
@@ -338,7 +340,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
     <!-- Inventory -->
     <div v-else class="space-y-6">
       <div v-if="invValue" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.inventory.totalSkus") }}
           </p>
@@ -346,7 +348,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ formatNumber(invValue.totalSkus) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.inventory.totalUnits") }}
           </p>
@@ -354,7 +356,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ formatNumber(invValue.totalUnits) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.inventory.costValue") }}
           </p>
@@ -362,7 +364,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             {{ formatIDR(invValue.costValue) }}
           </p>
         </div>
-        <div class="rounded-lg border border-border bg-card p-5">
+        <div class="rounded-lg border border-border bg-card shadow-2xs p-5">
           <p class="text-xs uppercase text-muted-foreground">
             {{ t("owner.reports.inventory.retailValue") }}
           </p>
@@ -372,7 +374,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
         </div>
       </div>
 
-      <div class="rounded-lg border border-border bg-card p-5 space-y-3">
+      <div class="rounded-lg border border-border bg-card shadow-2xs p-5 space-y-3">
         <h2 class="font-semibold text-foreground">
           {{ t("owner.reports.inventory.alertsTitle") }}
         </h2>

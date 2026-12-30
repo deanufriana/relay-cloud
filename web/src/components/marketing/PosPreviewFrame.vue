@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
+import { BellRing, Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { formatIDR } from "@/lib/utils";
 
@@ -26,6 +26,13 @@ const mobileTab = ref<"catalog" | "cart" | "tender">("catalog");
 const cart = ref<Record<string, number>>({ "1": 2, "2": 1 });
 const tendered = ref(100000);
 const showReceipt = ref(false);
+const qrAlertAdded = ref(false);
+
+function acceptSampleQrOrder() {
+  addItem("3");
+  addItem("4");
+  qrAlertAdded.value = true;
+}
 
 const cartItems = computed(() =>
   catalog
@@ -108,38 +115,61 @@ function onKeydown(event: KeyboardEvent) {
         </span>
       </div>
 
-      <!-- Live Online/Offline Switch -->
-      <div
-        class="inline-flex items-center rounded-sm border border-border bg-background p-0.5 text-xs"
-      >
+      <!-- Live Online/Offline Switch & QR Alert -->
+      <div class="flex items-center gap-2">
         <button
+          v-if="mode === 'online'"
           type="button"
-          :aria-pressed="mode === 'online'"
+          :aria-label="t('marketing.posPreview.qrAlertAria')"
           :class="[
-            'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
-            mode === 'online'
-              ? 'bg-emerald-700 text-white'
-              : 'text-muted-foreground hover:text-foreground',
+            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+            qrAlertAdded
+              ? 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : 'border-primary/30 bg-primary-soft text-primary hover:bg-primary/15',
           ]"
-          @click="mode = 'online'"
+          @click="acceptSampleQrOrder"
         >
-          <Cloud class="h-3.5 w-3.5" />
-          {{ t("marketing.posPreview.onlineSync") }}
+          <BellRing class="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span class="hidden sm:inline">{{
+            qrAlertAdded
+              ? t("marketing.posPreview.qrAlertAdded")
+              : t("marketing.posPreview.qrAlert")
+          }}</span>
+          <span class="sm:hidden">QR +1</span>
         </button>
-        <button
-          type="button"
-          :aria-pressed="mode === 'offline'"
-          :class="[
-            'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
-            mode === 'offline'
-              ? 'bg-foreground text-background'
-              : 'text-muted-foreground hover:text-foreground',
-          ]"
-          @click="mode = 'offline'"
+
+        <div
+          class="inline-flex items-center rounded-sm border border-border bg-background p-0.5 text-xs"
         >
-          <HardDrive class="h-3.5 w-3.5" />
-          {{ t("marketing.posPreview.offlineMode") }}
-        </button>
+          <button
+            type="button"
+            :aria-pressed="mode === 'online'"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
+              mode === 'online'
+                ? 'bg-emerald-700 text-white'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="mode = 'online'"
+          >
+            <Cloud class="h-3.5 w-3.5" />
+            {{ t("marketing.posPreview.onlineSync") }}
+          </button>
+          <button
+            type="button"
+            :aria-pressed="mode === 'offline'"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors',
+              mode === 'offline'
+                ? 'bg-foreground text-background'
+                : 'text-muted-foreground hover:text-foreground',
+            ]"
+            @click="mode = 'offline'"
+          >
+            <HardDrive class="h-3.5 w-3.5" />
+            {{ t("marketing.posPreview.offlineMode") }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -367,7 +397,7 @@ function onKeydown(event: KeyboardEvent) {
           </div>
 
           <div class="receipt-mono space-y-1 text-[11px] text-foreground">
-            <p class="font-bold text-center">RELAY DEMO STORE</p>
+            <p class="font-bold text-center">TUNAIQUE DEMO STORE</p>
             <p class="text-center text-muted-foreground">{{ invoiceNo }}</p>
             <p class="border-t border-dashed border-border pt-2" />
             <div v-for="item in cartItems" :key="item.id" class="flex justify-between gap-2">

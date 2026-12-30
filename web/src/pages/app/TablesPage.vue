@@ -256,7 +256,7 @@ onMounted(load);
         <div
           v-for="table in tables"
           :key="table.id"
-          class="flex flex-col justify-between rounded-lg border border-border bg-card p-5"
+          class="flex flex-col justify-between rounded-lg border border-border bg-card shadow-2xs p-5"
         >
           <div>
             <div class="flex items-start justify-between gap-2">

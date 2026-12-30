@@ -7,6 +7,7 @@ import { routes } from "./router";
 import { useAuthStore } from "./stores/auth";
 import { useOpsAuthStore } from "./stores/opsAuth";
 import { initAnalytics } from "./lib/analytics";
+import { vReveal } from "./directives/reveal";
 import type { Role } from "./lib/types";
 
 export const createApp = ViteSSG(
@@ -25,6 +26,7 @@ export const createApp = ViteSSG(
     const i18n = createAppI18n("id");
     app.use(pinia);
     app.use(i18n);
+    app.directive("reveal", vReveal);
 
     // Keep i18n locale in sync with route prefix for both vite-ssg and client navigation.
     router.beforeEach((to) => {

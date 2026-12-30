@@ -171,7 +171,7 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     </Alert>
 
     <!-- Store & Invoice -->
-    <section class="rounded-lg border border-border bg-card p-6 space-y-4">
+    <section class="rounded-lg border border-border bg-card shadow-2xs p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
         {{ t("owner.settings.storeSection.title") }}
       </h2>
@@ -225,7 +225,7 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     </section>
 
     <!-- Tax & Rounding -->
-    <section class="rounded-lg border border-border bg-card p-6 space-y-4">
+    <section class="rounded-lg border border-border bg-card shadow-2xs p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
         {{ t("owner.settings.taxSection.title") }}
       </h2>
@@ -261,7 +261,7 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     </section>
 
     <!-- Receipt & Printer -->
-    <section class="rounded-lg border border-border bg-card p-6 space-y-4">
+    <section class="rounded-lg border border-border bg-card shadow-2xs p-6 space-y-4">
       <h2 class="font-semibold text-foreground border-b border-border pb-3">
         {{ t("owner.settings.receiptSection.title") }}
       </h2>
@@ -294,7 +294,7 @@ watch(() => auth.activeStoreId, loadSettings, { immediate: true });
     </section>
 
     <!-- QR Table Ordering & Custom Subdomain (Online Mode) -->
-    <section class="rounded-lg border border-border bg-card p-6 space-y-4">
+    <section class="rounded-lg border border-border bg-card shadow-2xs p-6 space-y-4">
       <div class="border-b border-border pb-3">
         <h2 class="font-semibold text-foreground">
           {{ t("owner.settings.tableOrderingSection.title") }}

@@ -73,9 +73,14 @@ useHead(() => ({
           </p>
         </div>
 
-        <Accordion :items="faqItems" />
+        <div v-reveal>
+          <Accordion :items="faqItems" />
+        </div>
 
-        <div class="rounded-xl border border-border bg-surface-subtle p-6 text-center space-y-3">
+        <div
+          v-reveal="80"
+          class="rounded-xl border border-border bg-surface-subtle p-6 text-center space-y-3"
+        >
           <h2 class="text-lg font-semibold text-foreground">
             {{ t("marketing.help.contactTitle") }}
           </h2>

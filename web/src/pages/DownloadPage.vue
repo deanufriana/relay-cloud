@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Download, Monitor, Laptop, AlertCircle } from "@lucide/vue";
+import { Download, Monitor, Laptop, Smartphone, AlertCircle } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Button from "@/components/ui/Button.vue";
 import InstallationGuide from "@/components/marketing/InstallationGuide.vue";
@@ -61,6 +61,15 @@ const platforms = computed(() => {
       subtitle: t("marketing.download.macosSubtitle"),
       icon: Laptop,
       url: findUrl(["darwin", "macos", "apple"]),
+      comingSoon: false,
+    },
+    {
+      id: "android",
+      name: "Android",
+      subtitle: t("marketing.download.androidSubtitle"),
+      icon: Smartphone,
+      url: null,
+      comingSoon: true,
     },
   ];
 });
@@ -98,25 +107,47 @@ const platforms = computed(() => {
           </p>
         </div>
 
-        <div class="mt-10 mx-auto max-w-2xl grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="mt-10 mx-auto max-w-3xl grid grid-cols-1 gap-4 md:grid-cols-3">
           <div
             v-for="platform in platforms"
             :key="platform.id"
-            class="rounded-xl border border-border bg-card p-6 flex flex-col justify-between gap-6 shadow-xs"
+            :class="[
+              'rounded-xl border p-6 flex flex-col justify-between gap-6 shadow-xs',
+              platform.comingSoon
+                ? 'border-dashed border-border bg-surface-subtle/60'
+                : 'border-border bg-card',
+            ]"
           >
             <div class="space-y-3">
-              <div
-                class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
-              >
-                <component :is="platform.icon" class="h-5 w-5" />
+              <div class="flex items-center justify-between gap-2">
+                <div
+                  class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+                >
+                  <component :is="platform.icon" class="h-5 w-5" />
+                </div>
+                <span
+                  v-if="platform.comingSoon"
+                  class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                >
+                  {{ t("marketing.download.comingSoonBadge") }}
+                </span>
               </div>
               <div>
                 <h2 class="text-lg font-semibold text-foreground">{{ platform.name }}</h2>
                 <p class="text-xs text-muted-foreground">{{ platform.subtitle }}</p>
+                <p
+                  v-if="platform.comingSoon"
+                  class="mt-2 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {{ t("marketing.download.androidNote") }}
+                </p>
               </div>
             </div>
 
-            <a v-if="platform.url && !loading" :href="platform.url" class="block">
+            <Button v-if="platform.comingSoon" variant="outline" class="w-full" disabled>
+              {{ t("marketing.download.comingSoonBtn") }}
+            </Button>
+            <a v-else-if="platform.url && !loading" :href="platform.url" class="block">
               <Button class="w-full">
                 <Download class="h-4 w-4" />
                 {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}

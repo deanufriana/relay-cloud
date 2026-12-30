@@ -174,7 +174,7 @@ watch(() => auth.activeStoreId, loadData, { immediate: true });
       {{ error }}
     </Alert>
 
-    <div class="rounded-lg border border-border bg-card overflow-hidden">
+    <div class="rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
       <table class="w-full text-sm">
         <thead
           class="border-b border-border bg-muted/40 text-left text-xs uppercase text-muted-foreground"

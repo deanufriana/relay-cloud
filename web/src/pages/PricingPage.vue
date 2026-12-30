@@ -252,18 +252,22 @@ function scrollToSlide(idx: number) {
         <!-- Plans: horizontal snap carousel on mobile, 3-column grid on desktop -->
         <div
           ref="carouselRef"
-          class="mt-8 -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:py-0"
+          class="mt-6 -mx-4 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto scroll-smooth px-[7.5vw] py-4 sm:px-[calc(50%-12rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:mt-10 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:py-0"
           @scroll.passive="onCarouselScroll"
         >
           <div
-            v-for="plan in allPlans"
+            v-for="(plan, idx) in allPlans"
             :key="plan.id"
             :class="[
-              'flex w-[85vw] max-w-sm shrink-0 snap-center flex-col rounded-2xl p-6 lg:w-auto lg:max-w-none lg:shrink xl:p-7',
+              'flex w-[85vw] max-w-sm shrink-0 snap-center flex-col rounded-2xl p-6 transition-all duration-300 ease-out motion-reduce:transition-none lg:w-auto lg:max-w-none lg:shrink lg:scale-100 lg:opacity-100 xl:p-7',
+              activeSlide === idx
+                ? 'scale-100 opacity-100'
+                : 'scale-[0.95] opacity-75 cursor-pointer lg:cursor-auto',
               plan.highlighted
                 ? 'border-2 border-primary bg-surface-elevated shadow-lg'
                 : 'border border-border bg-card shadow-xs',
             ]"
+            @click="activeSlide !== idx && scrollToSlide(idx)"
           >
             <!-- 1. Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -297,44 +301,56 @@ function scrollToSlide(idx: number) {
 
             <!-- 2. Price -->
             <div class="mt-5 min-h-[4.25rem]">
-              <div class="flex items-baseline gap-1.5">
-                <span
-                  class="font-mono text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap text-foreground"
-                >
-                  {{
-                    splitPrice(
-                      billingCycle === "annual" && plan.annualPriceLabel
-                        ? plan.annualPriceLabel
-                        : plan.priceLabel,
-                    ).amount
-                  }}
-                </span>
-                <span class="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                  {{
-                    splitPrice(
-                      billingCycle === "annual" && plan.annualPriceLabel
-                        ? plan.annualPriceLabel
-                        : plan.priceLabel,
-                    ).unit
-                  }}
-                </span>
-              </div>
-              <p
-                v-if="plan.annualSavingsLabel && billingCycle === 'annual'"
-                class="mt-2 inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+              <Transition
+                mode="out-in"
+                enter-active-class="transition-all duration-200 ease-out"
+                enter-from-class="opacity-0 translate-y-1"
+                enter-to-class="opacity-100 translate-y-0"
+                leave-active-class="transition-all duration-150 ease-in"
+                leave-from-class="opacity-100 translate-y-0"
+                leave-to-class="opacity-0 -translate-y-1"
               >
-                {{ plan.annualSavingsLabel }}
-              </p>
-              <p
-                v-else-if="plan.annualPriceLabel && plan.annualSavingsLabel"
-                class="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-              >
-                {{ t("marketing.pricing.annualPrefix") }} {{ plan.annualPriceLabel }} ·
-                {{ plan.annualSavingsLabel }}
-              </p>
-              <p v-else class="mt-1.5 text-xs text-muted-foreground">
-                {{ plan.billingNote }}
-              </p>
+                <div :key="`${plan.id}-${billingCycle}`">
+                  <div class="flex items-baseline gap-1.5">
+                    <span
+                      class="font-mono text-3xl font-bold tracking-tight tabular-nums whitespace-nowrap text-foreground"
+                    >
+                      {{
+                        splitPrice(
+                          billingCycle === "annual" && plan.annualPriceLabel
+                            ? plan.annualPriceLabel
+                            : plan.priceLabel,
+                        ).amount
+                      }}
+                    </span>
+                    <span class="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                      {{
+                        splitPrice(
+                          billingCycle === "annual" && plan.annualPriceLabel
+                            ? plan.annualPriceLabel
+                            : plan.priceLabel,
+                        ).unit
+                      }}
+                    </span>
+                  </div>
+                  <p
+                    v-if="plan.annualSavingsLabel && billingCycle === 'annual'"
+                    class="mt-2 inline-flex items-center rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                  >
+                    {{ plan.annualSavingsLabel }}
+                  </p>
+                  <p
+                    v-else-if="plan.annualPriceLabel && plan.annualSavingsLabel"
+                    class="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                  >
+                    {{ t("marketing.pricing.annualPrefix") }} {{ plan.annualPriceLabel }} ·
+                    {{ plan.annualSavingsLabel }}
+                  </p>
+                  <p v-else class="mt-1.5 text-xs text-muted-foreground">
+                    {{ plan.billingNote }}
+                  </p>
+                </div>
+              </Transition>
             </div>
 
             <!-- 3. CTA -->
@@ -374,7 +390,7 @@ function scrollToSlide(idx: number) {
         </div>
 
         <!-- Mobile Carousel Dots -->
-        <div class="mt-4 flex items-center justify-center gap-2 lg:hidden">
+        <div class="mt-3 flex items-center justify-center gap-2 lg:hidden">
           <button
             v-for="(plan, idx) in allPlans"
             :key="plan.id"
@@ -382,7 +398,7 @@ function scrollToSlide(idx: number) {
             :aria-label="t('marketing.pricing.slideAria', { name: plan.name })"
             :aria-current="activeSlide === idx ? 'true' : undefined"
             :class="[
-              'h-2 rounded-full transition-all',
+              'h-2 rounded-full transition-all duration-300 ease-out',
               activeSlide === idx ? 'w-6 bg-foreground' : 'w-2 bg-border hover:bg-muted-foreground',
             ]"
             @click="scrollToSlide(idx)"
@@ -406,6 +422,7 @@ function scrollToSlide(idx: number) {
 
         <!-- Upgrade Assurance Callout -->
         <div
+          v-reveal
           class="mt-10 mx-auto max-w-4xl rounded-xl border border-primary/20 bg-primary-soft p-5 flex items-start gap-3"
         >
           <Info class="h-5 w-5 shrink-0 text-primary mt-0.5" />
@@ -420,7 +437,7 @@ function scrollToSlide(idx: number) {
           <h2 class="text-2xl font-semibold tracking-tight text-foreground mb-6">
             {{ t("marketing.pricing.comparisonTitle") }}
           </h2>
-          <div class="overflow-x-auto rounded-xl border border-border bg-card">
+          <div v-reveal class="overflow-x-auto rounded-xl border border-border bg-card">
             <table class="w-full min-w-160 text-left text-sm">
               <thead
                 class="border-b border-border bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground"

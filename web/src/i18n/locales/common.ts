@@ -125,7 +125,7 @@ export const commonId = {
       "Tunaique adalah aplikasi kasir offline-first untuk Windows & macOS. Tetap jalan tanpa internet, dukung printer thermal 58/80mm, dan sinkron multi-cabang.",
     pricingTitle: "Harga & Paket",
     pricingDescription:
-      "Bandingkan paket Tunaique Beli Putus Offline dan langganan Cloud Multi-Cabang. Harga transparan, uji coba gratis 30 hari, tanpa kartu kredit.",
+      "Bandingkan paket Tunaique Gratis Offline (1 terminal) dan langganan Cloud Multi-Cabang. Harga transparan, uji coba gratis 30 hari, tanpa kartu kredit.",
     downloadTitle: "Unduh Aplikasi Kasir",
     downloadDescription:
       "Unduh aplikasi kasir Tunaique untuk Windows dan macOS. Coba gratis 30 hari, tetap jalan offline, mendukung printer thermal dan barcode scanner USB.",
