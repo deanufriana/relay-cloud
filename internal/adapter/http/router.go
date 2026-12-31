@@ -294,7 +294,7 @@ func New(d Deps) *gin.Engine {
 	// /activate has no payment check (super-admin only); owners use /redeem.
 	license.POST("/activate", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.Activate)
 	license.POST("/redeem", ownerOnly, maxBodyMiddleware(maxBody), hs.license.Redeem)
-	license.POST("/revoke", ownerOnly, hs.license.Revoke)
+	license.POST("/revoke", middleware.RequireSuperAdmin(), hs.license.Revoke)
 
 	// Super-admin only at the router layer (also checked in the usecase).
 	authed.POST("/license/keys", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
@@ -308,6 +308,7 @@ func New(d Deps) *gin.Engine {
 		billing.GET("/orders", adminOnly, hs.billing.ListOrders)
 		billing.POST("/orders/:orderCode/sync", adminOnly, hs.billing.SyncOrderStatus)
 		billing.POST("/checkout", ownerOnly, maxBodyMiddleware(maxBody), hs.billing.Checkout)
+		billing.POST("/checkout-all", ownerOnly, maxBodyMiddleware(maxBody), hs.billing.CheckoutAllBranches)
 	}
 
 	// reports (§9.10)

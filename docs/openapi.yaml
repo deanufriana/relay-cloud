@@ -2241,6 +2241,20 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /billing/checkout-all:
+    post:
+      tags: [License]
+      summary: Create a combined Midtrans Snap checkout order renewing all branches owned by the caller.
+      operationId: createBillingCheckoutAll
+      responses:
+        "201":
+          description: Created pending combined order with Snap token and redirect URL.
+          content:
+            application/json:
+              schema: { type: object }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /billing/webhook/midtrans:
     post:
       tags: [License]

@@ -92,7 +92,10 @@ var storeScopeDecl = map[string]struct {
 	"BillingRepo.SetSnap":            {scopeParam, 1, "params are (storeID, orderID)"},
 	"BillingRepo.MarkPaid":           {scopeNone, 0, "payment gateway webhooks mark order paid by unique orderCode after signature verification"},
 	"BillingRepo.UpdateStatus":       {scopeNone, 0, "payment gateway webhooks update order status by unique orderCode after signature verification"},
+	"BillingRepo.SetCreatedStore":    {scopeNone, 0, "payment gateway webhooks record provisioned branch id by unique orderCode after signature verification"},
 	"BillingRepo.ListByStore":        {scopeParam, 1, "parameter is the store id"},
+	"BillingRepo.CreateItem":         {scopeEntity, 1, "domain.BillingOrderItem carries its own StoreID"},
+	"BillingRepo.ListItems":          {scopeNone, 0, "order items are looked up by locked parent orderID inside billing webhook/tx"},
 
 	"ProductRepo.Create":             {scopeEntity, 1, "domain.Product carries its own StoreID"},
 	"ProductRepo.Get":                {scopeParam, 1, "params are (storeID, id)"},

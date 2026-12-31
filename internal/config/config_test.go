@@ -166,13 +166,11 @@ func validConfig() Config {
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
 	cfg.Storage.Driver = "local"
 	cfg.Billing = Billing{
-		Enabled:           true,
-		StarterMonthlyIDR: 99_000,
-		StarterAnnualIDR:  990_000,
-		ExtraSeatMonthIDR: 59_000,
-		ExtraSeatYearIDR:  590_000,
-		BranchMonthlyIDR:  249_000,
-		BranchAnnualIDR:   2_490_000,
+		Enabled:        true,
+		BaseMonthlyIDR: 99_000,
+		Tier2SeatIDR:   59_000,
+		Tier3SeatIDR:   39_000,
+		AnnualMonths:   10,
 	}
 	return cfg
 }

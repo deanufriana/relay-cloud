@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deploy api + web directly to a server via rsync + docker compose build (default),
+# Build api + web locally and stream images directly to the server via SSH (default),
 # or build & push images to GHCR with --ghcr.
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -30,8 +30,8 @@ usage: scripts/deploy.sh [options]
   -i, --key <path>           SSH private key
   -o, --owner <owner>        GHCR owner (default: .env, git origin, or local)
   -t, --tag <tag>            Image tag (default: latest; sha-<short> with --ghcr)
-      --platform <platform>  Docker platform (default: linux/amd64, --ghcr only)
-      --direct               Sync source and build directly on server (default)
+      --platform <platform>  Docker platform (default: linux/amd64)
+      --direct               Build locally and stream images via SSH (default)
       --ghcr                 Build & push to GHCR instead of direct deploy
       --also-latest          Also push :latest (--ghcr only)
       --skip-build           Deploy existing tag without building
@@ -113,10 +113,10 @@ fi
 API_IMAGE="ghcr.io/${GHCR_OWNER}/tunaique-cloud-api"
 WEB_IMAGE="ghcr.io/${GHCR_OWNER}/tunaique-cloud-web"
 
-echo "==> ${API_IMAGE}:${IMAGE_TAG} ($([ "$DIRECT" = true ] && echo direct || echo "$PLATFORM"))"
-echo "==> ${WEB_IMAGE}:${IMAGE_TAG} ($([ "$DIRECT" = true ] && echo direct || echo "$PLATFORM"))"
+echo "==> ${API_IMAGE}:${IMAGE_TAG} (${PLATFORM}, $([ "$DIRECT" = true ] && echo direct || echo ghcr))"
+echo "==> ${WEB_IMAGE}:${IMAGE_TAG} (${PLATFORM}, $([ "$DIRECT" = true ] && echo direct || echo ghcr))"
 
-if [ "$DIRECT" = false ] && [ "$SKIP_BUILD" = false ]; then
+if [ "$SKIP_BUILD" = false ]; then
   command -v docker >/dev/null 2>&1 || fail "docker is required"
   API_TAGS=(--tag "${API_IMAGE}:${IMAGE_TAG}")
   WEB_TAGS=(--tag "${WEB_IMAGE}:${IMAGE_TAG}")
@@ -125,10 +125,13 @@ if [ "$DIRECT" = false ] && [ "$SKIP_BUILD" = false ]; then
     WEB_TAGS+=(--tag "${WEB_IMAGE}:latest")
   fi
 
+  BUILD_OUTPUT=(--load)
+  [ "$DIRECT" = true ] || BUILD_OUTPUT=(--push)
+
   run docker buildx build --platform "$PLATFORM" -f ./Dockerfile \
-    --build-arg "VERSION=${IMAGE_TAG}" "${API_TAGS[@]}" --push .
+    --build-arg "VERSION=${IMAGE_TAG}" "${API_TAGS[@]}" "${BUILD_OUTPUT[@]}" .
   run docker buildx build --platform "$PLATFORM" -f ./web/Dockerfile \
-    --build-arg "VITE_GA_MEASUREMENT_ID=${VITE_GA_MEASUREMENT_ID}" "${WEB_TAGS[@]}" --push ./web
+    --build-arg "VITE_GA_MEASUREMENT_ID=${VITE_GA_MEASUREMENT_ID}" "${WEB_TAGS[@]}" "${BUILD_OUTPUT[@]}" ./web
 fi
 
 [ -n "$DEPLOY_HOST" ] || { echo "==> Done (GHCR push only)"; exit 0; }
@@ -138,28 +141,20 @@ SCP_OPTS=(-P "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)
 [ -z "$DEPLOY_KEY" ] || { SSH_OPTS+=(-i "$DEPLOY_KEY"); SCP_OPTS+=(-i "$DEPLOY_KEY"); }
 
 run ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "mkdir -p '${DEPLOY_DIR}/updates'"
+run scp "${SCP_OPTS[@]}" docker-compose.yml Caddyfile "${DEPLOY_HOST}:${DEPLOY_DIR}/"
 
 if [ "$DIRECT" = true ]; then
   if [ "$SKIP_BUILD" = false ]; then
-    command -v rsync >/dev/null 2>&1 || fail "rsync is required"
-    RSYNC_SSH="ssh -p ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new"
-    [ -z "$DEPLOY_KEY" ] || RSYNC_SSH+=" -i ${DEPLOY_KEY}"
-    run rsync -az --delete \
-      -e "$RSYNC_SSH" \
-      --exclude '.git' \
-      --exclude '.env' \
-      --exclude 'updates/' \
-      --exclude 'certs/' \
-      --exclude 'web/node_modules' \
-      --exclude 'web/dist' \
-      --exclude 'graphify-out' \
-      ./ "${DEPLOY_HOST}:${DEPLOY_DIR}/"
+    if [ "$DRY_RUN" = true ]; then
+      echo "[dry-run] docker save ${API_IMAGE}:${IMAGE_TAG} ${WEB_IMAGE}:${IMAGE_TAG} | gzip -1 | ssh ${SSH_OPTS[*]} ${DEPLOY_HOST} 'gunzip | docker load'"
+    else
+      docker save "${API_IMAGE}:${IMAGE_TAG}" "${WEB_IMAGE}:${IMAGE_TAG}" \
+        | gzip -1 \
+        | ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "gunzip | docker load"
+    fi
   fi
-  REMOTE_UP="docker compose up -d --build --remove-orphans"
-  [ "$SKIP_BUILD" = false ] || REMOTE_UP="docker compose up -d --no-build --remove-orphans"
+  REMOTE_UP="docker compose up -d --no-build --remove-orphans"
 else
-  run scp "${SCP_OPTS[@]}" docker-compose.yml Caddyfile "${DEPLOY_HOST}:${DEPLOY_DIR}/"
-
   if [ -n "${GHCR_TOKEN:-}" ]; then
     if [ "$DRY_RUN" = true ]; then
       echo "[dry-run] ssh ${SSH_OPTS[*]} ${DEPLOY_HOST} docker login ghcr.io -u ${GHCR_USER} --password-stdin"
@@ -175,7 +170,7 @@ REMOTE_CMD=$(cat <<EOF
 set -euo pipefail
 cd '${DEPLOY_DIR}'
 [ -f .env ] || { echo "deploy(remote): missing ${DEPLOY_DIR}/.env" >&2; exit 1; }
-export GHCR_OWNER='${GHCR_OWNER}' IMAGE_TAG='${IMAGE_TAG}' APP_VERSION='${IMAGE_TAG}' VITE_GA_MEASUREMENT_ID='${VITE_GA_MEASUREMENT_ID}'
+export GHCR_OWNER='${GHCR_OWNER}' IMAGE_TAG='${IMAGE_TAG}' APP_VERSION='${IMAGE_TAG}'
 ${REMOTE_UP}
 docker compose ps
 EOF

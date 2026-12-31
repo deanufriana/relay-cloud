@@ -359,5 +359,8 @@ type BillingRepo interface {
 	SetSnap(ctx context.Context, storeID, orderID uuid.UUID, snapToken, paymentURL string) (domain.BillingOrder, error)
 	MarkPaid(ctx context.Context, orderCode, providerRef, paymentType string, paidAt time.Time) (domain.BillingOrder, error)
 	UpdateStatus(ctx context.Context, orderCode string, status domain.BillingOrderStatus, providerRef, paymentType string) (domain.BillingOrder, error)
+	SetCreatedStore(ctx context.Context, orderCode string, createdStoreID uuid.UUID) (domain.BillingOrder, error)
 	ListByStore(ctx context.Context, storeID uuid.UUID, limit int) ([]domain.BillingOrder, error)
+	CreateItem(ctx context.Context, item domain.BillingOrderItem) (domain.BillingOrderItem, error)
+	ListItems(ctx context.Context, orderID uuid.UUID) ([]domain.BillingOrderItem, error)
 }

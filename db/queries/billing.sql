@@ -2,12 +2,14 @@
 INSERT INTO billing_orders (
   id, order_code, store_id, created_by_user_id,
   plan_code, cycle, months, device_seats, amount_idr,
-  status, provider, snap_token, payment_url
+  status, provider, snap_token, payment_url,
+  new_store_name, new_store_timezone, is_seat_addon
 )
 VALUES (
   $1, $2, $3, $4,
   $5, $6, $7, $8, $9,
-  $10, $11, $12, $13
+  $10, $11, $12, $13,
+  $14, $15, $16
 )
 RETURNING *;
 
@@ -45,8 +47,25 @@ WHERE order_code = sqlc.arg('order_code')
   AND (status <> 'paid' OR sqlc.arg('status')::text = 'refunded')
 RETURNING *;
 
+-- name: SetBillingOrderCreatedStore :one
+UPDATE billing_orders
+SET created_store_id = sqlc.arg('created_store_id'),
+    updated_at = now()
+WHERE order_code = sqlc.arg('order_code') AND created_store_id IS NULL
+RETURNING *;
+
 -- name: ListBillingOrdersByStore :many
 SELECT * FROM billing_orders
 WHERE store_id = $1
 ORDER BY created_at DESC
 LIMIT $2;
+
+-- name: CreateBillingOrderItem :one
+INSERT INTO billing_order_items (id, order_id, store_id, device_seats, amount_idr)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: ListBillingOrderItemsByOrder :many
+SELECT * FROM billing_order_items
+WHERE order_id = $1
+ORDER BY created_at ASC, id ASC;

@@ -304,14 +304,18 @@ func (e *licenceEnv) liveLicenceCount(t *testing.T) int {
 	return 1
 }
 
-// Revocation ends the licence, is audited, and is the owner's decision.
+// Revocation ends the licence, is audited, and is super-admin only.
 func TestLicenseRevokeEndsItAndAudits(t *testing.T) {
 	e := newLicenceEnv(t)
 	if status, body := e.status(t, e.ownerToken, e.device()); status != http.StatusOK {
 		t.Fatalf("seed = %d: %v", status, body)
 	}
 
-	status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/revoke", e.ownerToken, e.device(), nil)
+	if status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/revoke", e.ownerToken, e.device(), nil); status != http.StatusForbidden {
+		t.Fatalf("owner revoke = %d, want 403: %v", status, body)
+	}
+
+	status, body := e.h.doInStore(http.MethodPost, "/api/v1/license/revoke", e.adminToken, e.storeID, nil)
 	if status != http.StatusOK {
 		t.Fatalf("revoke = %d: %v", status, body)
 	}
@@ -337,10 +341,10 @@ func TestLicenseRevokeEndsItAndAudits(t *testing.T) {
 // trial: registration creates it in the same transaction.)
 func TestLicenseRevokeWithoutALicenceIsNotFound(t *testing.T) {
 	e := newLicenceEnv(t)
-	if status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/revoke", e.ownerToken, e.device(), nil); status != http.StatusOK {
+	if status, body := e.h.doInStore(http.MethodPost, "/api/v1/license/revoke", e.adminToken, e.storeID, nil); status != http.StatusOK {
 		t.Fatalf("first revoke = %d: %v", status, body)
 	}
-	status, body := e.doDevice(t, http.MethodPost, "/api/v1/license/revoke", e.ownerToken, e.device(), nil)
+	status, body := e.h.doInStore(http.MethodPost, "/api/v1/license/revoke", e.adminToken, e.storeID, nil)
 	if status != http.StatusNotFound {
 		t.Errorf("second revoke = %d, want 404: %v", status, body)
 	}

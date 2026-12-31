@@ -15,30 +15,35 @@ const createBillingOrder = `-- name: CreateBillingOrder :one
 INSERT INTO billing_orders (
   id, order_code, store_id, created_by_user_id,
   plan_code, cycle, months, device_seats, amount_idr,
-  status, provider, snap_token, payment_url
+  status, provider, snap_token, payment_url,
+  new_store_name, new_store_timezone, is_seat_addon
 )
 VALUES (
   $1, $2, $3, $4,
   $5, $6, $7, $8, $9,
-  $10, $11, $12, $13
+  $10, $11, $12, $13,
+  $14, $15, $16
 )
-RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at
+RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
 `
 
 type CreateBillingOrderParams struct {
-	ID              pgtype.UUID
-	OrderCode       string
-	StoreID         pgtype.UUID
-	CreatedByUserID pgtype.UUID
-	PlanCode        string
-	Cycle           string
-	Months          int32
-	DeviceSeats     int32
-	AmountIdr       int64
-	Status          string
-	Provider        string
-	SnapToken       string
-	PaymentUrl      string
+	ID               pgtype.UUID
+	OrderCode        string
+	StoreID          pgtype.UUID
+	CreatedByUserID  pgtype.UUID
+	PlanCode         string
+	Cycle            string
+	Months           int32
+	DeviceSeats      int32
+	AmountIdr        int64
+	Status           string
+	Provider         string
+	SnapToken        string
+	PaymentUrl       string
+	NewStoreName     pgtype.Text
+	NewStoreTimezone pgtype.Text
+	IsSeatAddon      bool
 }
 
 func (q *Queries) CreateBillingOrder(ctx context.Context, arg CreateBillingOrderParams) (BillingOrder, error) {
@@ -56,6 +61,9 @@ func (q *Queries) CreateBillingOrder(ctx context.Context, arg CreateBillingOrder
 		arg.Provider,
 		arg.SnapToken,
 		arg.PaymentUrl,
+		arg.NewStoreName,
+		arg.NewStoreTimezone,
+		arg.IsSeatAddon,
 	)
 	var i BillingOrder
 	err := row.Scan(
@@ -77,12 +85,50 @@ func (q *Queries) CreateBillingOrder(ctx context.Context, arg CreateBillingOrder
 		&i.PaidAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
+	)
+	return i, err
+}
+
+const createBillingOrderItem = `-- name: CreateBillingOrderItem :one
+INSERT INTO billing_order_items (id, order_id, store_id, device_seats, amount_idr)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, order_id, store_id, device_seats, amount_idr, created_at
+`
+
+type CreateBillingOrderItemParams struct {
+	ID          pgtype.UUID
+	OrderID     pgtype.UUID
+	StoreID     pgtype.UUID
+	DeviceSeats int32
+	AmountIdr   int64
+}
+
+func (q *Queries) CreateBillingOrderItem(ctx context.Context, arg CreateBillingOrderItemParams) (BillingOrderItem, error) {
+	row := q.db.QueryRow(ctx, createBillingOrderItem,
+		arg.ID,
+		arg.OrderID,
+		arg.StoreID,
+		arg.DeviceSeats,
+		arg.AmountIdr,
+	)
+	var i BillingOrderItem
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.StoreID,
+		&i.DeviceSeats,
+		&i.AmountIdr,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getBillingOrderByCodeForUpdate = `-- name: GetBillingOrderByCodeForUpdate :one
-SELECT id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at FROM billing_orders
+SELECT id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon FROM billing_orders
 WHERE order_code = $1
 LIMIT 1
 FOR UPDATE
@@ -110,12 +156,49 @@ func (q *Queries) GetBillingOrderByCodeForUpdate(ctx context.Context, orderCode 
 		&i.PaidAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
 	)
 	return i, err
 }
 
+const listBillingOrderItemsByOrder = `-- name: ListBillingOrderItemsByOrder :many
+SELECT id, order_id, store_id, device_seats, amount_idr, created_at FROM billing_order_items
+WHERE order_id = $1
+ORDER BY created_at ASC, id ASC
+`
+
+func (q *Queries) ListBillingOrderItemsByOrder(ctx context.Context, orderID pgtype.UUID) ([]BillingOrderItem, error) {
+	rows, err := q.db.Query(ctx, listBillingOrderItemsByOrder, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BillingOrderItem{}
+	for rows.Next() {
+		var i BillingOrderItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StoreID,
+			&i.DeviceSeats,
+			&i.AmountIdr,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBillingOrdersByStore = `-- name: ListBillingOrdersByStore :many
-SELECT id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at FROM billing_orders
+SELECT id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon FROM billing_orders
 WHERE store_id = $1
 ORDER BY created_at DESC
 LIMIT $2
@@ -154,6 +237,10 @@ func (q *Queries) ListBillingOrdersByStore(ctx context.Context, arg ListBillingO
 			&i.PaidAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NewStoreName,
+			&i.NewStoreTimezone,
+			&i.CreatedStoreID,
+			&i.IsSeatAddon,
 		); err != nil {
 			return nil, err
 		}
@@ -173,7 +260,7 @@ SET status = 'paid',
     paid_at = $3,
     updated_at = now()
 WHERE order_code = $4 AND status <> 'paid'
-RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at
+RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
 `
 
 type MarkBillingOrderPaidParams struct {
@@ -210,6 +297,53 @@ func (q *Queries) MarkBillingOrderPaid(ctx context.Context, arg MarkBillingOrder
 		&i.PaidAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
+	)
+	return i, err
+}
+
+const setBillingOrderCreatedStore = `-- name: SetBillingOrderCreatedStore :one
+UPDATE billing_orders
+SET created_store_id = $1,
+    updated_at = now()
+WHERE order_code = $2 AND created_store_id IS NULL
+RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
+`
+
+type SetBillingOrderCreatedStoreParams struct {
+	CreatedStoreID pgtype.UUID
+	OrderCode      string
+}
+
+func (q *Queries) SetBillingOrderCreatedStore(ctx context.Context, arg SetBillingOrderCreatedStoreParams) (BillingOrder, error) {
+	row := q.db.QueryRow(ctx, setBillingOrderCreatedStore, arg.CreatedStoreID, arg.OrderCode)
+	var i BillingOrder
+	err := row.Scan(
+		&i.ID,
+		&i.OrderCode,
+		&i.StoreID,
+		&i.CreatedByUserID,
+		&i.PlanCode,
+		&i.Cycle,
+		&i.Months,
+		&i.DeviceSeats,
+		&i.AmountIdr,
+		&i.Status,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.PaymentType,
+		&i.SnapToken,
+		&i.PaymentUrl,
+		&i.PaidAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
 	)
 	return i, err
 }
@@ -220,7 +354,7 @@ SET snap_token = $1,
     payment_url = $2,
     updated_at = now()
 WHERE store_id = $3 AND id = $4
-RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at
+RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
 `
 
 type SetBillingOrderSnapParams struct {
@@ -257,6 +391,10 @@ func (q *Queries) SetBillingOrderSnap(ctx context.Context, arg SetBillingOrderSn
 		&i.PaidAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
 	)
 	return i, err
 }
@@ -269,7 +407,7 @@ SET status = $1,
     updated_at = now()
 WHERE order_code = $4
   AND (status <> 'paid' OR $1::text = 'refunded')
-RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at
+RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
 `
 
 type UpdateBillingOrderStatusParams struct {
@@ -306,6 +444,10 @@ func (q *Queries) UpdateBillingOrderStatus(ctx context.Context, arg UpdateBillin
 		&i.PaidAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NewStoreName,
+		&i.NewStoreTimezone,
+		&i.CreatedStoreID,
+		&i.IsSeatAddon,
 	)
 	return i, err
 }

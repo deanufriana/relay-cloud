@@ -30,82 +30,99 @@ const (
 	BillingStatusRefunded BillingOrderStatus = "refunded"
 )
 
-// Default server-side IDR pricing catalog matching web marketing.ts.
+// Default server-side IDR progressive pricing catalog.
 // Never trust prices sent by the client.
+//   - 1–2 terminals: BaseMonthlyIDR (99.000/mo)
+//   - 3rd terminal: +Tier2SeatIDR (59.000/mo)
+//   - 4th+ terminal: +Tier3SeatIDR (39.000/mo each)
+//   - Annual: monthly * AnnualMonths (default 10 = save 2 months)
 const (
-	StarterBaseSeats       = 2
-	StarterMonthlyIDR      = 99_000
-	StarterAnnualIDR       = 990_000
-	StarterExtraSeatMonth  = 59_000
-	StarterExtraSeatAnnual = 590_000
-
-	BranchBaseSeats  = 5
-	BranchMonthlyIDR = 249_000
-	BranchAnnualIDR  = 2_490_000
+	StarterBaseSeats    = 2
+	DefaultBaseMonthly  = 99_000
+	DefaultTier2SeatIDR = 59_000
+	DefaultTier3SeatIDR = 39_000
+	DefaultAnnualMonths = 10
 )
 
 type BillingPricing struct {
-	StarterMonthlyIDR int64
-	StarterAnnualIDR  int64
-	ExtraSeatMonthIDR int64
-	ExtraSeatYearIDR  int64
-	BranchMonthlyIDR  int64
-	BranchAnnualIDR   int64
+	BaseMonthlyIDR int64
+	Tier2SeatIDR   int64
+	Tier3SeatIDR   int64
+	AnnualMonths   int
 }
 
 func DefaultBillingPricing() BillingPricing {
 	return BillingPricing{
-		StarterMonthlyIDR: StarterMonthlyIDR,
-		StarterAnnualIDR:  StarterAnnualIDR,
-		ExtraSeatMonthIDR: StarterExtraSeatMonth,
-		ExtraSeatYearIDR:  StarterExtraSeatAnnual,
-		BranchMonthlyIDR:  BranchMonthlyIDR,
-		BranchAnnualIDR:   BranchAnnualIDR,
+		BaseMonthlyIDR: DefaultBaseMonthly,
+		Tier2SeatIDR:   DefaultTier2SeatIDR,
+		Tier3SeatIDR:   DefaultTier3SeatIDR,
+		AnnualMonths:   DefaultAnnualMonths,
 	}
 }
 
 func (p BillingPricing) WithDefaults() BillingPricing {
 	def := DefaultBillingPricing()
-	if p.StarterMonthlyIDR <= 0 {
-		p.StarterMonthlyIDR = def.StarterMonthlyIDR
+	if p.BaseMonthlyIDR <= 0 {
+		p.BaseMonthlyIDR = def.BaseMonthlyIDR
 	}
-	if p.StarterAnnualIDR <= 0 {
-		p.StarterAnnualIDR = def.StarterAnnualIDR
+	if p.Tier2SeatIDR <= 0 {
+		p.Tier2SeatIDR = def.Tier2SeatIDR
 	}
-	if p.ExtraSeatMonthIDR <= 0 {
-		p.ExtraSeatMonthIDR = def.ExtraSeatMonthIDR
+	if p.Tier3SeatIDR <= 0 {
+		p.Tier3SeatIDR = def.Tier3SeatIDR
 	}
-	if p.ExtraSeatYearIDR <= 0 {
-		p.ExtraSeatYearIDR = def.ExtraSeatYearIDR
-	}
-	if p.BranchMonthlyIDR <= 0 {
-		p.BranchMonthlyIDR = def.BranchMonthlyIDR
-	}
-	if p.BranchAnnualIDR <= 0 {
-		p.BranchAnnualIDR = def.BranchAnnualIDR
+	if p.AnnualMonths <= 0 || p.AnnualMonths > 12 {
+		p.AnnualMonths = def.AnnualMonths
 	}
 	return p
 }
 
+// MonthlyTotal returns the monthly IDR price for extraSeats beyond StarterBaseSeats (2).
+func (p BillingPricing) MonthlyTotal(extraSeats int) int64 {
+	p = p.WithDefaults()
+	total := p.BaseMonthlyIDR
+	if extraSeats >= 1 {
+		total += p.Tier2SeatIDR
+	}
+	if extraSeats >= 2 {
+		total += int64(extraSeats-1) * p.Tier3SeatIDR
+	}
+	return total
+}
+
 type BillingOrder struct {
-	ID              uuid.UUID
-	OrderCode       string
-	StoreID         uuid.UUID
-	CreatedByUserID uuid.UUID
-	PlanCode        BillingPlanCode
-	Cycle           BillingCycle
-	Months          int
-	DeviceSeats     int
-	AmountIDR       int64
-	Status          BillingOrderStatus
-	Provider        string
-	ProviderRef     string
-	PaymentType     string
-	SnapToken       string
-	PaymentURL      string
-	PaidAt          *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID               uuid.UUID
+	OrderCode        string
+	StoreID          uuid.UUID
+	CreatedByUserID  uuid.UUID
+	PlanCode         BillingPlanCode
+	Cycle            BillingCycle
+	Months           int
+	DeviceSeats      int
+	AmountIDR        int64
+	Status           BillingOrderStatus
+	Provider         string
+	ProviderRef      string
+	PaymentType      string
+	SnapToken        string
+	PaymentURL       string
+	NewStoreName     string
+	NewStoreTimezone string
+	CreatedStoreID   *uuid.UUID
+	IsSeatAddon      bool
+	PaidAt           *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// BillingOrderItem represents one branch included in a combined multi-branch renewal order.
+type BillingOrderItem struct {
+	ID          uuid.UUID
+	OrderID     uuid.UUID
+	StoreID     uuid.UUID
+	DeviceSeats int
+	AmountIDR   int64
+	CreatedAt   time.Time
 }
 
 type BillingQuote struct {
@@ -141,37 +158,51 @@ func QuoteBillingWithPricing(pricing BillingPricing, planCode BillingPlanCode, c
 			FieldError{Field: "cycle", Message: "must be monthly or annual"})
 	}
 
-	switch planCode {
-	case BillingPlanStarter:
-		base := p.StarterMonthlyIDR
-		extraUnit := p.ExtraSeatMonthIDR
-		if cycle == BillingCycleAnnual {
-			base = p.StarterAnnualIDR
-			extraUnit = p.ExtraSeatYearIDR
-		}
-		return BillingQuote{
-			PlanCode:    planCode,
-			Cycle:       cycle,
-			Months:      months,
-			DeviceSeats: StarterBaseSeats + extraSeats,
-			AmountIDR:   base + int64(extraSeats)*extraUnit,
-		}, nil
-	case BillingPlanBranch:
-		base := p.BranchMonthlyIDR
-		extraUnit := p.ExtraSeatMonthIDR
-		if cycle == BillingCycleAnnual {
-			base = p.BranchAnnualIDR
-			extraUnit = p.ExtraSeatYearIDR
-		}
-		return BillingQuote{
-			PlanCode:    planCode,
-			Cycle:       cycle,
-			Months:      months,
-			DeviceSeats: BranchBaseSeats + extraSeats,
-			AmountIDR:   base + int64(extraSeats)*extraUnit,
-		}, nil
-	default:
+	if planCode != BillingPlanStarter {
 		return BillingQuote{}, NewValidation("invalid plan code",
-			FieldError{Field: "planCode", Message: fmt.Sprintf("must be %s or %s", BillingPlanStarter, BillingPlanBranch)})
+			FieldError{Field: "planCode", Message: fmt.Sprintf("must be %s", BillingPlanStarter)})
 	}
+
+	amount := p.MonthlyTotal(extraSeats)
+	if cycle == BillingCycleAnnual {
+		amount *= int64(p.AnnualMonths)
+	}
+	return BillingQuote{
+		PlanCode:    BillingPlanStarter,
+		Cycle:       cycle,
+		Months:      months,
+		DeviceSeats: StarterBaseSeats + extraSeats,
+		AmountIDR:   amount,
+	}, nil
+}
+
+// QuoteSeatAddonWithPricing computes the marginal IDR charge to add addSeats terminals
+// for the remaining duration of an active online license (never re-charging the base plan).
+// DeviceSeats in the returned quote is the delta (addSeats) to add on payment.
+func QuoteSeatAddonWithPricing(pricing BillingPricing, currentSeats, addSeats, remainingDays int) (BillingQuote, error) {
+	p := pricing.WithDefaults()
+	if addSeats < 1 || addSeats > 50 {
+		return BillingQuote{}, NewValidation("extraSeats out of range",
+			FieldError{Field: "extraSeats", Message: "must be between 1 and 50 for seat add-on"})
+	}
+	if remainingDays < 1 {
+		return BillingQuote{}, NewValidation("license expired",
+			FieldError{Field: "expiresAt", Message: "active unexpired license is required"})
+	}
+	remainingMonths := max(1, (remainingDays+30)/31)
+	billableMonths := (remainingMonths/12)*p.AnnualMonths + min(remainingMonths%12, p.AnnualMonths)
+	cycle := BillingCycleMonthly
+	if remainingMonths >= 12 {
+		cycle = BillingCycleAnnual
+	}
+	currentExtra := max(0, currentSeats-StarterBaseSeats)
+	newExtra := currentExtra + addSeats
+	monthlyDelta := p.MonthlyTotal(newExtra) - p.MonthlyTotal(currentExtra)
+	return BillingQuote{
+		PlanCode:    BillingPlanStarter,
+		Cycle:       cycle,
+		Months:      remainingMonths,
+		DeviceSeats: addSeats,
+		AmountIDR:   monthlyDelta * int64(billableMonths),
+	}, nil
 }

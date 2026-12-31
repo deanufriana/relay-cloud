@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -32,6 +33,52 @@ func (f fakeSnap) GetTransactionStatus(_ context.Context, _ string) (midtrans.St
 type fakeBillingRepo struct {
 	repository.BillingRepo
 	orders map[string]domain.BillingOrder
+	items  map[uuid.UUID][]domain.BillingOrderItem
+}
+
+func (f *fakeBillingRepo) Create(_ context.Context, o domain.BillingOrder) (domain.BillingOrder, error) {
+	if f.orders == nil {
+		f.orders = map[string]domain.BillingOrder{}
+	}
+	f.orders[o.OrderCode] = o
+	return o, nil
+}
+
+func (f *fakeBillingRepo) SetSnap(_ context.Context, _, _ uuid.UUID, snapToken, paymentURL string) (domain.BillingOrder, error) {
+	for code, o := range f.orders {
+		if o.SnapToken == "" {
+			o.SnapToken = snapToken
+			o.PaymentURL = paymentURL
+			f.orders[code] = o
+			return o, nil
+		}
+	}
+	return domain.BillingOrder{}, domain.ErrNotFound
+}
+
+func (f *fakeBillingRepo) SetCreatedStore(_ context.Context, orderCode string, createdStoreID uuid.UUID) (domain.BillingOrder, error) {
+	o, ok := f.orders[orderCode]
+	if !ok {
+		return domain.BillingOrder{}, domain.ErrNotFound
+	}
+	o.CreatedStoreID = &createdStoreID
+	f.orders[orderCode] = o
+	return o, nil
+}
+
+func (f *fakeBillingRepo) CreateItem(_ context.Context, item domain.BillingOrderItem) (domain.BillingOrderItem, error) {
+	if f.items == nil {
+		f.items = map[uuid.UUID][]domain.BillingOrderItem{}
+	}
+	f.items[item.OrderID] = append(f.items[item.OrderID], item)
+	return item, nil
+}
+
+func (f *fakeBillingRepo) ListItems(_ context.Context, orderID uuid.UUID) ([]domain.BillingOrderItem, error) {
+	if f.items == nil {
+		return nil, nil
+	}
+	return f.items[orderID], nil
 }
 
 func (f *fakeBillingRepo) GetByCodeForUpdate(_ context.Context, orderCode string) (domain.BillingOrder, error) {
@@ -74,14 +121,26 @@ func (f *fakeBillingRepo) UpdateStatus(_ context.Context, orderCode string, stat
 type fakeLicenseRepo struct {
 	repository.LicenseRepo
 	lic      *domain.License
+	byStore  map[uuid.UUID]domain.License
 	renewCnt int
 }
 
-func (f *fakeLicenseRepo) GetLiveForUpdate(_ context.Context, _ uuid.UUID) (domain.License, error) {
+func (f *fakeLicenseRepo) GetLive(_ context.Context, storeID uuid.UUID) (domain.License, error) {
+	if f.byStore != nil {
+		l, ok := f.byStore[storeID]
+		if !ok {
+			return domain.License{}, domain.ErrNotFound
+		}
+		return l, nil
+	}
 	if f.lic == nil {
 		return domain.License{}, domain.ErrNotFound
 	}
 	return *f.lic, nil
+}
+
+func (f *fakeLicenseRepo) GetLiveForUpdate(ctx context.Context, storeID uuid.UUID) (domain.License, error) {
+	return f.GetLive(ctx, storeID)
 }
 
 func (f *fakeLicenseRepo) Renew(_ context.Context, storeID uuid.UUID, plan domain.Plan, mode domain.LicenseMode, seats int, expiresAt *time.Time) (domain.License, error) {
@@ -93,14 +152,22 @@ func (f *fakeLicenseRepo) Renew(_ context.Context, storeID uuid.UUID, plan domai
 		DeviceSeats: seats,
 		ExpiresAt:   expiresAt,
 	}
-	f.lic = &l
+	if f.byStore != nil {
+		f.byStore[storeID] = l
+	} else {
+		f.lic = &l
+	}
 	return l, nil
 }
 
 func (f *fakeLicenseRepo) Create(_ context.Context, l domain.License) (domain.License, error) {
 	f.renewCnt++
 	cp := l
-	f.lic = &cp
+	if f.byStore != nil {
+		f.byStore[l.StoreID] = cp
+	} else {
+		f.lic = &cp
+	}
 	return l, nil
 }
 
@@ -165,39 +232,98 @@ func TestParseMidtransGrossAmount(t *testing.T) {
 }
 
 func TestQuoteBilling(t *testing.T) {
-	q, err := domain.QuoteBilling(domain.BillingPlanStarter, domain.BillingCycleMonthly, 1)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	cases := []struct {
+		extraSeats int
+		cycle      domain.BillingCycle
+		wantSeats  int
+		wantMonths int
+		wantAmount int64
+	}{
+		{0, domain.BillingCycleMonthly, 2, 1, 99_000},
+		{1, domain.BillingCycleMonthly, 3, 1, 158_000},
+		{2, domain.BillingCycleMonthly, 4, 1, 197_000},
+		{3, domain.BillingCycleMonthly, 5, 1, 236_000},
+		{0, domain.BillingCycleAnnual, 2, 12, 990_000},
+		{1, domain.BillingCycleAnnual, 3, 12, 1_580_000},
+		{3, domain.BillingCycleAnnual, 5, 12, 2_360_000},
 	}
-	if q.AmountIDR != 158_000 || q.Months != 1 || q.DeviceSeats != 3 {
-		t.Fatalf("unexpected quote: %+v", q)
-	}
-
-	q, err = domain.QuoteBilling(domain.BillingPlanBranch, domain.BillingCycleAnnual, 0)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if q.AmountIDR != 2_490_000 || q.Months != 12 || q.DeviceSeats != 5 {
-		t.Fatalf("unexpected quote: %+v", q)
+	for _, tc := range cases {
+		q, err := domain.QuoteBilling(domain.BillingPlanStarter, tc.cycle, tc.extraSeats)
+		if err != nil {
+			t.Fatalf("extra=%d cycle=%s unexpected error: %v", tc.extraSeats, tc.cycle, err)
+		}
+		if q.AmountIDR != tc.wantAmount || q.Months != tc.wantMonths || q.DeviceSeats != tc.wantSeats {
+			t.Fatalf("extra=%d cycle=%s got %+v, want amount=%d months=%d seats=%d",
+				tc.extraSeats, tc.cycle, q, tc.wantAmount, tc.wantMonths, tc.wantSeats)
+		}
 	}
 
 	if _, err := domain.QuoteBilling("unknown", domain.BillingCycleMonthly, 0); err == nil {
 		t.Fatal("expected invalid planCode error")
+	}
+	if _, err := domain.QuoteBilling(domain.BillingPlanBranch, domain.BillingCycleMonthly, 0); err == nil {
+		t.Fatal("expected deprecated branch planCode error")
 	}
 	if _, err := domain.QuoteBilling(domain.BillingPlanStarter, "weekly", 0); err == nil {
 		t.Fatal("expected invalid cycle error")
 	}
 
 	custom := domain.BillingPricing{
-		StarterMonthlyIDR: 120_000,
-		ExtraSeatMonthIDR: 50_000,
+		BaseMonthlyIDR: 120_000,
+		Tier2SeatIDR:   50_000,
+		Tier3SeatIDR:   30_000,
+		AnnualMonths:   11,
 	}
-	q, err = domain.QuoteBillingWithPricing(custom, domain.BillingPlanStarter, domain.BillingCycleMonthly, 2)
+	q, err := domain.QuoteBillingWithPricing(custom, domain.BillingPlanStarter, domain.BillingCycleMonthly, 3)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if q.AmountIDR != 220_000 || q.DeviceSeats != 4 {
+	// 120k + 50k + 2*30k = 230k for 5 seats
+	if q.AmountIDR != 230_000 || q.DeviceSeats != 5 {
 		t.Fatalf("unexpected custom quote: %+v", q)
+	}
+	qa, err := domain.QuoteBillingWithPricing(custom, domain.BillingPlanStarter, domain.BillingCycleAnnual, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// (120k + 50k) * 11 = 1_870_000
+	if qa.AmountIDR != 1_870_000 || qa.Months != 12 {
+		t.Fatalf("unexpected custom annual quote: %+v", qa)
+	}
+}
+
+func TestQuoteSeatAddon(t *testing.T) {
+	p := domain.DefaultBillingPricing()
+	cases := []struct {
+		currentSeats  int
+		addSeats      int
+		remainingDays int
+		wantDelta     int
+		wantMonths    int
+		wantAmount    int64
+	}{
+		{2, 1, 15, 1, 1, 59_000},    // 1 month left -> 3rd terminal only
+		{2, 2, 30, 2, 1, 98_000},    // 1 month left -> 3rd (59k) + 4th (39k)
+		{5, 1, 60, 1, 2, 78_000},    // 2 months left -> 6th terminal * 2
+		{5, 2, 31, 2, 1, 78_000},    // 31 days = 1 month -> 6th + 7th
+		{5, 1, 365, 1, 12, 390_000}, // 12 months left -> capped at AnnualMonths (10)
+		{2, 1, 330, 1, 11, 590_000}, // 11 months left -> capped at AnnualMonths (10)
+	}
+	for _, tc := range cases {
+		q, err := domain.QuoteSeatAddonWithPricing(p, tc.currentSeats, tc.addSeats, tc.remainingDays)
+		if err != nil {
+			t.Fatalf("current=%d add=%d days=%d unexpected error: %v", tc.currentSeats, tc.addSeats, tc.remainingDays, err)
+		}
+		if q.AmountIDR != tc.wantAmount || q.DeviceSeats != tc.wantDelta || q.Months != tc.wantMonths {
+			t.Fatalf("current=%d add=%d days=%d got %+v, want amount=%d delta=%d months=%d",
+				tc.currentSeats, tc.addSeats, tc.remainingDays, q, tc.wantAmount, tc.wantDelta, tc.wantMonths)
+		}
+	}
+	if _, err := domain.QuoteSeatAddonWithPricing(p, 5, 0, 30); err == nil {
+		t.Fatal("expected error for addSeats=0")
+	}
+	if _, err := domain.QuoteSeatAddonWithPricing(p, 5, 1, 0); err == nil {
+		t.Fatal("expected error for remainingDays=0")
 	}
 }
 
@@ -395,4 +521,336 @@ func TestSyncOrderStatusFlows(t *testing.T) {
 			t.Fatalf("expected licence activated until %v, got renewCnt=%d lic=%+v", wantExpiry, lRepo.renewCnt, lRepo.lic)
 		}
 	})
+}
+
+type fakeBillingStoreRepo struct {
+	repository.StoreRepo
+	stores  map[uuid.UUID]domain.Store
+	forUser []domain.StoreWithRole
+	created []domain.Store
+}
+
+func (f *fakeBillingStoreRepo) Get(_ context.Context, id uuid.UUID) (domain.Store, error) {
+	st, ok := f.stores[id]
+	if !ok {
+		return domain.Store{}, domain.ErrNotFound
+	}
+	return st, nil
+}
+
+func (f *fakeBillingStoreRepo) ListForUser(_ context.Context, _ uuid.UUID) ([]domain.StoreWithRole, error) {
+	return f.forUser, nil
+}
+
+func (f *fakeBillingStoreRepo) Create(_ context.Context, st domain.Store) (domain.Store, error) {
+	if f.stores == nil {
+		f.stores = map[uuid.UUID]domain.Store{}
+	}
+	f.stores[st.ID] = st
+	f.created = append(f.created, st)
+	return st, nil
+}
+
+type fakeBillingUserRepo struct {
+	repository.UserRepo
+	user domain.User
+}
+
+func (f *fakeBillingUserRepo) Get(_ context.Context, _ uuid.UUID) (domain.User, error) {
+	return f.user, nil
+}
+
+type fakeBillingMemberRepo struct {
+	repository.MemberRepo
+	created []domain.StoreMember
+}
+
+func (f *fakeBillingMemberRepo) Create(_ context.Context, m domain.StoreMember) (domain.StoreMember, error) {
+	f.created = append(f.created, m)
+	return m, nil
+}
+
+type fakeBillingCatalogRepo struct {
+	repository.CatalogueRepo
+}
+
+func (f *fakeBillingCatalogRepo) CreateCategory(_ context.Context, _, _ uuid.UUID, _, _ string) error {
+	return nil
+}
+func (f *fakeBillingCatalogRepo) CreateUnit(_ context.Context, _, _ uuid.UUID, _ string) error {
+	return nil
+}
+func (f *fakeBillingCatalogRepo) CreateExpenseCategory(_ context.Context, _, _ uuid.UUID, _, _ string) error {
+	return nil
+}
+
+type fakeBillingSettingRepo struct {
+	repository.SettingRepo
+}
+
+func (f *fakeBillingSettingRepo) UpsertMany(_ context.Context, _ uuid.UUID, _ []repository.SettingRow) error {
+	return nil
+}
+
+func TestBillingSeatAddonFlow(t *testing.T) {
+	const serverKey = "SB-Mid-server-secret"
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	storeID := uuid.New()
+	ownerID := uuid.New()
+	owner := domain.Actor{StoreID: storeID, UserID: ownerID, Role: domain.RoleOwner}
+
+	bRepo := &fakeBillingRepo{orders: map[string]domain.BillingOrder{}}
+	expired := now.AddDate(0, 0, -1)
+	lRepo := &fakeLicenseRepo{lic: &domain.License{
+		StoreID:     storeID,
+		Plan:        domain.PlanStandard,
+		Mode:        domain.ModeOnline,
+		DeviceSeats: 2,
+		ExpiresAt:   &expired,
+	}}
+	sRepo := &fakeBillingStoreRepo{stores: map[uuid.UUID]domain.Store{
+		storeID: {ID: storeID, Name: "Toko Utama"},
+	}}
+	uRepo := &fakeBillingUserRepo{user: domain.User{ID: ownerID, FullName: "Owner", Email: "owner@test.id"}}
+	aRepo := &fakeBillingAuditRepo{}
+	repos := repository.Repository{Billing: bRepo, License: lRepo, Store: sRepo, User: uRepo, Audit: aRepo}
+	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
+
+	// Expired online license cannot buy a seat add-on.
+	if _, err := svc.Checkout(t.Context(), owner, CheckoutBillingInput{
+		PlanCode:    domain.BillingPlanStarter,
+		Cycle:       domain.BillingCycleMonthly,
+		ExtraSeats:  1,
+		IsSeatAddon: true,
+	}); err == nil {
+		t.Fatal("expected error for expired license seat add-on")
+	}
+
+	// Active license with 60 days left (2 months) -> 59k * 2 = 118k per +1 seat regardless of requested cycle.
+	activeExp := now.AddDate(0, 0, 60)
+	lRepo.lic.ExpiresAt = &activeExp
+	order1, err := svc.Checkout(t.Context(), owner, CheckoutBillingInput{
+		PlanCode:    domain.BillingPlanStarter,
+		Cycle:       domain.BillingCycleMonthly,
+		ExtraSeats:  1,
+		IsSeatAddon: true,
+	})
+	if err != nil {
+		t.Fatalf("checkout order1: %v", err)
+	}
+	if order1.AmountIDR != 118_000 || order1.DeviceSeats != 1 || order1.Months != 2 {
+		t.Fatalf("unexpected order1: %+v", order1)
+	}
+
+	// Second parallel +1 seat order created before order1 settles.
+	order2, err := svc.Checkout(t.Context(), owner, CheckoutBillingInput{
+		PlanCode:    domain.BillingPlanStarter,
+		Cycle:       domain.BillingCycleAnnual,
+		ExtraSeats:  1,
+		IsSeatAddon: true,
+	})
+	if err != nil {
+		t.Fatalf("checkout order2: %v", err)
+	}
+
+	// Settle both orders; seats must accumulate 2 -> 3 -> 4 and keep original expiry.
+	for _, o := range []BillingOrderView{order1, order2} {
+		gross := fmt.Sprintf("%d.00", o.AmountIDR)
+		if err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
+			OrderID:           o.OrderCode,
+			StatusCode:        "200",
+			GrossAmount:       gross,
+			SignatureKey:      signMidtrans(o.OrderCode, "200", gross, serverKey),
+			TransactionID:     "tx-" + o.OrderCode,
+			TransactionStatus: "settlement",
+			PaymentType:       "qris",
+		}); err != nil {
+			t.Fatalf("settle %s: %v", o.OrderCode, err)
+		}
+	}
+	if lRepo.lic.DeviceSeats != 4 {
+		t.Fatalf("expected 4 seats after two +1 add-ons, got %d", lRepo.lic.DeviceSeats)
+	}
+	if lRepo.lic.ExpiresAt == nil || !lRepo.lic.ExpiresAt.Equal(activeExp) {
+		t.Fatalf("expected expiry unchanged at %v, got %v", activeExp, lRepo.lic.ExpiresAt)
+	}
+
+	// Revoked/missing license on webhook must fail rather than granting a full license.
+	order3, err := svc.Checkout(t.Context(), owner, CheckoutBillingInput{
+		PlanCode:    domain.BillingPlanStarter,
+		Cycle:       domain.BillingCycleMonthly,
+		ExtraSeats:  1,
+		IsSeatAddon: true,
+	})
+	if err != nil {
+		t.Fatalf("checkout order3: %v", err)
+	}
+	lRepo.lic = nil
+	gross3 := fmt.Sprintf("%d.00", order3.AmountIDR)
+	if err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
+		OrderID:           order3.OrderCode,
+		StatusCode:        "200",
+		GrossAmount:       gross3,
+		SignatureKey:      signMidtrans(order3.OrderCode, "200", gross3, serverKey),
+		TransactionID:     "tx-3",
+		TransactionStatus: "settlement",
+		PaymentType:       "qris",
+	}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for revoked license seat add-on, got %v", err)
+	}
+	if lRepo.lic != nil {
+		t.Fatalf("expected no license created for revoked seat add-on, got %+v", lRepo.lic)
+	}
+}
+
+func TestBillingNewBranchFlow(t *testing.T) {
+	const serverKey = "SB-Mid-server-secret"
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	storeID := uuid.New()
+	ownerID := uuid.New()
+	owner := domain.Actor{StoreID: storeID, UserID: ownerID, Role: domain.RoleOwner}
+
+	bRepo := &fakeBillingRepo{orders: map[string]domain.BillingOrder{}}
+	lRepo := &fakeLicenseRepo{byStore: map[uuid.UUID]domain.License{}}
+	sRepo := &fakeBillingStoreRepo{stores: map[uuid.UUID]domain.Store{
+		storeID: {ID: storeID, Name: "Cabang Utama"},
+	}}
+	mRepo := &fakeBillingMemberRepo{}
+	uRepo := &fakeBillingUserRepo{user: domain.User{ID: ownerID, FullName: "Owner", Email: "owner@test.id"}}
+	aRepo := &fakeBillingAuditRepo{}
+	repos := repository.Repository{
+		Billing: bRepo,
+		License: lRepo,
+		Store:   sRepo,
+		Member:  mRepo,
+		User:    uRepo,
+		Catalog: &fakeBillingCatalogRepo{},
+		Setting: &fakeBillingSettingRepo{},
+		Audit:   aRepo,
+	}
+	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
+
+	order, err := svc.Checkout(t.Context(), owner, CheckoutBillingInput{
+		PlanCode:         domain.BillingPlanStarter,
+		Cycle:            domain.BillingCycleMonthly,
+		ExtraSeats:       0,
+		NewStoreName:     "Cabang Bandung",
+		NewStoreTimezone: "Asia/Jakarta",
+	})
+	if err != nil {
+		t.Fatalf("checkout new branch: %v", err)
+	}
+	if order.AmountIDR != 99_000 || order.NewStoreName != "Cabang Bandung" {
+		t.Fatalf("unexpected new branch order: %+v", order)
+	}
+
+	gross := fmt.Sprintf("%d.00", order.AmountIDR)
+	in := MidtransWebhookInput{
+		OrderID:           order.OrderCode,
+		StatusCode:        "200",
+		GrossAmount:       gross,
+		SignatureKey:      signMidtrans(order.OrderCode, "200", gross, serverKey),
+		TransactionID:     "tx-branch-1",
+		TransactionStatus: "settlement",
+		PaymentType:       "qris",
+	}
+	if err := svc.HandleMidtransWebhook(t.Context(), in); err != nil {
+		t.Fatalf("webhook settle new branch: %v", err)
+	}
+	if len(sRepo.created) != 1 || sRepo.created[0].Name != "Cabang Bandung" {
+		t.Fatalf("expected 1 created store, got %+v", sRepo.created)
+	}
+	newID := sRepo.created[0].ID
+	if len(mRepo.created) != 1 || mRepo.created[0].StoreID != newID || mRepo.created[0].UserID != ownerID {
+		t.Fatalf("expected owner membership on new branch, got %+v", mRepo.created)
+	}
+	if lic, ok := lRepo.byStore[newID]; !ok || lic.DeviceSeats != 2 || lic.Mode != domain.ModeOnline {
+		t.Fatalf("expected online 2-seat license on new branch, got %+v", lic)
+	}
+	if got := bRepo.orders[order.OrderCode].CreatedStoreID; got == nil || *got != newID {
+		t.Fatalf("expected CreatedStoreID=%s, got %v", newID, got)
+	}
+
+	// Duplicate webhook must not create a second store.
+	if err := svc.HandleMidtransWebhook(t.Context(), in); err != nil {
+		t.Fatalf("duplicate webhook: %v", err)
+	}
+	if len(sRepo.created) != 1 {
+		t.Fatalf("duplicate webhook created extra store: %d", len(sRepo.created))
+	}
+}
+
+func TestBillingCheckoutAllBranchesFlow(t *testing.T) {
+	const serverKey = "SB-Mid-server-secret"
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	storeA := uuid.New()
+	storeB := uuid.New()
+	storePerpetual := uuid.New()
+	ownerID := uuid.New()
+	owner := domain.Actor{StoreID: storeA, UserID: ownerID, Role: domain.RoleOwner}
+
+	expA := now.AddDate(0, 0, 10)
+	bRepo := &fakeBillingRepo{orders: map[string]domain.BillingOrder{}}
+	lRepo := &fakeLicenseRepo{byStore: map[uuid.UUID]domain.License{
+		storeA: {
+			StoreID: storeA, Plan: domain.PlanStandard, Mode: domain.ModeOnline,
+			DeviceSeats: 3, ExpiresAt: &expA,
+		},
+		storeB: {
+			StoreID: storeB, Plan: domain.PlanStandard, Mode: domain.ModeOffline,
+			DeviceSeats: 2,
+		},
+		storePerpetual: {
+			StoreID: storePerpetual, Plan: domain.PlanStandard, Mode: domain.ModeOnline,
+			DeviceSeats: 5, ExpiresAt: nil,
+		},
+	}}
+	sRepo := &fakeBillingStoreRepo{
+		forUser: []domain.StoreWithRole{
+			{ID: storeA, Name: "Cabang A", Role: domain.RoleOwner},
+			{ID: storeB, Name: "Cabang B", Role: domain.RoleOwner},
+			{ID: storePerpetual, Name: "Cabang Perpetual", Role: domain.RoleOwner},
+		},
+	}
+	uRepo := &fakeBillingUserRepo{user: domain.User{ID: ownerID, FullName: "Owner", Email: "owner@test.id"}}
+	aRepo := &fakeBillingAuditRepo{}
+	repos := repository.Repository{Billing: bRepo, License: lRepo, Store: sRepo, User: uRepo, Audit: aRepo}
+	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
+
+	order, err := svc.CheckoutAllBranches(t.Context(), owner, domain.BillingCycleMonthly)
+	if err != nil {
+		t.Fatalf("checkout all branches: %v", err)
+	}
+	// storeA (3 seats = 158k) + storeB (2 seats = 99k) = 257k; storePerpetual skipped.
+	if order.AmountIDR != 257_000 || order.DeviceSeats != 5 {
+		t.Fatalf("unexpected combined order: %+v", order)
+	}
+	if got := len(bRepo.items[order.ID]); got != 2 {
+		t.Fatalf("expected 2 order items (skipping perpetual), got %d", got)
+	}
+
+	gross := fmt.Sprintf("%d.00", order.AmountIDR)
+	if err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
+		OrderID:           order.OrderCode,
+		StatusCode:        "200",
+		GrossAmount:       gross,
+		SignatureKey:      signMidtrans(order.OrderCode, "200", gross, serverKey),
+		TransactionID:     "tx-all-1",
+		TransactionStatus: "settlement",
+		PaymentType:       "qris",
+	}); err != nil {
+		t.Fatalf("settle combined order: %v", err)
+	}
+
+	wantExpA := expA.AddDate(0, 1, 0)
+	if licA := lRepo.byStore[storeA]; licA.ExpiresAt == nil || !licA.ExpiresAt.Equal(wantExpA) || licA.DeviceSeats != 3 {
+		t.Fatalf("unexpected storeA license: %+v", licA)
+	}
+	wantExpB := now.AddDate(0, 1, 0)
+	if licB := lRepo.byStore[storeB]; licB.ExpiresAt == nil || !licB.ExpiresAt.Equal(wantExpB) || licB.DeviceSeats != 2 {
+		t.Fatalf("unexpected storeB license: %+v", licB)
+	}
+	if licP := lRepo.byStore[storePerpetual]; licP.ExpiresAt != nil || licP.DeviceSeats != 5 {
+		t.Fatalf("perpetual branch should remain perpetual: %+v", licP)
+	}
 }

@@ -1,18 +1,21 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/pkg/invoice"
 	"tunaique-cloud/internal/platform/midtrans"
 	"tunaique-cloud/internal/repository"
 )
@@ -24,9 +27,12 @@ type SnapProvider interface {
 }
 
 type CheckoutBillingInput struct {
-	PlanCode   domain.BillingPlanCode
-	Cycle      domain.BillingCycle
-	ExtraSeats int
+	PlanCode         domain.BillingPlanCode
+	Cycle            domain.BillingCycle
+	ExtraSeats       int
+	NewStoreName     string
+	NewStoreTimezone string
+	IsSeatAddon      bool
 }
 
 type MidtransWebhookInput struct {
@@ -41,38 +47,40 @@ type MidtransWebhookInput struct {
 }
 
 type BillingConfigView struct {
-	Enabled           bool   `json:"enabled"`
-	ClientKey         string `json:"clientKey,omitempty"`
-	IsProduction      bool   `json:"isProduction"`
-	StarterMonthlyIDR int64  `json:"starterMonthlyIdr"`
-	StarterAnnualIDR  int64  `json:"starterAnnualIdr"`
-	ExtraSeatMonthIDR int64  `json:"extraSeatMonthIdr"`
-	ExtraSeatYearIDR  int64  `json:"extraSeatYearIdr"`
-	BranchMonthlyIDR  int64  `json:"branchMonthlyIdr"`
-	BranchAnnualIDR   int64  `json:"branchAnnualIdr"`
+	Enabled        bool   `json:"enabled"`
+	ClientKey      string `json:"clientKey,omitempty"`
+	IsProduction   bool   `json:"isProduction"`
+	BaseMonthlyIDR int64  `json:"baseMonthlyIdr"`
+	Tier2SeatIDR   int64  `json:"tier2SeatIdr"`
+	Tier3SeatIDR   int64  `json:"tier3SeatIdr"`
+	AnnualMonths   int    `json:"annualMonths"`
 }
 
 type BillingOrderView struct {
-	ID          uuid.UUID                 `json:"id"`
-	OrderCode   string                    `json:"orderCode"`
-	StoreID     uuid.UUID                 `json:"storeId"`
-	PlanCode    domain.BillingPlanCode    `json:"planCode"`
-	Cycle       domain.BillingCycle       `json:"cycle"`
-	Months      int                       `json:"months"`
-	DeviceSeats int                       `json:"deviceSeats"`
-	AmountIDR   int64                     `json:"amountIdr"`
-	Status      domain.BillingOrderStatus `json:"status"`
-	Provider    string                    `json:"provider"`
-	PaymentType string                    `json:"paymentType,omitempty"`
-	SnapToken   string                    `json:"snapToken,omitempty"`
-	PaymentURL  string                    `json:"paymentUrl,omitempty"`
-	PaidAt      *time.Time                `json:"paidAt,omitempty"`
-	CreatedAt   time.Time                 `json:"createdAt"`
+	ID             uuid.UUID                 `json:"id"`
+	OrderCode      string                    `json:"orderCode"`
+	StoreID        uuid.UUID                 `json:"storeId"`
+	PlanCode       domain.BillingPlanCode    `json:"planCode"`
+	Cycle          domain.BillingCycle       `json:"cycle"`
+	Months         int                       `json:"months"`
+	DeviceSeats    int                       `json:"deviceSeats"`
+	AmountIDR      int64                     `json:"amountIdr"`
+	Status         domain.BillingOrderStatus `json:"status"`
+	Provider       string                    `json:"provider"`
+	PaymentType    string                    `json:"paymentType,omitempty"`
+	SnapToken      string                    `json:"snapToken,omitempty"`
+	PaymentURL     string                    `json:"paymentUrl,omitempty"`
+	NewStoreName   string                    `json:"newStoreName,omitempty"`
+	CreatedStoreID *uuid.UUID                `json:"createdStoreId,omitempty"`
+	IsSeatAddon    bool                      `json:"isSeatAddon,omitempty"`
+	PaidAt         *time.Time                `json:"paidAt,omitempty"`
+	CreatedAt      time.Time                 `json:"createdAt"`
 }
 
 type BillingUsecase interface {
 	Config() BillingConfigView
 	Checkout(ctx context.Context, actor domain.Actor, in CheckoutBillingInput) (BillingOrderView, error)
+	CheckoutAllBranches(ctx context.Context, actor domain.Actor, cycle domain.BillingCycle) (BillingOrderView, error)
 	ListOrders(ctx context.Context, actor domain.Actor, limit int) ([]BillingOrderView, error)
 	SyncOrderStatus(ctx context.Context, actor domain.Actor, orderCode string) (BillingOrderView, error)
 	HandleMidtransWebhook(ctx context.Context, in MidtransWebhookInput) error
@@ -115,15 +123,13 @@ func NewBillingService(
 
 func (s *billingService) Config() BillingConfigView {
 	return BillingConfigView{
-		Enabled:           s.snap != nil && s.snap.Enabled(),
-		ClientKey:         s.clientKey,
-		IsProduction:      s.isProduction,
-		StarterMonthlyIDR: s.pricing.StarterMonthlyIDR,
-		StarterAnnualIDR:  s.pricing.StarterAnnualIDR,
-		ExtraSeatMonthIDR: s.pricing.ExtraSeatMonthIDR,
-		ExtraSeatYearIDR:  s.pricing.ExtraSeatYearIDR,
-		BranchMonthlyIDR:  s.pricing.BranchMonthlyIDR,
-		BranchAnnualIDR:   s.pricing.BranchAnnualIDR,
+		Enabled:        s.snap != nil && s.snap.Enabled(),
+		ClientKey:      s.clientKey,
+		IsProduction:   s.isProduction,
+		BaseMonthlyIDR: s.pricing.BaseMonthlyIDR,
+		Tier2SeatIDR:   s.pricing.Tier2SeatIDR,
+		Tier3SeatIDR:   s.pricing.Tier3SeatIDR,
+		AnnualMonths:   s.pricing.AnnualMonths,
 	}
 }
 
@@ -136,7 +142,23 @@ func (s *billingService) Checkout(ctx context.Context, actor domain.Actor, in Ch
 			domain.FieldError{Field: "provider", Message: "midtrans server key is not configured"})
 	}
 
-	quote, err := domain.QuoteBillingWithPricing(s.pricing, in.PlanCode, in.Cycle, in.ExtraSeats)
+	now := s.now()
+	newStoreName := strings.TrimSpace(in.NewStoreName)
+	isSeatAddon := in.IsSeatAddon && newStoreName == ""
+	var quote domain.BillingQuote
+	var err error
+	if isSeatAddon {
+		existing, licErr := s.repos.License.GetLive(ctx, actor.StoreID)
+		if licErr != nil || existing.Mode != domain.ModeOnline || existing.ExpiresAt == nil || !existing.ExpiresAt.After(now) {
+			return BillingOrderView{}, &domain.StateConflictError{
+				Message: "active unexpired online license is required to add terminals without renewing",
+			}
+		}
+		remainingDays := max(1, int(math.Ceil(existing.ExpiresAt.Sub(now).Hours()/24)))
+		quote, err = domain.QuoteSeatAddonWithPricing(s.pricing, existing.DeviceSeats, in.ExtraSeats, remainingDays)
+	} else {
+		quote, err = domain.QuoteBillingWithPricing(s.pricing, in.PlanCode, in.Cycle, in.ExtraSeats)
+	}
 	if err != nil {
 		return BillingOrderView{}, err
 	}
@@ -150,22 +172,33 @@ func (s *billingService) Checkout(ctx context.Context, actor domain.Actor, in Ch
 		return BillingOrderView{}, err
 	}
 
-	now := s.now()
+	newStoreTZ := ""
+	if newStoreName != "" {
+		newStoreTZ = cmp.Or(strings.TrimSpace(in.NewStoreTimezone), "Asia/Jakarta")
+		if _, err := time.LoadLocation(newStoreTZ); err != nil {
+			return BillingOrderView{}, domain.NewValidation("unknown timezone",
+				domain.FieldError{Field: "newStoreTimezone", Message: newStoreTZ})
+		}
+	}
+
 	orderCode := generateOrderCode(now)
 	order := domain.BillingOrder{
-		ID:              uuid.New(),
-		OrderCode:       orderCode,
-		StoreID:         actor.StoreID,
-		CreatedByUserID: actor.UserID,
-		PlanCode:        quote.PlanCode,
-		Cycle:           quote.Cycle,
-		Months:          quote.Months,
-		DeviceSeats:     quote.DeviceSeats,
-		AmountIDR:       quote.AmountIDR,
-		Status:          domain.BillingStatusPending,
-		Provider:        "midtrans",
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		ID:               uuid.New(),
+		OrderCode:        orderCode,
+		StoreID:          actor.StoreID,
+		CreatedByUserID:  actor.UserID,
+		PlanCode:         quote.PlanCode,
+		Cycle:            quote.Cycle,
+		Months:           quote.Months,
+		DeviceSeats:      quote.DeviceSeats,
+		AmountIDR:        quote.AmountIDR,
+		Status:           domain.BillingStatusPending,
+		Provider:         "midtrans",
+		NewStoreName:     newStoreName,
+		NewStoreTimezone: newStoreTZ,
+		IsSeatAddon:      isSeatAddon,
+		CreatedAt:        now,
+		UpdatedAt:        now,
 	}
 
 	order, err = s.repos.Billing.Create(ctx, order)
@@ -174,6 +207,11 @@ func (s *billingService) Checkout(ctx context.Context, actor domain.Actor, in Ch
 	}
 
 	itemName := fmt.Sprintf("Tunaique %s (%d bln, %d terminal)", quote.PlanCode, quote.Months, quote.DeviceSeats)
+	if newStoreName != "" {
+		itemName = fmt.Sprintf("Tunaique Cabang Baru: %s (%d bln, %d terminal)", newStoreName, quote.Months, quote.DeviceSeats)
+	} else if isSeatAddon {
+		itemName = fmt.Sprintf("Tunaique Tambah +%d terminal (%d bln)", in.ExtraSeats, quote.Months)
+	}
 	snapResp, err := s.snap.CreateSnapTransaction(ctx, midtrans.SnapRequest{
 		OrderCode:     order.OrderCode,
 		GrossAmount:   order.AmountIDR,
@@ -182,6 +220,136 @@ func (s *billingService) Checkout(ctx context.Context, actor domain.Actor, in Ch
 		CustomerName:  firstNonEmpty(user.FullName, store.Name),
 		CustomerEmail: user.Email,
 		CustomerPhone: firstNonEmpty(user.Phone, store.Phone),
+	})
+	if err != nil {
+		_, _ = s.repos.Billing.UpdateStatus(ctx, order.OrderCode, domain.BillingStatusFailed, "", "")
+		return BillingOrderView{}, fmt.Errorf("create payment transaction: %w", err)
+	}
+
+	order, err = s.repos.Billing.SetSnap(ctx, order.StoreID, order.ID, snapResp.Token, snapResp.RedirectURL)
+	if err != nil {
+		return BillingOrderView{}, err
+	}
+	return toBillingOrderView(order), nil
+}
+
+func (s *billingService) CheckoutAllBranches(ctx context.Context, actor domain.Actor, cycle domain.BillingCycle) (BillingOrderView, error) {
+	if actor.Role != domain.RoleOwner && !actor.IsSuperAdmin {
+		return BillingOrderView{}, domain.ErrForbidden
+	}
+	if s.snap == nil || !s.snap.Enabled() {
+		return BillingOrderView{}, domain.NewValidation("payment gateway is not configured",
+			domain.FieldError{Field: "provider", Message: "midtrans server key is not configured"})
+	}
+	var months int
+	switch cycle {
+	case domain.BillingCycleMonthly:
+		months = 1
+	case domain.BillingCycleAnnual:
+		months = 12
+	default:
+		return BillingOrderView{}, domain.NewValidation("invalid billing cycle",
+			domain.FieldError{Field: "cycle", Message: "must be monthly or annual"})
+	}
+	allStores, err := s.repos.Store.ListForUser(ctx, actor.UserID)
+	if err != nil {
+		return BillingOrderView{}, err
+	}
+	var owned []domain.StoreWithRole
+	for _, st := range allStores {
+		if st.Role == domain.RoleOwner || actor.IsSuperAdmin {
+			owned = append(owned, st)
+		}
+	}
+	if len(owned) == 0 {
+		return BillingOrderView{}, domain.ErrForbidden
+	}
+
+	user, err := s.repos.User.Get(ctx, actor.UserID)
+	if err != nil {
+		return BillingOrderView{}, err
+	}
+
+	mult := int64(1)
+	if cycle == domain.BillingCycleAnnual {
+		mult = int64(s.pricing.AnnualMonths)
+	}
+
+	var totalAmount int64
+	var totalSeats int
+	items := make([]domain.BillingOrderItem, 0, len(owned))
+	now := s.now()
+	orderID := uuid.New()
+	for _, st := range owned {
+		seats := domain.StarterBaseSeats
+		if lic, licErr := s.repos.License.GetLive(ctx, st.ID); licErr == nil {
+			if lic.Mode == domain.ModeOnline && lic.ExpiresAt == nil {
+				continue
+			}
+			if lic.DeviceSeats > seats {
+				seats = lic.DeviceSeats
+			}
+		}
+		extra := max(0, seats-domain.StarterBaseSeats)
+		itemAmount := s.pricing.MonthlyTotal(extra) * mult
+		totalAmount += itemAmount
+		totalSeats += seats
+		items = append(items, domain.BillingOrderItem{
+			ID:          uuid.New(),
+			OrderID:     orderID,
+			StoreID:     st.ID,
+			DeviceSeats: seats,
+			AmountIDR:   itemAmount,
+			CreatedAt:   now,
+		})
+	}
+	if len(items) == 0 {
+		return BillingOrderView{}, &domain.StateConflictError{
+			Message: "all owned branches already have perpetual licenses",
+		}
+	}
+
+	order := domain.BillingOrder{
+		ID:              orderID,
+		OrderCode:       generateOrderCode(now),
+		StoreID:         actor.StoreID,
+		CreatedByUserID: actor.UserID,
+		PlanCode:        domain.BillingPlanStarter,
+		Cycle:           cycle,
+		Months:          months,
+		DeviceSeats:     totalSeats,
+		AmountIDR:       totalAmount,
+		Status:          domain.BillingStatusPending,
+		Provider:        "midtrans",
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := s.tx.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		created, err := repos.Billing.Create(ctx, order)
+		if err != nil {
+			return err
+		}
+		order = created
+		for _, item := range items {
+			if _, err := repos.Billing.CreateItem(ctx, item); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return BillingOrderView{}, err
+	}
+
+	itemName := fmt.Sprintf("Tunaique %d cabang (%d bln, %d terminal)", len(items), months, totalSeats)
+	snapResp, err := s.snap.CreateSnapTransaction(ctx, midtrans.SnapRequest{
+		OrderCode:     order.OrderCode,
+		GrossAmount:   order.AmountIDR,
+		ItemID:        "all-branches-" + string(cycle),
+		ItemName:      itemName,
+		CustomerName:  firstNonEmpty(user.FullName, owned[0].Name),
+		CustomerEmail: user.Email,
+		CustomerPhone: firstNonEmpty(user.Phone, owned[0].Phone),
 	})
 	if err != nil {
 		_, _ = s.repos.Billing.UpdateStatus(ctx, order.OrderCode, domain.BillingStatusFailed, "", "")
@@ -350,6 +518,77 @@ func (s *billingService) applyMidtransStatus(ctx context.Context, in MidtransWeb
 		}
 		result = paidOrder
 
+		if paidOrder.NewStoreName != "" {
+			if paidOrder.CreatedStoreID != nil {
+				return nil
+			}
+			newStoreID, err := provisionPaidBranch(ctx, repos, paidOrder, now)
+			if err != nil {
+				return err
+			}
+			withBranch, err := repos.Billing.SetCreatedStore(ctx, paidOrder.OrderCode, newStoreID)
+			if err != nil {
+				return err
+			}
+			result = withBranch
+			afterJSON, _ := json.Marshal(map[string]any{
+				"orderCode":      withBranch.OrderCode,
+				"createdStoreId": newStoreID,
+				"newStoreName":   withBranch.NewStoreName,
+				"amountIdr":      withBranch.AmountIDR,
+				"months":         withBranch.Months,
+				"deviceSeats":    withBranch.DeviceSeats,
+				"paymentType":    withBranch.PaymentType,
+			})
+			return auditWith(ctx, repos, domain.Actor{
+				StoreID: newStoreID,
+				UserID:  withBranch.CreatedByUserID,
+				Role:    domain.RoleOwner,
+			}, "billing.branch_created", newStoreID, "{}", string(afterJSON))
+		}
+
+		if paidOrder.IsSeatAddon {
+			if err := addStoreLicenseSeats(ctx, repos, paidOrder); err != nil {
+				return err
+			}
+			afterJSON, _ := json.Marshal(map[string]any{
+				"orderCode":   paidOrder.OrderCode,
+				"amountIdr":   paidOrder.AmountIDR,
+				"deviceSeats": paidOrder.DeviceSeats,
+				"paymentType": paidOrder.PaymentType,
+			})
+			return auditWith(ctx, repos, domain.Actor{
+				StoreID: paidOrder.StoreID,
+				UserID:  paidOrder.CreatedByUserID,
+				Role:    domain.RoleOwner,
+			}, "billing.seats_added", paidOrder.StoreID, "{}", string(afterJSON))
+		}
+
+		items, err := repos.Billing.ListItems(ctx, paidOrder.ID)
+		if err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			for _, item := range items {
+				if err := extendStoreLicenseFor(ctx, repos, item.StoreID, item.DeviceSeats, paidOrder.Months, now); err != nil {
+					return err
+				}
+			}
+			afterJSON, _ := json.Marshal(map[string]any{
+				"orderCode":   paidOrder.OrderCode,
+				"amountIdr":   paidOrder.AmountIDR,
+				"months":      paidOrder.Months,
+				"branchCount": len(items),
+				"deviceSeats": paidOrder.DeviceSeats,
+				"paymentType": paidOrder.PaymentType,
+			})
+			return auditWith(ctx, repos, domain.Actor{
+				StoreID: paidOrder.StoreID,
+				UserID:  paidOrder.CreatedByUserID,
+				Role:    domain.RoleOwner,
+			}, "billing.all_branches_paid", paidOrder.StoreID, "{}", string(afterJSON))
+		}
+
 		if err := extendStoreLicense(ctx, repos, paidOrder, now); err != nil {
 			return err
 		}
@@ -369,31 +608,91 @@ func (s *billingService) applyMidtransStatus(ctx context.Context, in MidtransWeb
 	return result, err
 }
 
-func extendStoreLicense(ctx context.Context, repos repository.Repository, order domain.BillingOrder, now time.Time) error {
-	base := now
-	seats := order.DeviceSeats
+func provisionPaidBranch(ctx context.Context, repos repository.Repository, order domain.BillingOrder, now time.Time) (uuid.UUID, error) {
+	tz := cmp.Or(strings.TrimSpace(order.NewStoreTimezone), "Asia/Jakarta")
+	store := domain.Store{
+		ID:              uuid.NewV7(),
+		Name:            strings.TrimSpace(order.NewStoreName),
+		Timezone:        tz,
+		Currency:        "IDR",
+		TaxRateBP:       1100,
+		PriceRounding:   0,
+		InvoiceFormat:   invoice.DefaultFormat,
+		InvoiceSeqWidth: invoice.DefaultSeqWidth,
+		IsActive:        true,
+	}
+	if _, err := repos.Store.Create(ctx, store); err != nil {
+		return uuid.UUID{}, err
+	}
+	if _, err := repos.Member.Create(ctx, domain.StoreMember{
+		ID:      uuid.NewV7(),
+		StoreID: store.ID,
+		UserID:  order.CreatedByUserID,
+		Role:    domain.RoleOwner,
+		Status:  "active",
+	}); err != nil {
+		return uuid.UUID{}, err
+	}
+	if err := seedStore(ctx, repos, store.ID); err != nil {
+		return uuid.UUID{}, err
+	}
+	if _, err := repos.License.Create(ctx, domain.License{
+		ID:          uuid.New(),
+		StoreID:     store.ID,
+		Plan:        domain.PlanStandard,
+		Mode:        domain.ModeOnline,
+		DeviceSeats: order.DeviceSeats,
+		StartsAt:    now,
+		ExpiresAt:   new(now.AddDate(0, order.Months, 0)),
+	}); err != nil {
+		return uuid.UUID{}, err
+	}
+	return store.ID, nil
+}
 
+func addStoreLicenseSeats(ctx context.Context, repos repository.Repository, order domain.BillingOrder) error {
 	existing, err := repos.License.GetLiveForUpdate(ctx, order.StoreID)
+	if err != nil {
+		return err
+	}
+	seats := existing.DeviceSeats + order.DeviceSeats
+	_, err = repos.License.Renew(ctx, order.StoreID, existing.Plan, domain.ModeOnline, seats, existing.ExpiresAt)
+	return err
+}
+
+func extendStoreLicense(ctx context.Context, repos repository.Repository, order domain.BillingOrder, now time.Time) error {
+	return extendStoreLicenseFor(ctx, repos, order.StoreID, order.DeviceSeats, order.Months, now)
+}
+
+func extendStoreLicenseFor(ctx context.Context, repos repository.Repository, storeID uuid.UUID, seats, months int, now time.Time) error {
+	base := now
+
+	existing, err := repos.License.GetLiveForUpdate(ctx, storeID)
 	switch {
 	case err == nil:
+		if existing.DeviceSeats > seats {
+			seats = existing.DeviceSeats
+		}
+		// Never downgrade a perpetual online licence to a timed expiry.
+		if existing.Mode == domain.ModeOnline && existing.ExpiresAt == nil {
+			_, err = repos.License.Renew(ctx, storeID, existing.Plan, domain.ModeOnline, seats, nil)
+			return err
+		}
 		// Preserve remaining paid days on early renewal of an online licence.
 		if existing.Mode == domain.ModeOnline && existing.ExpiresAt != nil && existing.ExpiresAt.After(now) {
 			base = *existing.ExpiresAt
 		}
-		if existing.DeviceSeats > seats {
-			seats = existing.DeviceSeats
-		}
-		_, err = repos.License.Renew(ctx, order.StoreID, domain.PlanStandard, domain.ModeOnline, seats, new(base.AddDate(0, order.Months, 0)))
+		_, err = repos.License.Renew(ctx, storeID, domain.PlanStandard, domain.ModeOnline, seats, new(base.AddDate(0, months, 0)))
 		return err
 	case errors.Is(err, domain.ErrNotFound):
 		_, err = repos.License.Create(ctx, domain.License{
 			ID:          uuid.New(),
-			StoreID:     order.StoreID,
+			StoreID:     storeID,
 			Plan:        domain.PlanStandard,
 			Mode:        domain.ModeOnline,
 			DeviceSeats: seats,
 			StartsAt:    now,
-			ExpiresAt:   new(base.AddDate(0, order.Months, 0)),
+			ExpiresAt:   new(base.AddDate(0, months, 0)),
 		})
 		return err
 	default:
@@ -455,20 +754,23 @@ func generateOrderCode(now time.Time) string {
 
 func toBillingOrderView(o domain.BillingOrder) BillingOrderView {
 	return BillingOrderView{
-		ID:          o.ID,
-		OrderCode:   o.OrderCode,
-		StoreID:     o.StoreID,
-		PlanCode:    o.PlanCode,
-		Cycle:       o.Cycle,
-		Months:      o.Months,
-		DeviceSeats: o.DeviceSeats,
-		AmountIDR:   o.AmountIDR,
-		Status:      o.Status,
-		Provider:    o.Provider,
-		PaymentType: o.PaymentType,
-		SnapToken:   o.SnapToken,
-		PaymentURL:  o.PaymentURL,
-		PaidAt:      o.PaidAt,
-		CreatedAt:   o.CreatedAt,
+		ID:             o.ID,
+		OrderCode:      o.OrderCode,
+		StoreID:        o.StoreID,
+		PlanCode:       o.PlanCode,
+		Cycle:          o.Cycle,
+		Months:         o.Months,
+		DeviceSeats:    o.DeviceSeats,
+		AmountIDR:      o.AmountIDR,
+		Status:         o.Status,
+		Provider:       o.Provider,
+		PaymentType:    o.PaymentType,
+		SnapToken:      o.SnapToken,
+		PaymentURL:     o.PaymentURL,
+		NewStoreName:   o.NewStoreName,
+		CreatedStoreID: o.CreatedStoreID,
+		IsSeatAddon:    o.IsSeatAddon,
+		PaidAt:         o.PaidAt,
+		CreatedAt:      o.CreatedAt,
 	}
 }

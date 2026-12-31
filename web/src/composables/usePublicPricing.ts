@@ -4,22 +4,25 @@ import { rawRequest } from "@/lib/api";
 import { formatIDR } from "@/lib/utils";
 
 export interface PublicPricing {
-  starterMonthlyIdr: number;
-  starterAnnualIdr: number;
-  extraSeatMonthIdr: number;
-  extraSeatYearIdr: number;
-  branchMonthlyIdr: number;
-  branchAnnualIdr: number;
+  baseMonthlyIdr: number;
+  tier2SeatIdr: number;
+  tier3SeatIdr: number;
+  annualMonths: number;
 }
 
 const DEFAULT_PRICING: PublicPricing = {
-  starterMonthlyIdr: 99_000,
-  starterAnnualIdr: 990_000,
-  extraSeatMonthIdr: 59_000,
-  extraSeatYearIdr: 590_000,
-  branchMonthlyIdr: 249_000,
-  branchAnnualIdr: 2_490_000,
+  baseMonthlyIdr: 99_000,
+  tier2SeatIdr: 59_000,
+  tier3SeatIdr: 39_000,
+  annualMonths: 10,
 };
+
+export function calcMonthlyTotal(p: PublicPricing, extraSeats: number): number {
+  let total = p.baseMonthlyIdr;
+  if (extraSeats >= 1) total += p.tier2SeatIdr;
+  if (extraSeats >= 2) total += (extraSeats - 1) * p.tier3SeatIdr;
+  return total;
+}
 
 const pricing = ref<PublicPricing>({ ...DEFAULT_PRICING });
 let fetchPromise: Promise<void> | null = null;
@@ -28,12 +31,10 @@ function isValidPricing(data: unknown): data is PublicPricing {
   if (!data || typeof data !== "object") return false;
   const p = data as Record<string, unknown>;
   const keys: (keyof PublicPricing)[] = [
-    "starterMonthlyIdr",
-    "starterAnnualIdr",
-    "extraSeatMonthIdr",
-    "extraSeatYearIdr",
-    "branchMonthlyIdr",
-    "branchAnnualIdr",
+    "baseMonthlyIdr",
+    "tier2SeatIdr",
+    "tier3SeatIdr",
+    "annualMonths",
   ];
   return keys.every(
     (k) => typeof p[k] === "number" && Number.isFinite(p[k]) && (p[k] as number) > 0,
@@ -68,32 +69,40 @@ export function usePublicPricing() {
   const monthlyUnit = computed(() => (isEn.value ? "/ mo" : "/ bln"));
   const annualUnit = computed(() => (isEn.value ? "/ yr" : "/ thn"));
   const savePrefix = computed(() => (isEn.value ? "Save" : "Hemat"));
-  const extraSeatSuffix = computed(() => (isEn.value ? "/ extra terminal" : "/ terminal tambahan"));
+
+  const starterMonthlyIdr = computed(() => calcMonthlyTotal(pricing.value, 0));
+  const starterAnnualIdr = computed(() => starterMonthlyIdr.value * pricing.value.annualMonths);
+
+  // 5 terminals = 2 base + 3 extra (1 tier-2 + 2 tier-3)
+  const branchMonthlyIdr = computed(() => calcMonthlyTotal(pricing.value, 3));
+  const branchAnnualIdr = computed(() => branchMonthlyIdr.value * pricing.value.annualMonths);
 
   const starterMonthlyLabel = computed(
-    () => `${formatIDR(pricing.value.starterMonthlyIdr)} ${monthlyUnit.value}`,
+    () => `${formatIDR(starterMonthlyIdr.value)} ${monthlyUnit.value}`,
   );
   const starterAnnualLabel = computed(
-    () => `${formatIDR(pricing.value.starterAnnualIdr)} ${annualUnit.value}`,
+    () => `${formatIDR(starterAnnualIdr.value)} ${annualUnit.value}`,
   );
   const starterAnnualSavingsLabel = computed(() => {
-    const saved = pricing.value.starterMonthlyIdr * 12 - pricing.value.starterAnnualIdr;
+    const saved = starterMonthlyIdr.value * 12 - starterAnnualIdr.value;
     return saved > 0 ? `${savePrefix.value} ${formatIDR(saved)} ${annualUnit.value}` : "";
   });
 
   const branchMonthlyLabel = computed(
-    () => `${formatIDR(pricing.value.branchMonthlyIdr)} ${monthlyUnit.value}`,
+    () => `${formatIDR(branchMonthlyIdr.value)} ${monthlyUnit.value}`,
   );
   const branchAnnualLabel = computed(
-    () => `${formatIDR(pricing.value.branchAnnualIdr)} ${annualUnit.value}`,
+    () => `${formatIDR(branchAnnualIdr.value)} ${annualUnit.value}`,
   );
   const branchAnnualSavingsLabel = computed(() => {
-    const saved = pricing.value.branchMonthlyIdr * 12 - pricing.value.branchAnnualIdr;
+    const saved = branchMonthlyIdr.value * 12 - branchAnnualIdr.value;
     return saved > 0 ? `${savePrefix.value} ${formatIDR(saved)} ${annualUnit.value}` : "";
   });
 
-  const extraSeatAddonLabel = computed(
-    () => `+${formatIDR(pricing.value.extraSeatMonthIdr)} ${extraSeatSuffix.value}`,
+  const extraSeatAddonLabel = computed(() =>
+    isEn.value
+      ? `3rd: +${formatIDR(pricing.value.tier2SeatIdr)} · 4th+: +${formatIDR(pricing.value.tier3SeatIdr)} / mo`
+      : `Ke-3: +${formatIDR(pricing.value.tier2SeatIdr)} · Ke-4+: +${formatIDR(pricing.value.tier3SeatIdr)} / bln`,
   );
 
   return {

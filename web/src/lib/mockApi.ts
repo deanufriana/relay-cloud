@@ -2373,12 +2373,10 @@ export async function handleMockRequest<T>(
   // Public pricing catalog (mock mode preview)
   if (method === "GET" && pathOnly === "/public/pricing") {
     return {
-      starterMonthlyIdr: 99_000,
-      starterAnnualIdr: 990_000,
-      extraSeatMonthIdr: 59_000,
-      extraSeatYearIdr: 590_000,
-      branchMonthlyIdr: 249_000,
-      branchAnnualIdr: 2_490_000,
+      baseMonthlyIdr: 99_000,
+      tier2SeatIdr: 59_000,
+      tier3SeatIdr: 39_000,
+      annualMonths: 10,
     } as T;
   }
 
@@ -2388,12 +2386,10 @@ export async function handleMockRequest<T>(
       enabled: true,
       clientKey: "",
       isProduction: false,
-      starterMonthlyIdr: 99_000,
-      starterAnnualIdr: 990_000,
-      extraSeatMonthIdr: 59_000,
-      extraSeatYearIdr: 590_000,
-      branchMonthlyIdr: 249_000,
-      branchAnnualIdr: 2_490_000,
+      baseMonthlyIdr: 99_000,
+      tier2SeatIdr: 59_000,
+      tier3SeatIdr: 39_000,
+      annualMonths: 10,
     } as T;
   }
   if (method === "GET" && pathOnly === "/billing/orders") {

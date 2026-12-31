@@ -87,7 +87,7 @@ func (s *licenseService) Activate(
 }
 
 func (s *licenseService) Revoke(ctx context.Context, actor domain.Actor) error {
-	if !actor.Role.AtLeast(domain.RoleOwner) && !actor.IsSuperAdmin {
+	if !actor.IsSuperAdmin {
 		return domain.ErrForbidden
 	}
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {

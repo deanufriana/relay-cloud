@@ -25,24 +25,37 @@ type AuditLog struct {
 }
 
 type BillingOrder struct {
-	ID              pgtype.UUID
-	OrderCode       string
-	StoreID         pgtype.UUID
-	CreatedByUserID pgtype.UUID
-	PlanCode        string
-	Cycle           string
-	Months          int32
-	DeviceSeats     int32
-	AmountIdr       int64
-	Status          string
-	Provider        string
-	ProviderRef     string
-	PaymentType     string
-	SnapToken       string
-	PaymentUrl      string
-	PaidAt          pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID               pgtype.UUID
+	OrderCode        string
+	StoreID          pgtype.UUID
+	CreatedByUserID  pgtype.UUID
+	PlanCode         string
+	Cycle            string
+	Months           int32
+	DeviceSeats      int32
+	AmountIdr        int64
+	Status           string
+	Provider         string
+	ProviderRef      string
+	PaymentType      string
+	SnapToken        string
+	PaymentUrl       string
+	PaidAt           pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	NewStoreName     pgtype.Text
+	NewStoreTimezone pgtype.Text
+	CreatedStoreID   pgtype.UUID
+	IsSeatAddon      bool
+}
+
+type BillingOrderItem struct {
+	ID          pgtype.UUID
+	OrderID     pgtype.UUID
+	StoreID     pgtype.UUID
+	DeviceSeats int32
+	AmountIdr   int64
+	CreatedAt   pgtype.Timestamptz
 }
 
 type Category struct {

@@ -104,9 +104,6 @@ const licenseKey = ref("");
 const redeemBusy = ref(false);
 const redeemError = ref("");
 
-const revokeOpen = ref(false);
-const revokeBusy = ref(false);
-
 function hydrate(s: SettingsView) {
   form.name = s.store.name;
   form.address = s.store.address;
@@ -250,21 +247,6 @@ async function submitRedeem() {
     redeemError.value = err instanceof ApiError ? err.message : t("owner.branches.redeem.error");
   } finally {
     redeemBusy.value = false;
-  }
-}
-
-async function confirmRevoke() {
-  if (isAllBranches.value) return;
-  revokeBusy.value = true;
-  try {
-    await auth.api("/license/revoke", { method: "POST" });
-    revokeOpen.value = false;
-    toast.success(t("owner.branches.revoke.success"));
-    await onLicenseChanged();
-  } catch (err) {
-    toast.error(err instanceof ApiError ? err.message : t("owner.branches.revoke.error"));
-  } finally {
-    revokeBusy.value = false;
   }
 }
 
@@ -615,24 +597,10 @@ watch(
             </div>
           </div>
 
-          <CardFooter
-            v-if="!isOwner || (isOwner && licenseStatus && licenseStatus.state !== 'revoked')"
-            class="justify-between gap-3"
-          >
-            <p v-if="!isOwner" class="text-xs text-muted-foreground">
+          <CardFooter v-if="!isOwner">
+            <p class="text-xs text-muted-foreground">
               {{ t("owner.settings.licenseSection.ownerOnlyNote") }}
             </p>
-            <span v-else />
-            <Button
-              v-if="isOwner && licenseStatus && licenseStatus.state !== 'revoked'"
-              variant="ghost"
-              size="sm"
-              class="text-destructive hover:text-destructive"
-              :disabled="isAllBranches"
-              @click="revokeOpen = true"
-            >
-              {{ t("owner.settings.licenseSection.revokeButton") }}
-            </Button>
           </CardFooter>
         </Card>
 
@@ -675,25 +643,6 @@ watch(
           </Button>
         </div>
       </form>
-    </Dialog>
-
-    <!-- Revoke Confirm -->
-    <Dialog
-      :open="revokeOpen"
-      :title="t('owner.branches.revoke.title')"
-      :description="t('owner.branches.revoke.description')"
-      @update:open="revokeOpen = $event"
-    >
-      <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="revokeOpen = false">
-          {{ t("owner.branches.revoke.cancel") }}
-        </Button>
-        <Button type="button" variant="destructive" :disabled="revokeBusy" @click="confirmRevoke">
-          {{
-            revokeBusy ? t("owner.branches.revoke.processing") : t("owner.branches.revoke.confirm")
-          }}
-        </Button>
-      </div>
     </Dialog>
   </div>
 </template>

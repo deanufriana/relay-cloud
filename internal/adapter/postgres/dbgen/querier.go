@@ -40,6 +40,7 @@ type Querier interface {
 	CountUnits(ctx context.Context, arg CountUnitsParams) (int64, error)
 	CountUsersByStore(ctx context.Context, arg CountUsersByStoreParams) (int64, error)
 	CreateBillingOrder(ctx context.Context, arg CreateBillingOrderParams) (BillingOrder, error)
+	CreateBillingOrderItem(ctx context.Context, arg CreateBillingOrderItemParams) (BillingOrderItem, error)
 	// Catalogue CRUD (§9.4, offset pagination §8.4).
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
 	// Seed-time catalogue inserts (§9.2). List/read/update queries live in catalogue_crud.sql.
@@ -142,6 +143,7 @@ type Querier interface {
 	ListAdminStores(ctx context.Context, arg ListAdminStoresParams) ([]ListAdminStoresRow, error)
 	ListAllStores(ctx context.Context) ([]Store, error)
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	ListBillingOrderItemsByOrder(ctx context.Context, orderID pgtype.UUID) ([]BillingOrderItem, error)
 	ListBillingOrdersByStore(ctx context.Context, arg ListBillingOrdersByStoreParams) ([]BillingOrder, error)
 	ListCategories(ctx context.Context, arg ListCategoriesParams) ([]Category, error)
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
@@ -234,6 +236,7 @@ type Querier interface {
 	// §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 	// checked for shape compatibility before it can produce a duplicate invoice_no.
 	SampleInvoiceNos(ctx context.Context, arg SampleInvoiceNosParams) ([]string, error)
+	SetBillingOrderCreatedStore(ctx context.Context, arg SetBillingOrderCreatedStoreParams) (BillingOrder, error)
 	SetBillingOrderSnap(ctx context.Context, arg SetBillingOrderSnapParams) (BillingOrder, error)
 	// Administrative licence writes (BR-005). Upsert avoids a gap between concurrent writes.
 	SetLicense(ctx context.Context, arg SetLicenseParams) (License, error)

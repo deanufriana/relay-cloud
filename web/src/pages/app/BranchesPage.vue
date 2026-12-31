@@ -1,30 +1,233 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { CreditCard, Laptop, Store as StoreIcon } from "@lucide/vue";
+import { ArrowRight, CreditCard, Laptop, Loader2, Plus, Store as StoreIcon } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
+import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card, CardContent } from "@/components/ui/card";
+import Dialog from "@/components/ui/Dialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import Input from "@/components/ui/Input.vue";
 import { Separator } from "@/components/ui/separator";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ApiError } from "@/lib/api";
+import { type BillingConfig, loadSnapScript } from "@/lib/midtrans";
 import { useAuthStore } from "@/stores/auth";
-import { formatDateTime } from "@/lib/utils";
+import { useToastStore } from "@/stores/toast";
+import { formatDateTime, formatIDR } from "@/lib/utils";
 import type { DeviceDTO, Envelope, LicenseStatusDTO } from "@/lib/types";
+
+interface BillingOrder {
+  orderCode: string;
+  status: string;
+  snapToken?: string;
+  paymentUrl?: string;
+}
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const toast = useToastStore();
 const devices = ref<DeviceDTO[]>([]);
 const licenseStatus = ref<LicenseStatusDTO | null>(null);
+const billingConfig = ref<BillingConfig | null>(null);
 const loading = ref(false);
+
+const isOwner = computed(() => auth.hasMinRole("owner"));
+const addOpen = ref(false);
+const addBusy = ref(false);
+const addError = ref("");
+const branchName = ref("");
+const branchTimezone = ref("Asia/Jakarta");
+const addCycle = ref<"monthly" | "annual">("monthly");
+
+const renewAllOpen = ref(false);
+const renewAllBusy = ref(false);
+const renewAllError = ref("");
+const renewAllCycle = ref<"monthly" | "annual">("annual");
+
+const renewAllCycleModel = computed<string>({
+  get: () => renewAllCycle.value,
+  set: (val) => {
+    if (val === "monthly" || val === "annual") renewAllCycle.value = val;
+  },
+});
+
+const ownedBranches = computed(() => auth.manageableStores.filter((s) => s.role === "owner"));
+
+const renewAllMultiplier = computed(() => {
+  const c = billingConfig.value;
+  if (!c) return 1;
+  return renewAllCycle.value === "annual" ? c.annualMonths : 1;
+});
+
+const renewAllBaseEstimate = computed(() => {
+  const c = billingConfig.value;
+  if (!c) return 0;
+  return c.baseMonthlyIdr * renewAllMultiplier.value * ownedBranches.value.length;
+});
+
+const seatPercent = computed(() => {
+  const maxSeats = licenseStatus.value?.deviceSeats ?? 0;
+  if (maxSeats <= 0) return 0;
+  const active = licenseStatus.value?.activeSeats ?? devices.value.length;
+  return Math.min(100, Math.round((active / maxSeats) * 100));
+});
+
+function isCurrentCard(storeId: string): boolean {
+  return storeId === auth.activeStore?.id || auth.manageableStores.length === 1;
+}
+
+const addCycleModel = computed<string>({
+  get: () => addCycle.value,
+  set: (val) => {
+    if (val === "monthly" || val === "annual") addCycle.value = val;
+  },
+});
+
+const addMultiplier = computed(() => {
+  const c = billingConfig.value;
+  if (!c) return 1;
+  return addCycle.value === "annual" ? c.annualMonths : 1;
+});
+
+const addTotalIdr = computed(() => {
+  const c = billingConfig.value;
+  if (!c) return 0;
+  return c.baseMonthlyIdr * addMultiplier.value;
+});
+
+async function pollBranchCreated(orderCode: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const synced = await auth
+      .api<BillingOrder>(`/billing/orders/${encodeURIComponent(orderCode)}/sync`, {
+        method: "POST",
+      })
+      .catch(() => null);
+    if (synced?.status === "paid") {
+      await auth.refresh();
+      await loadBranches();
+      return;
+    }
+  }
+  await auth.refresh();
+  await loadBranches();
+}
+
+function openAddDialog() {
+  branchName.value = "";
+  branchTimezone.value = "Asia/Jakarta";
+  addCycle.value = "monthly";
+  addError.value = "";
+  addOpen.value = true;
+}
+
+async function submitAddBranch() {
+  const name = branchName.value.trim();
+  if (!name) {
+    addError.value = t("owner.branches.addBranch.nameRequired");
+    return;
+  }
+  addBusy.value = true;
+  addError.value = "";
+  try {
+    const order = await auth.api<BillingOrder>("/billing/checkout", {
+      method: "POST",
+      body: {
+        planCode: "starter",
+        cycle: addCycle.value,
+        extraSeats: 0,
+        newStoreName: name,
+        newStoreTimezone: branchTimezone.value,
+      },
+    });
+    addOpen.value = false;
+    if (order.snapToken && billingConfig.value?.clientKey) {
+      const loaded = await loadSnapScript(
+        billingConfig.value.clientKey,
+        billingConfig.value.isProduction,
+      );
+      if (loaded && window.snap) {
+        window.snap.pay(order.snapToken, {
+          onSuccess: async () => {
+            toast.success(t("owner.branches.addBranch.success"));
+            await pollBranchCreated(order.orderCode);
+          },
+          onPending: () => {
+            toast.success(t("owner.settings.billing.paymentPending"));
+          },
+          onError: () => {
+            toast.error(t("owner.settings.billing.paymentError"));
+          },
+        });
+        return;
+      }
+    }
+    if (order.paymentUrl) {
+      window.open(order.paymentUrl, "_blank", "noopener,noreferrer");
+    }
+  } catch (err) {
+    addError.value = err instanceof ApiError ? err.message : t("owner.branches.addBranch.error");
+  } finally {
+    addBusy.value = false;
+  }
+}
+
+async function submitRenewAll() {
+  renewAllBusy.value = true;
+  renewAllError.value = "";
+  try {
+    const order = await auth.api<BillingOrder>("/billing/checkout-all", {
+      method: "POST",
+      body: { cycle: renewAllCycle.value },
+    });
+    renewAllOpen.value = false;
+    if (order.snapToken && billingConfig.value?.clientKey) {
+      const loaded = await loadSnapScript(
+        billingConfig.value.clientKey,
+        billingConfig.value.isProduction,
+      );
+      if (loaded && window.snap) {
+        window.snap.pay(order.snapToken, {
+          onSuccess: async () => {
+            toast.success(t("owner.branches.renewAll.success"));
+            await pollBranchCreated(order.orderCode);
+          },
+          onPending: () => {
+            toast.success(t("owner.settings.billing.paymentPending"));
+          },
+          onError: () => {
+            toast.error(t("owner.settings.billing.paymentError"));
+          },
+        });
+        return;
+      }
+    }
+    if (order.paymentUrl) {
+      window.open(order.paymentUrl, "_blank", "noopener,noreferrer");
+    }
+  } catch (err) {
+    renewAllError.value =
+      err instanceof ApiError ? err.message : t("owner.branches.renewAll.error");
+  } finally {
+    renewAllBusy.value = false;
+  }
+}
 
 async function loadBranches() {
   loading.value = true;
   try {
-    const devRes = await auth.api<Envelope<DeviceDTO>>("/sync/devices").catch(() => ({ data: [] }));
+    const [devRes, lic, cfg] = await Promise.all([
+      auth.api<Envelope<DeviceDTO>>("/sync/devices").catch(() => ({ data: [] })),
+      auth.api<LicenseStatusDTO>("/license/summary").catch(() => null),
+      auth.api<BillingConfig>("/billing/config").catch(() => null),
+    ]);
     devices.value = devRes.data ?? [];
-
-    licenseStatus.value = await auth.api<LicenseStatusDTO>("/license/summary").catch(() => null);
+    licenseStatus.value = lic;
+    billingConfig.value = cfg;
   } finally {
     loading.value = false;
   }
@@ -44,47 +247,74 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
           {{ t("owner.branches.subtitle") }}
         </p>
       </div>
-      <RouterLink to="/app/settings?tab=billing" class="self-start sm:self-auto">
-        <Button variant="outline" class="gap-1.5">
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <Button
+          v-if="isOwner && billingConfig?.enabled && ownedBranches.length > 1"
+          variant="outline"
+          class="gap-1.5"
+          @click="renewAllOpen = true"
+        >
           <CreditCard class="h-4 w-4" />
-          {{ t("owner.branches.manageBillingButton") }}
+          {{ t("owner.branches.renewAllButton") }}
         </Button>
-      </RouterLink>
+        <Button v-if="isOwner && billingConfig?.enabled" class="gap-1.5" @click="openAddDialog">
+          <Plus class="h-4 w-4" />
+          {{ t("owner.branches.addBranchButton") }}
+        </Button>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <Card v-for="store in auth.manageableStores" :key="store.id">
+      <Card
+        v-for="store in auth.manageableStores"
+        :key="store.id"
+        :class="
+          isCurrentCard(store.id)
+            ? 'border-primary/40 ring-1 ring-primary/10'
+            : 'flex flex-col justify-between'
+        "
+      >
         <CardContent class="space-y-4">
           <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <div
-                class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+                :class="[
+                  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm',
+                  isCurrentCard(store.id)
+                    ? 'bg-primary/10 text-primary'
+                    : 'bg-muted text-muted-foreground',
+                ]"
               >
                 <StoreIcon class="h-5 w-5" />
               </div>
-              <div>
-                <h2 class="font-semibold text-foreground">{{ store.name }}</h2>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h2 class="truncate font-semibold text-foreground">{{ store.name }}</h2>
+                  <Badge
+                    v-if="isCurrentCard(store.id) && auth.manageableStores.length > 1"
+                    variant="outline"
+                    class="text-[10px] shrink-0"
+                  >
+                    {{ t("owner.branches.activeBranchBadge") }}
+                  </Badge>
+                </div>
                 <p class="text-xs text-muted-foreground uppercase">
                   {{ store.role }} · {{ store.timezone }}
                 </p>
               </div>
             </div>
             <StatusBadge
+              v-if="isCurrentCard(store.id) && licenseStatus"
               :status="
-                licenseStatus &&
-                (store.id === auth.activeStore?.id || auth.manageableStores.length === 1)
-                  ? licenseStatus.perpetual
-                    ? 'perpetual'
-                    : String(licenseStatus.state ?? 'active')
-                  : 'active'
+                licenseStatus.perpetual ? 'perpetual' : String(licenseStatus.state ?? 'active')
               "
             />
           </div>
 
-          <template v-if="store.id === auth.activeStore?.id || auth.manageableStores.length === 1">
+          <template v-if="isCurrentCard(store.id)">
             <div
               v-if="licenseStatus"
-              class="grid grid-cols-2 gap-2 rounded-sm bg-muted/40 p-3 text-xs"
+              class="grid grid-cols-2 gap-3 rounded-sm bg-muted/40 p-3 text-xs"
             >
               <div>
                 <p class="text-muted-foreground">{{ t("owner.branches.planAndMode") }}</p>
@@ -93,15 +323,25 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
                 </p>
               </div>
               <div>
-                <p class="text-muted-foreground">{{ t("owner.branches.deviceQuota") }}</p>
-                <p class="font-mono font-semibold text-foreground">
-                  {{ licenseStatus.activeSeats ?? devices.length }} /
-                  {{ licenseStatus.deviceSeats ?? "—" }}
-                </p>
+                <div class="flex items-center justify-between">
+                  <p class="text-muted-foreground">{{ t("owner.branches.deviceQuota") }}</p>
+                  <p class="font-mono font-semibold text-foreground">
+                    {{ licenseStatus.activeSeats ?? devices.length }} /
+                    {{ licenseStatus.deviceSeats ?? "—" }}
+                  </p>
+                </div>
+                <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    class="h-full rounded-full bg-primary transition-all"
+                    :style="{ width: `${seatPercent}%` }"
+                  />
+                </div>
               </div>
-              <div class="col-span-2">
-                <p class="text-muted-foreground">{{ t("owner.branches.validUntil") }}</p>
-                <p class="font-medium text-foreground">
+              <div
+                class="col-span-2 flex items-center justify-between border-t border-border/60 pt-2"
+              >
+                <span class="text-muted-foreground">{{ t("owner.branches.validUntil") }}</span>
+                <span class="font-medium text-foreground">
                   {{
                     licenseStatus.perpetual
                       ? t("owner.branches.perpetual")
@@ -109,7 +349,7 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
                         ? formatDateTime(licenseStatus.expiresAt)
                         : "—"
                   }}
-                </p>
+                </span>
               </div>
             </div>
 
@@ -145,9 +385,150 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
                 </li>
               </ul>
             </div>
+
+            <Separator />
+            <div class="flex justify-end">
+              <RouterLink to="/app/settings?tab=billing">
+                <Button variant="ghost" size="sm" class="gap-1.5 text-primary hover:text-primary">
+                  <CreditCard class="h-3.5 w-3.5" />
+                  {{ t("owner.branches.manageBillingButton") }}
+                  <ArrowRight class="h-3.5 w-3.5" />
+                </Button>
+              </RouterLink>
+            </div>
           </template>
+
+          <div v-else class="pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              class="w-full justify-between"
+              @click="auth.selectStore(store.id)"
+            >
+              {{ t("owner.branches.switchToBranch") }}
+              <ArrowRight class="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>
+
+    <Dialog
+      v-model:open="addOpen"
+      :title="t('owner.branches.addBranch.title')"
+      :description="t('owner.branches.addBranch.subtitle')"
+    >
+      <div class="space-y-4">
+        <Alert v-if="addError" variant="destructive">{{ addError }}</Alert>
+
+        <div class="space-y-1.5">
+          <label for="new-branch-name" class="text-sm font-medium text-foreground">
+            {{ t("owner.branches.addBranch.nameLabel") }}
+          </label>
+          <Input
+            id="new-branch-name"
+            v-model="branchName"
+            :placeholder="t('owner.branches.addBranch.namePlaceholder')"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="new-branch-tz" class="text-sm font-medium text-foreground">
+            {{ t("owner.branches.addBranch.timezoneLabel") }}
+          </label>
+          <select
+            id="new-branch-tz"
+            v-model="branchTimezone"
+            class="h-10 w-full rounded-sm border border-input bg-background px-3 text-sm text-foreground"
+          >
+            <option value="Asia/Jakarta">{{ t("owner.settings.storeSection.tzWib") }}</option>
+            <option value="Asia/Makassar">{{ t("owner.settings.storeSection.tzWita") }}</option>
+            <option value="Asia/Jayapura">{{ t("owner.settings.storeSection.tzWit") }}</option>
+          </select>
+        </div>
+
+        <ToggleGroup v-model="addCycleModel" type="single">
+          <ToggleGroupItem value="monthly">
+            {{ t("owner.settings.billing.cycleMonthly") }}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="annual">
+            {{ t("owner.settings.billing.cycleAnnual") }} ·
+            {{ t("owner.settings.billing.saveTwoMonths") }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+
+        <Separator />
+
+        <div class="flex items-center justify-between text-sm">
+          <span class="text-muted-foreground">
+            {{ t("owner.settings.billing.totalLabel", { seats: 2 }) }}
+          </span>
+          <span class="font-mono text-base font-bold tabular-nums text-foreground">
+            {{ formatIDR(addTotalIdr) }}
+          </span>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <Button variant="outline" :disabled="addBusy" @click="addOpen = false">
+            {{ t("owner.branches.addBranch.cancel") }}
+          </Button>
+          <Button :disabled="addBusy" class="gap-1.5" @click="submitAddBranch">
+            <Loader2 v-if="addBusy" class="size-4 animate-spin" />
+            <CreditCard v-else class="size-4" />
+            {{ t("owner.branches.addBranch.payButton") }}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+
+    <Dialog
+      v-model:open="renewAllOpen"
+      :title="t('owner.branches.renewAll.title')"
+      :description="t('owner.branches.renewAll.subtitle', { count: ownedBranches.length })"
+    >
+      <div class="space-y-4">
+        <Alert v-if="renewAllError" variant="destructive">{{ renewAllError }}</Alert>
+
+        <ToggleGroup v-model="renewAllCycleModel" type="single">
+          <ToggleGroupItem value="monthly">
+            {{ t("owner.settings.billing.cycleMonthly") }}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="annual">
+            {{ t("owner.settings.billing.cycleAnnual") }} ·
+            {{ t("owner.settings.billing.saveTwoMonths") }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+
+        <ul class="divide-y divide-border rounded-sm border border-border text-sm">
+          <li
+            v-for="b in ownedBranches"
+            :key="b.id"
+            class="flex items-center justify-between px-3 py-2"
+          >
+            <span class="font-medium text-foreground">{{ b.name }}</span>
+            <span class="text-xs text-muted-foreground uppercase">{{ b.timezone }}</span>
+          </li>
+        </ul>
+
+        <p v-if="billingConfig" class="text-xs text-muted-foreground">
+          {{
+            t("owner.branches.renewAll.estimateNote", {
+              total: formatIDR(renewAllBaseEstimate),
+            })
+          }}
+        </p>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <Button variant="outline" :disabled="renewAllBusy" @click="renewAllOpen = false">
+            {{ t("owner.branches.renewAll.cancel") }}
+          </Button>
+          <Button :disabled="renewAllBusy" class="gap-1.5" @click="submitRenewAll">
+            <Loader2 v-if="renewAllBusy" class="size-4 animate-spin" />
+            <CreditCard v-else class="size-4" />
+            {{ t("owner.branches.renewAll.confirm") }}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   </div>
 </template>

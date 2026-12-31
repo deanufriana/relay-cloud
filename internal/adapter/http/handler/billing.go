@@ -30,19 +30,20 @@ func (h *BillingHandler) Config(c *gin.Context) {
 func (h *BillingHandler) PublicPricing(c *gin.Context) {
 	cfg := h.billing.Config()
 	httpx.OK(c, gin.H{
-		"starterMonthlyIdr": cfg.StarterMonthlyIDR,
-		"starterAnnualIdr":  cfg.StarterAnnualIDR,
-		"extraSeatMonthIdr": cfg.ExtraSeatMonthIDR,
-		"extraSeatYearIdr":  cfg.ExtraSeatYearIDR,
-		"branchMonthlyIdr":  cfg.BranchMonthlyIDR,
-		"branchAnnualIdr":   cfg.BranchAnnualIDR,
+		"baseMonthlyIdr": cfg.BaseMonthlyIDR,
+		"tier2SeatIdr":   cfg.Tier2SeatIDR,
+		"tier3SeatIdr":   cfg.Tier3SeatIDR,
+		"annualMonths":   cfg.AnnualMonths,
 	})
 }
 
 type BillingCheckoutRequest struct {
-	PlanCode   string `json:"planCode"`
-	Cycle      string `json:"cycle"`
-	ExtraSeats int    `json:"extraSeats"`
+	PlanCode         string `json:"planCode"`
+	Cycle            string `json:"cycle"`
+	ExtraSeats       int    `json:"extraSeats"`
+	NewStoreName     string `json:"newStoreName"`
+	NewStoreTimezone string `json:"newStoreTimezone"`
+	IsSeatAddon      bool   `json:"isSeatAddon"`
 }
 
 func (h *BillingHandler) Checkout(c *gin.Context) {
@@ -60,10 +61,44 @@ func (h *BillingHandler) Checkout(c *gin.Context) {
 		Body:     in,
 	}, func(ctx context.Context) (int, any, error) {
 		order, err := h.billing.Checkout(ctx, actor, usecase.CheckoutBillingInput{
-			PlanCode:   domain.BillingPlanCode(in.PlanCode),
-			Cycle:      domain.BillingCycle(in.Cycle),
-			ExtraSeats: in.ExtraSeats,
+			PlanCode:         domain.BillingPlanCode(in.PlanCode),
+			Cycle:            domain.BillingCycle(in.Cycle),
+			ExtraSeats:       in.ExtraSeats,
+			NewStoreName:     in.NewStoreName,
+			NewStoreTimezone: in.NewStoreTimezone,
+			IsSeatAddon:      in.IsSeatAddon,
 		})
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusCreated, order, nil
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	writeOutcome(c, outcome)
+}
+
+type BillingCheckoutAllRequest struct {
+	Cycle string `json:"cycle"`
+}
+
+func (h *BillingHandler) CheckoutAllBranches(c *gin.Context) {
+	var in BillingCheckoutAllRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	actor := middleware.MustActor(c)
+	key := c.GetHeader(httpx.HeaderIdempotency)
+	outcome, err := h.idem.Do(c.Request.Context(), usecase.Request{
+		StoreID:  actor.StoreID,
+		Endpoint: "POST /billing/checkout-all",
+		Key:      key,
+		Body:     in,
+	}, func(ctx context.Context) (int, any, error) {
+		order, err := h.billing.CheckoutAllBranches(ctx, actor, domain.BillingCycle(in.Cycle))
 		if err != nil {
 			return 0, nil, err
 		}
