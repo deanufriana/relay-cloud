@@ -88,17 +88,18 @@ const hasActiveOnlineLicense = computed(() => {
   if (!lic.expiresAt) return false;
   return new Date(lic.expiresAt).getTime() > Date.now();
 });
-const addonBillableMonths = computed(() => {
-  const c = config.value;
+const addonRemainingMonths = computed(() => {
   const exp = license.value?.expiresAt;
-  if (!c || !exp) return 1;
+  if (!exp) return 1;
   const remainingMs = new Date(exp).getTime() - Date.now();
   const remainingDays = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
-  const remainingMonths = Math.max(1, Math.floor((remainingDays + 30) / 31));
-  return (
-    Math.floor(remainingMonths / 12) * c.annualMonths +
-    Math.min(remainingMonths % 12, c.annualMonths)
-  );
+  return Math.max(1, Math.floor((remainingDays + 30) / 31));
+});
+const addonBillableMonths = computed(() => {
+  const c = config.value;
+  if (!c) return 1;
+  const m = addonRemainingMonths.value;
+  return Math.floor(m / 12) * c.annualMonths + Math.min(m % 12, c.annualMonths);
 });
 const currentSeats = computed(() => Math.max(2, license.value?.deviceSeats ?? 2));
 const currentExtraSeats = computed(() => Math.max(0, currentSeats.value - 2));
@@ -176,9 +177,7 @@ const addonTotalIdr = computed(() => {
 
 const nextSeatPrice = computed(() => {
   if (!config.value) return 0;
-  const delta =
-    monthlyForExtra(currentExtraSeats.value + 1) - monthlyForExtra(currentExtraSeats.value);
-  return delta * addonBillableMonths.value;
+  return monthlyForExtra(currentExtraSeats.value + 1) - monthlyForExtra(currentExtraSeats.value);
 });
 
 const totalIdr = computed(() => {
@@ -385,6 +384,7 @@ watch(() => auth.activeStoreId, loadBilling, { immediate: true });
                   t("owner.settings.billing.addSeatsRowDesc", {
                     current: currentSeats,
                     price: formatIDR(nextSeatPrice),
+                    months: addonRemainingMonths,
                   })
                 }}
               </p>
