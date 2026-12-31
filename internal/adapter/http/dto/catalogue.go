@@ -200,15 +200,17 @@ func MovementsFrom(items []domain.StockMovement) []StockMovementResponse {
 }
 
 type GlobalProductResponse struct {
-	Barcode string `json:"barcode"`
-	Name    string `json:"name"`
-	Code    string `json:"code"`
+	Barcode  string `json:"barcode"`
+	Name     string `json:"name"`
+	Code     string `json:"code"`
+	ImageURL string `json:"imageUrl,omitempty"`
 }
 
 func GlobalProductFrom(p domain.GlobalProduct) GlobalProductResponse {
 	return GlobalProductResponse{
-		Barcode: p.Barcode,
-		Name:    p.Name,
-		Code:    p.Code,
+		Barcode:  p.Barcode,
+		Name:     p.Name,
+		Code:     p.Code,
+		ImageURL: p.ImageURL,
 	}
 }

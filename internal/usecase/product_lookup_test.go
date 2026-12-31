@@ -37,10 +37,10 @@ func (s *stubStoreRepo) Get(ctx context.Context, id uuid.UUID) (domain.Store, er
 }
 
 type stubBarcodeLookup struct {
-	fn func(ctx context.Context, barcode string) (string, bool, error)
+	fn func(ctx context.Context, barcode string) (string, string, bool, error)
 }
 
-func (s *stubBarcodeLookup) Lookup(ctx context.Context, barcode string) (string, bool, error) {
+func (s *stubBarcodeLookup) Lookup(ctx context.Context, barcode string) (string, string, bool, error) {
 	return s.fn(ctx, barcode)
 }
 
@@ -59,9 +59,9 @@ func TestLookupGlobal_ExternalFallbackAndCache(t *testing.T) {
 			},
 		}
 		svc := NewProductService(repos, nil, WithBarcodeLookup(&stubBarcodeLookup{
-			fn: func(ctx context.Context, barcode string) (string, bool, error) {
+			fn: func(ctx context.Context, barcode string) (string, string, bool, error) {
 				extCalled = true
-				return "Other", true, nil
+				return "Other", "", true, nil
 			},
 		}))
 
@@ -86,8 +86,8 @@ func TestLookupGlobal_ExternalFallbackAndCache(t *testing.T) {
 			},
 		}
 		svc := NewProductService(repos, nil, WithBarcodeLookup(&stubBarcodeLookup{
-			fn: func(ctx context.Context, barcode string) (string, bool, error) {
-				return "Indomie Mi Goreng 85 g", true, nil
+			fn: func(ctx context.Context, barcode string) (string, string, bool, error) {
+				return "Indomie Mi Goreng 85 g", "https://images.openfoodfacts.org/indomie.jpg", true, nil
 			},
 		}))
 
@@ -95,8 +95,10 @@ func TestLookupGlobal_ExternalFallbackAndCache(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "8991234567890", got.Barcode)
 		require.Equal(t, "Indomie Mi Goreng 85 g", got.Name)
+		require.Equal(t, "https://images.openfoodfacts.org/indomie.jpg", got.ImageURL)
 		require.Equal(t, got.Barcode, cached.Barcode)
 		require.Equal(t, got.Name, cached.Name)
+		require.Equal(t, got.ImageURL, cached.ImageURL)
 	})
 
 	t.Run("returns ErrNotFound when external lookup misses", func(t *testing.T) {
@@ -109,12 +111,21 @@ func TestLookupGlobal_ExternalFallbackAndCache(t *testing.T) {
 			},
 		}
 		svc := NewProductService(repos, nil, WithBarcodeLookup(&stubBarcodeLookup{
-			fn: func(ctx context.Context, barcode string) (string, bool, error) {
-				return "", false, nil
+			fn: func(ctx context.Context, barcode string) (string, string, bool, error) {
+				return "", "", false, nil
 			},
 		}))
 
 		_, err := svc.LookupGlobal(context.Background(), actor, "8991234567890")
 		require.ErrorIs(t, err, domain.ErrNotFound)
 	})
+}
+
+func TestValidateImageURL(t *testing.T) {
+	require.NoError(t, validateImageURL(""))
+	require.NoError(t, validateImageURL("products/abc.jpg"))
+	require.NoError(t, validateImageURL("https://images.openfoodfacts.org/item.jpg"))
+	require.Error(t, validateImageURL("javascript:alert(1)"))
+	require.Error(t, validateImageURL("http://example.com/a.jpg"))
+	require.Error(t, validateImageURL("../etc/passwd"))
 }

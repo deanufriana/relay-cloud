@@ -23,33 +23,35 @@ func jsonResponse(status int, body string) *http.Response {
 }
 
 func TestClient_Lookup(t *testing.T) {
-	t.Run("prefers product_name_id and appends quantity", func(t *testing.T) {
+	t.Run("prefers product_name_id, appends quantity, and extracts https image", func(t *testing.T) {
 		httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			require.Equal(t, "/api/v2/product/8991234567890.json", r.URL.Path)
 			require.NotEmpty(t, r.Header.Get("User-Agent"))
-			return jsonResponse(http.StatusOK, `{"status":1,"product":{"product_name":"Indomie Fried Noodles","product_name_id":"Indomie Mi Goreng","quantity":"85 g"}}`), nil
+			return jsonResponse(http.StatusOK, `{"status":1,"product":{"product_name":"Indomie Fried Noodles","product_name_id":"Indomie Mi Goreng","quantity":"85 g","image_front_url":"https://images.openfoodfacts.org/indomie.jpg"}}`), nil
 		})}
 
 		c := NewClient(WithHTTPClient(httpClient), WithBaseURLs("https://food.test"))
-		name, found, err := c.Lookup(context.Background(), "8991234567890")
+		name, imageURL, found, err := c.Lookup(context.Background(), "8991234567890")
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Equal(t, "Indomie Mi Goreng 85 g", name)
+		require.Equal(t, "https://images.openfoodfacts.org/indomie.jpg", imageURL)
 	})
 
-	t.Run("falls back to second endpoint when first misses", func(t *testing.T) {
+	t.Run("falls back to second endpoint and ignores non-https image", func(t *testing.T) {
 		httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			if r.URL.Host == "food.test" {
 				return jsonResponse(http.StatusNotFound, `{}`), nil
 			}
-			return jsonResponse(http.StatusOK, `{"status":1,"product":{"product_name":"Sunlight Dish Soap 750ml","quantity":"750ml"}}`), nil
+			return jsonResponse(http.StatusOK, `{"status":1,"product":{"product_name":"Sunlight Dish Soap 750ml","quantity":"750ml","image_url":"http://insecure.example/a.jpg"}}`), nil
 		})}
 
 		c := NewClient(WithHTTPClient(httpClient), WithBaseURLs("https://food.test", "https://products.test"))
-		name, found, err := c.Lookup(context.Background(), "8999999123456")
+		name, imageURL, found, err := c.Lookup(context.Background(), "8999999123456")
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Equal(t, "Sunlight Dish Soap 750ml", name)
+		require.Empty(t, imageURL)
 	})
 
 	t.Run("skips non-numeric barcodes without calling upstream", func(t *testing.T) {
@@ -60,10 +62,11 @@ func TestClient_Lookup(t *testing.T) {
 		})}
 
 		c := NewClient(WithHTTPClient(httpClient), WithBaseURLs("https://food.test"))
-		name, found, err := c.Lookup(context.Background(), "BRG-001")
+		name, imageURL, found, err := c.Lookup(context.Background(), "BRG-001")
 		require.NoError(t, err)
 		require.False(t, found)
 		require.Empty(t, name)
+		require.Empty(t, imageURL)
 		require.False(t, called)
 	})
 }

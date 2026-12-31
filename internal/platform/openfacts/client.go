@@ -19,7 +19,7 @@ const (
 	defaultUserAgent       = "TunaiqueCloud/1.0 (+https://tunaique.com)"
 	defaultTimeout         = 3 * time.Second
 	maxResponseBytes       = 256 << 10
-	queryFields            = "product_name,product_name_id,quantity"
+	queryFields            = "product_name,product_name_id,quantity,image_front_url,image_front_small_url,image_url"
 )
 
 // Client queries Open Food Facts first, then Open Products Facts.
@@ -73,17 +73,20 @@ type apiResponse struct {
 }
 
 type apiProduct struct {
-	ProductName   string `json:"product_name"`
-	ProductNameID string `json:"product_name_id"`
-	Quantity      string `json:"quantity"`
+	ProductName        string `json:"product_name"`
+	ProductNameID      string `json:"product_name_id"`
+	Quantity           string `json:"quantity"`
+	ImageFrontURL      string `json:"image_front_url"`
+	ImageFrontSmallURL string `json:"image_front_small_url"`
+	ImageURL           string `json:"image_url"`
 }
 
-// Lookup returns a formatted product name for a numeric retail barcode (EAN-8..GTIN-14).
-// Non-numeric barcodes or upstream misses return ("", false, nil).
-func (c *Client) Lookup(ctx context.Context, barcode string) (string, bool, error) {
+// Lookup returns a formatted product name and optional HTTPS image URL for a numeric retail barcode (EAN-8..GTIN-14).
+// Non-numeric barcodes or upstream misses return ("", "", false, nil).
+func (c *Client) Lookup(ctx context.Context, barcode string) (string, string, bool, error) {
 	barcode = strings.TrimSpace(barcode)
 	if !isRetailBarcode(barcode) {
-		return "", false, nil
+		return "", "", false, nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
@@ -91,60 +94,74 @@ func (c *Client) Lookup(ctx context.Context, barcode string) (string, bool, erro
 
 	var lastErr error
 	for _, base := range c.baseURLs {
-		name, found, err := c.fetchOne(ctx, base, barcode)
+		name, imageURL, found, err := c.fetchOne(ctx, base, barcode)
 		if err != nil {
 			lastErr = err
 			continue
 		}
 		if found {
-			return name, true, nil
+			return name, imageURL, true, nil
 		}
 	}
-	return "", false, lastErr
+	return "", "", false, lastErr
 }
 
-func (c *Client) fetchOne(ctx context.Context, baseURL, barcode string) (string, bool, error) {
+func (c *Client) fetchOne(ctx context.Context, baseURL, barcode string) (string, string, bool, error) {
 	endpoint := fmt.Sprintf("%s/api/v2/product/%s.json?fields=%s",
 		baseURL, url.PathEscape(barcode), queryFields)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return "", false, nil
+		return "", "", false, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", false, fmt.Errorf("openfacts %s returned %d", baseURL, resp.StatusCode)
+		return "", "", false, fmt.Errorf("openfacts %s returned %d", baseURL, resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 
 	var payload apiResponse
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 	if payload.Status != 1 {
-		return "", false, nil
+		return "", "", false, nil
 	}
 
 	name := formatProductName(payload.Product)
 	if name == "" {
-		return "", false, nil
+		return "", "", false, nil
 	}
-	return name, true, nil
+	return name, pickImageURL(payload.Product), true, nil
+}
+
+func pickImageURL(p apiProduct) string {
+	for _, candidate := range []string{p.ImageFrontURL, p.ImageFrontSmallURL, p.ImageURL} {
+		raw := strings.TrimSpace(candidate)
+		if raw == "" || len(raw) > 2048 {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err == nil && u.Scheme == "https" && u.Host != "" {
+			return raw
+		}
+	}
+	return ""
 }
 
 func formatProductName(p apiProduct) string {

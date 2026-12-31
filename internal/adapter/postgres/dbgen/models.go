@@ -146,6 +146,7 @@ type GlobalProduct struct {
 	Code      string
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+	ImageUrl  string
 }
 
 type IdempotencyKey struct {

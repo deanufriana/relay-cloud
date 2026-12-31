@@ -219,15 +219,16 @@ ORDER BY p.code;
 
 -- Global catalog (§shared product lookup by barcode)
 -- name: UpsertGlobalProduct :exec
-INSERT INTO global_products (barcode, name, code, created_at, updated_at)
-VALUES ($1, $2, $3, now(), now())
+INSERT INTO global_products (barcode, name, code, image_url, created_at, updated_at)
+VALUES ($1, $2, $3, $4, now(), now())
 ON CONFLICT (barcode) DO UPDATE
 SET name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE global_products.name END,
     code = CASE WHEN global_products.code = '' THEN EXCLUDED.code ELSE global_products.code END,
+    image_url = CASE WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_url ELSE global_products.image_url END,
     updated_at = now();
 
 -- name: GetGlobalProductByBarcode :one
-SELECT barcode, name, code, created_at, updated_at
+SELECT barcode, name, code, image_url, created_at, updated_at
 FROM global_products
 WHERE barcode = $1;
 

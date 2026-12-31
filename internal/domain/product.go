@@ -212,6 +212,7 @@ type GlobalProduct struct {
 	Barcode   string
 	Name      string
 	Code      string
+	ImageURL  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

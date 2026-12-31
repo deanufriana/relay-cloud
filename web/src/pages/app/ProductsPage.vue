@@ -80,8 +80,11 @@ const form = reactive({
   buyPrice: "",
   openingStock: "0",
   minStock: "0",
+  imageUrl: "",
   description: "",
 });
+const initialImageUrl = ref("");
+const imagePreviewError = ref(false);
 
 // Stock Adjust modal
 const adjustOpen = ref(false);
@@ -123,15 +126,22 @@ async function lookupBarcode(rawCode?: string) {
   barcodeLookingUp.value = true;
   barcodeHint.value = "";
   try {
-    const res = await auth.api<{ barcode: string; name?: string; code?: string }>(
-      `/products/lookup?barcode=${encodeURIComponent(code)}`,
-    );
+    const res = await auth.api<{
+      barcode: string;
+      name?: string;
+      code?: string;
+      imageUrl?: string;
+    }>(`/products/lookup?barcode=${encodeURIComponent(code)}`);
     if (!modalOpen.value || form.barcode.trim() !== code) return;
     if (res.name && !form.name.trim()) {
       form.name = res.name;
     }
     if (res.code && !form.code.trim()) {
       form.code = res.code;
+    }
+    if (res.imageUrl && !form.imageUrl.trim()) {
+      form.imageUrl = res.imageUrl;
+      imagePreviewError.value = false;
     }
     if (res.name) {
       toast.success(t("owner.products.form.barcodeFoundToast", { name: res.name }));
@@ -190,6 +200,9 @@ function openCreate() {
   form.buyPrice = "";
   form.openingStock = "0";
   form.minStock = "0";
+  form.imageUrl = "";
+  initialImageUrl.value = "";
+  imagePreviewError.value = false;
   form.description = "";
   formError.value = "";
   barcodeHint.value = "";
@@ -207,6 +220,10 @@ function openEdit(product: ProductDTO) {
   form.buyPrice = product.buyPrice !== undefined ? String(product.buyPrice) : "";
   form.openingStock = String(product.stock);
   form.minStock = String(product.minStock ?? 0);
+  const externalImg = product.imageUrl?.startsWith("https://") ? product.imageUrl : "";
+  form.imageUrl = externalImg;
+  initialImageUrl.value = externalImg;
+  imagePreviewError.value = false;
   form.description = product.description ?? "";
   formError.value = "";
   barcodeHint.value = "";
@@ -216,6 +233,7 @@ function openEdit(product: ProductDTO) {
 async function saveProduct() {
   saving.value = true;
   formError.value = "";
+  const trimmedImageUrl = form.imageUrl.trim();
   const payload: Record<string, unknown> = {
     name: form.name.trim(),
     code: form.code.trim() || undefined,
@@ -226,6 +244,13 @@ async function saveProduct() {
     minStock: Number(form.minStock || 0),
     description: form.description.trim() || undefined,
   };
+  if (!editingId.value) {
+    if (trimmedImageUrl) {
+      payload.imageUrl = trimmedImageUrl;
+    }
+  } else if (trimmedImageUrl !== initialImageUrl.value) {
+    payload.imageUrl = trimmedImageUrl;
+  }
   if (canEditHpp.value && form.buyPrice !== "") {
     payload.buyPrice = Number(form.buyPrice);
   }
@@ -771,6 +796,25 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             <Input :id="id" v-model="form.minStock" type="number" min="0" class="font-mono" />
           </Field>
         </div>
+        <Field v-slot="{ id }" :label="t('owner.products.form.imageUrlLabel')">
+          <div class="flex items-center gap-2">
+            <img
+              v-if="form.imageUrl.trim().startsWith('https://') && !imagePreviewError"
+              :src="form.imageUrl.trim()"
+              :alt="form.name || 'Preview'"
+              class="h-10 w-10 rounded-md object-cover border border-border shrink-0"
+              @error="imagePreviewError = true"
+            />
+            <Input
+              :id="id"
+              v-model="form.imageUrl"
+              type="url"
+              :placeholder="t('owner.products.form.imageUrlPlaceholder')"
+              class="flex-1"
+              @input="imagePreviewError = false"
+            />
+          </div>
+        </Field>
         <Field v-slot="{ id }" :label="t('owner.products.form.descriptionLabel')">
           <Input
             :id="id"

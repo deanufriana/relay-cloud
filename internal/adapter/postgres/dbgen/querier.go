@@ -99,7 +99,7 @@ type Querier interface {
 	GetDiningTable(ctx context.Context, arg GetDiningTableParams) (DiningTable, error)
 	GetDiningTableByToken(ctx context.Context, qrToken string) (DiningTable, error)
 	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
-	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error)
+	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GetGlobalProductByBarcodeRow, error)
 	// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
 	// IS NOT DISTINCT FROM matches NULL store_id rows for pre-tenant signup.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)

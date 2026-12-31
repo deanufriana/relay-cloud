@@ -233,18 +233,28 @@ func (q *Queries) FindStockInvariantBreaches(ctx context.Context, storeID pgtype
 }
 
 const getGlobalProductByBarcode = `-- name: GetGlobalProductByBarcode :one
-SELECT barcode, name, code, created_at, updated_at
+SELECT barcode, name, code, image_url, created_at, updated_at
 FROM global_products
 WHERE barcode = $1
 `
 
-func (q *Queries) GetGlobalProductByBarcode(ctx context.Context, barcode string) (GlobalProduct, error) {
+type GetGlobalProductByBarcodeRow struct {
+	Barcode   string
+	Name      string
+	Code      string
+	ImageUrl  string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetGlobalProductByBarcode(ctx context.Context, barcode string) (GetGlobalProductByBarcodeRow, error) {
 	row := q.db.QueryRow(ctx, getGlobalProductByBarcode, barcode)
-	var i GlobalProduct
+	var i GetGlobalProductByBarcodeRow
 	err := row.Scan(
 		&i.Barcode,
 		&i.Name,
 		&i.Code,
+		&i.ImageUrl,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1133,22 +1143,29 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 }
 
 const upsertGlobalProduct = `-- name: UpsertGlobalProduct :exec
-INSERT INTO global_products (barcode, name, code, created_at, updated_at)
-VALUES ($1, $2, $3, now(), now())
+INSERT INTO global_products (barcode, name, code, image_url, created_at, updated_at)
+VALUES ($1, $2, $3, $4, now(), now())
 ON CONFLICT (barcode) DO UPDATE
 SET name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE global_products.name END,
     code = CASE WHEN global_products.code = '' THEN EXCLUDED.code ELSE global_products.code END,
+    image_url = CASE WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_url ELSE global_products.image_url END,
     updated_at = now()
 `
 
 type UpsertGlobalProductParams struct {
-	Barcode string
-	Name    string
-	Code    string
+	Barcode  string
+	Name     string
+	Code     string
+	ImageUrl string
 }
 
 // Global catalog (§shared product lookup by barcode)
 func (q *Queries) UpsertGlobalProduct(ctx context.Context, arg UpsertGlobalProductParams) error {
-	_, err := q.db.Exec(ctx, upsertGlobalProduct, arg.Barcode, arg.Name, arg.Code)
+	_, err := q.db.Exec(ctx, upsertGlobalProduct,
+		arg.Barcode,
+		arg.Name,
+		arg.Code,
+		arg.ImageUrl,
+	)
 	return err
 }

@@ -316,9 +316,10 @@ func allowlistedSort(requested string, allowed map[string]bool) string {
 
 func (r *productRepo) UpsertGlobal(ctx context.Context, p domain.GlobalProduct) error {
 	err := r.q.UpsertGlobalProduct(ctx, dbgen.UpsertGlobalProductParams{
-		Barcode: p.Barcode,
-		Name:    p.Name,
-		Code:    p.Code,
+		Barcode:  p.Barcode,
+		Name:     p.Name,
+		Code:     p.Code,
+		ImageUrl: p.ImageURL,
 	})
 	if err != nil {
 		return toDBErr(err)
@@ -335,6 +336,7 @@ func (r *productRepo) GetGlobalByBarcode(ctx context.Context, barcode string) (d
 		Barcode:   row.Barcode,
 		Name:      row.Name,
 		Code:      row.Code,
+		ImageURL:  row.ImageUrl,
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}, nil

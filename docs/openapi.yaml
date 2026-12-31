@@ -4415,6 +4415,7 @@ components:
         barcode: { type: string }
         name: { type: string }
         code: { type: string }
+        imageUrl: { type: string }
 
     Product:
       type: object

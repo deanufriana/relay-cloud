@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"strings"
 	"time"
 	"uuid"
@@ -35,7 +36,7 @@ type ProductUsecase interface {
 
 // BarcodeLookup resolves a barcode from an external catalog when global_products misses.
 type BarcodeLookup interface {
-	Lookup(ctx context.Context, barcode string) (name string, found bool, err error)
+	Lookup(ctx context.Context, barcode string) (name, imageURL string, found bool, err error)
 }
 
 // ProductOption configures optional dependencies on productService.
@@ -130,7 +131,7 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 			Stock:       0,
 			MinStock:    in.MinStock,
 			IsActive:    isActive,
-			ImageURL:    in.ImageURL,
+			ImageURL:    strings.TrimSpace(in.ImageURL),
 			Description: in.Description,
 		}
 
@@ -138,9 +139,10 @@ func (s *productService) Create(ctx context.Context, actor domain.Actor, in doma
 		if err == nil {
 			if created.Barcode != "" {
 				_ = s.repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
-					Barcode: created.Barcode,
-					Name:    created.Name,
-					Code:    created.Code,
+					Barcode:  created.Barcode,
+					Name:     created.Name,
+					Code:     created.Code,
+					ImageURL: sharedExternalImageURL(created.ImageURL),
 				})
 			}
 			_ = audit(ctx, s.repos, AuthInput{Actor: actor}, repository.AuditEntry{
@@ -294,6 +296,13 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 		return domain.Product{}, domain.NewValidation("minimum stock must not be negative",
 			domain.FieldError{Field: "minStock", Message: "must be >= 0"})
 	}
+	if in.ImageURL != nil {
+		trimmed := strings.TrimSpace(*in.ImageURL)
+		if err := validateImageURL(trimmed); err != nil {
+			return domain.Product{}, err
+		}
+		in.ImageURL = &trimmed
+	}
 	if in.ClearFields.Category || in.ClearFields.Unit {
 		if err := s.checkCategoryAndUnit(ctx, actor.StoreID, in.CategoryID, in.UnitID); err != nil {
 			return domain.Product{}, err
@@ -306,9 +315,10 @@ func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid
 	}
 	if updated.Barcode != "" {
 		_ = s.repos.Product.UpsertGlobal(ctx, domain.GlobalProduct{
-			Barcode: updated.Barcode,
-			Name:    updated.Name,
-			Code:    updated.Code,
+			Barcode:  updated.Barcode,
+			Name:     updated.Name,
+			Code:     updated.Code,
+			ImageURL: sharedExternalImageURL(updated.ImageURL),
 		})
 	}
 
@@ -409,7 +419,7 @@ func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, b
 	if !errors.Is(err, domain.ErrNotFound) || s.externalLookup == nil {
 		return domain.GlobalProduct{}, err
 	}
-	name, found, extErr := s.externalLookup.Lookup(ctx, barcode)
+	name, imageURL, found, extErr := s.externalLookup.Lookup(ctx, barcode)
 	if extErr != nil {
 		logger.From(ctx).Warn("external barcode lookup failed",
 			slog.String("barcode", barcode),
@@ -427,6 +437,7 @@ func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, b
 	entry := domain.GlobalProduct{
 		Barcode:   barcode,
 		Name:      name,
+		ImageURL:  sharedExternalImageURL(imageURL),
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
@@ -472,10 +483,51 @@ func validateProductInput(in domain.NewProductInput) error {
 	if in.OpeningStock < 0 {
 		fields = append(fields, domain.FieldError{Field: "openingStock", Message: "must be >= 0"})
 	}
+	if err := validateImageURL(strings.TrimSpace(in.ImageURL)); err != nil {
+		if v, ok := errors.AsType[*domain.ValidationError](err); ok {
+			fields = append(fields, v.Fields...)
+		}
+	}
 	if len(fields) > 0 {
 		return domain.NewValidation("invalid product", fields...)
 	}
 	return nil
+}
+
+// validateImageURL allows empty, a local storage key (e.g. "products/abc.jpg"),
+// or an external https:// URL; rejects unsafe schemes like javascript: or data:.
+func validateImageURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > 2048 {
+		return domain.NewValidation("invalid image url",
+			domain.FieldError{Field: "imageUrl", Message: "is too long"})
+	}
+	if strings.Contains(raw, "://") {
+		if sharedExternalImageURL(raw) == "" {
+			return domain.NewValidation("invalid image url",
+				domain.FieldError{Field: "imageUrl", Message: "must be a valid https:// URL"})
+		}
+		return nil
+	}
+	if strings.HasPrefix(raw, "/") || strings.Contains(raw, ":") || strings.Contains(raw, "..") {
+		return domain.NewValidation("invalid image url",
+			domain.FieldError{Field: "imageUrl", Message: "must be a valid https:// URL"})
+	}
+	return nil
+}
+
+func sharedExternalImageURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 2048 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return raw
 }
 
 // validatePriceField is shared by create, update and import so the money bound cannot drift.
