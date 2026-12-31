@@ -16,6 +16,7 @@ import (
 	"tunaique-cloud/internal/platform/httpx"
 	"tunaique-cloud/internal/platform/license"
 	"tunaique-cloud/internal/platform/midtrans"
+	"tunaique-cloud/internal/platform/openfacts"
 	"tunaique-cloud/internal/platform/storage"
 	"tunaique-cloud/internal/usecase"
 )
@@ -41,7 +42,11 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		cfg.Auth.AccessTTL, cfg.Auth.ResetTTL, cfg.Auth.BcryptCost,
 	)
 
-	productSvc := usecase.NewProductService(repos, dbx)
+	var productOpts []usecase.ProductOption
+	if cfg.Env != "test" {
+		productOpts = append(productOpts, usecase.WithBarcodeLookup(openfacts.NewClient()))
+	}
+	productSvc := usecase.NewProductService(repos, dbx, productOpts...)
 
 	signer, err := license.NewSigner([]byte(cfg.Licence.SigningKey))
 	if err != nil {

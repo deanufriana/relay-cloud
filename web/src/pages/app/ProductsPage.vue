@@ -7,6 +7,7 @@ import {
   Download,
   History,
   ImagePlus,
+  Loader2,
   Package,
   Pencil,
   Plus,
@@ -113,9 +114,43 @@ const qrSheetOpen = ref(false);
 
 // Camera barcode scanner modal (for form input)
 const barcodeScannerOpen = ref(false);
+const barcodeLookingUp = ref(false);
+const barcodeHint = ref("");
+
+async function lookupBarcode(rawCode?: string) {
+  const code = (rawCode ?? form.barcode).trim();
+  if (!code || barcodeLookingUp.value) return;
+  barcodeLookingUp.value = true;
+  barcodeHint.value = "";
+  try {
+    const res = await auth.api<{ barcode: string; name?: string; code?: string }>(
+      `/products/lookup?barcode=${encodeURIComponent(code)}`,
+    );
+    if (!modalOpen.value || form.barcode.trim() !== code) return;
+    if (res.name && !form.name.trim()) {
+      form.name = res.name;
+    }
+    if (res.code && !form.code.trim()) {
+      form.code = res.code;
+    }
+    if (res.name) {
+      toast.success(t("owner.products.form.barcodeFoundToast", { name: res.name }));
+    }
+  } catch (err) {
+    if (!modalOpen.value || form.barcode.trim() !== code) return;
+    if (err instanceof ApiError && err.status === 404) {
+      barcodeHint.value = t("owner.products.form.barcodeNotFoundToast");
+    }
+  } finally {
+    barcodeLookingUp.value = false;
+  }
+}
 
 function handleBarcodeDecoded(code: string) {
   form.barcode = code;
+  if (!editingId.value || !form.name.trim()) {
+    void lookupBarcode(code);
+  }
 }
 
 const categories = computed(() => {
@@ -157,6 +192,7 @@ function openCreate() {
   form.minStock = "0";
   form.description = "";
   formError.value = "";
+  barcodeHint.value = "";
   modalOpen.value = true;
 }
 
@@ -173,6 +209,7 @@ function openEdit(product: ProductDTO) {
   form.minStock = String(product.minStock ?? 0);
   form.description = product.description ?? "";
   formError.value = "";
+  barcodeHint.value = "";
   modalOpen.value = true;
 }
 
@@ -663,7 +700,21 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                 v-model="form.barcode"
                 :placeholder="t('owner.products.form.barcodePlaceholder')"
                 class="font-mono flex-1"
+                @keydown.enter.prevent="lookupBarcode()"
               />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                class="shrink-0"
+                :disabled="barcodeLookingUp || !form.barcode.trim()"
+                :title="t('owner.products.form.barcodeLookupTitle')"
+                :aria-label="t('owner.products.form.barcodeLookupTitle')"
+                @click="lookupBarcode()"
+              >
+                <Loader2 v-if="barcodeLookingUp" class="h-4 w-4 animate-spin" />
+                <Search v-else class="h-4 w-4" />
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -676,6 +727,7 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
                 <Camera class="h-4 w-4" />
               </Button>
             </div>
+            <p v-if="barcodeHint" class="mt-1 text-xs text-muted-foreground">{{ barcodeHint }}</p>
           </Field>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -3,11 +3,14 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
+	"time"
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
 	"tunaique-cloud/internal/pkg/money"
+	"tunaique-cloud/internal/platform/logger"
 	"tunaique-cloud/internal/repository"
 )
 
@@ -30,13 +33,33 @@ type ProductUsecase interface {
 	LookupGlobal(ctx context.Context, actor domain.Actor, barcode string) (domain.GlobalProduct, error)
 }
 
-type productService struct {
-	repos repository.Repository
-	txm   repository.TxManager
+// BarcodeLookup resolves a barcode from an external catalog when global_products misses.
+type BarcodeLookup interface {
+	Lookup(ctx context.Context, barcode string) (name string, found bool, err error)
 }
 
-func NewProductService(repos repository.Repository, txm repository.TxManager) *productService {
-	return &productService{repos: repos, txm: txm}
+// ProductOption configures optional dependencies on productService.
+type ProductOption func(*productService)
+
+// WithBarcodeLookup enables external barcode fallback in LookupGlobal.
+func WithBarcodeLookup(lookup BarcodeLookup) ProductOption {
+	return func(s *productService) {
+		s.externalLookup = lookup
+	}
+}
+
+type productService struct {
+	repos          repository.Repository
+	txm            repository.TxManager
+	externalLookup BarcodeLookup
+}
+
+func NewProductService(repos repository.Repository, txm repository.TxManager, opts ...ProductOption) *productService {
+	s := &productService{repos: repos, txm: txm}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *productService) List(ctx context.Context, actor domain.Actor, f domain.ProductFilter) (domain.Page[domain.Product], error) {
@@ -379,7 +402,37 @@ func (s *productService) LookupGlobal(ctx context.Context, actor domain.Actor, b
 		return domain.GlobalProduct{}, domain.NewValidation("barcode query parameter is required",
 			domain.FieldError{Field: "barcode", Message: "cannot be empty"})
 	}
-	return s.repos.Product.GetGlobalByBarcode(ctx, barcode)
+	p, err := s.repos.Product.GetGlobalByBarcode(ctx, barcode)
+	if err == nil {
+		return p, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) || s.externalLookup == nil {
+		return domain.GlobalProduct{}, err
+	}
+	name, found, extErr := s.externalLookup.Lookup(ctx, barcode)
+	if extErr != nil {
+		logger.From(ctx).Warn("external barcode lookup failed",
+			slog.String("barcode", barcode),
+			slog.Any("err", extErr))
+		return domain.GlobalProduct{}, domain.ErrNotFound
+	}
+	if !found {
+		return domain.GlobalProduct{}, domain.ErrNotFound
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return domain.GlobalProduct{}, domain.ErrNotFound
+	}
+	now := time.Now().UTC()
+	entry := domain.GlobalProduct{
+		Barcode:   barcode,
+		Name:      name,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	// Best-effort cache write; a failed upsert must not fail the lookup response.
+	_ = s.repos.Product.UpsertGlobal(ctx, entry)
+	return entry, nil
 }
 
 func (s *productService) checkCategoryAndUnit(ctx context.Context, storeID uuid.UUID, categoryID, unitID *uuid.UUID) error {
