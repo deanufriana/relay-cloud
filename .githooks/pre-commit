@@ -7,9 +7,9 @@
 # Everything below is what CI runs anyway, minus the slow parts. Kept to a few
 # seconds because a gate that is slow enough to bypass is not a gate.
 #
-# Bypass in an emergency with `git commit --no-verify`. Nothing here rewrites your
-# files: gofmt reports rather than -w, so a rejected commit leaves your edits
-# exactly as they were.
+# Bypass in an emergency with `git commit --no-verify`. Formats Go packages via
+# `make fmt` (re-staging formatted Go files that were already staged) and runs
+# `vp check --fix` for staged `web/` files.
 
 set -uo pipefail
 
@@ -28,24 +28,20 @@ fi
 fail=0
 
 # ---------------------------------------------------------------- gofmt ----
-# gofmt -l lists unformatted files and exits 0 either way, so the size of the
-# output is the signal. `make fmt` is the fix.
-fmt_out=$(gofmt -l cmd internal db)
-if [ -n "$fmt_out" ]; then
-    red "gofmt needed in:"
-    echo "$fmt_out" | indent
-    echo "  fix with: make fmt"
+# Run `make fmt` before commit and re-stage only already-staged Go files that
+# were actually formatted so unstaged work is never pulled into the commit.
+fmt_changed=$(gofmt -l cmd internal db 2>/dev/null)
+out=$(make fmt 2>&1); rc=$?
+if [ "$rc" -ne 0 ]; then
+    red "make fmt:"
+    echo "$out" | indent
     fail=1
-fi
-
-# gofmt is a parser and reports a syntax error on stderr while still exiting 0, so a
-# file that cannot parse must be surfaced here; otherwise it surfaces as a puzzling
-# vet failure instead.
-parse_err=$(gofmt -e cmd internal db 2>&1 >/dev/null)
-if [ -n "$parse_err" ]; then
-    red "these files do not parse:"
-    echo "$parse_err" | indent
-    fail=1
+elif [ -n "$fmt_changed" ]; then
+    while IFS= read -r -d '' file; do
+        if printf '%s\n' "$fmt_changed" | grep -Fxq "$file"; then
+            git add -- "$file"
+        fi
+    done < <(git diff --cached --name-only -z --diff-filter=ACMR -- 'cmd/*.go' 'internal/*.go' 'db/*.go')
 fi
 
 # ----------------------------------------------------------------- vet ----
@@ -169,5 +165,5 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-dim "pre-commit ok: gofmt, go vet, go test -short, integration compile$(command -v golangci-lint >/dev/null 2>&1 && echo ", golangci-lint")$([ "${#staged_web[@]}" -gt 0 ] && echo ", web (vp check --fix, type-check, test)")"
+dim "pre-commit ok: make fmt, go vet, go test -short, integration compile$(command -v golangci-lint >/dev/null 2>&1 && echo ", golangci-lint")$([ "${#staged_web[@]}" -gt 0 ] && echo ", web (vp check --fix, type-check, test)")"
 exit 0

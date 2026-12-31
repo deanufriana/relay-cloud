@@ -58,7 +58,9 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -82,9 +84,18 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
           args: ./...
 
+      - name: Cache sqlc
+        id: cache-sqlc
+        uses: actions/cache@v4
+        with:
+          path: ~/go/bin/sqlc
+          key: sqlc-${{ runner.os }}-${{ env.SQLC_VERSION }}
+
       - name: Verify sqlc generated code is up to date
         run: |
-          go install "github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}"
+          if [ "${{ steps.cache-sqlc.outputs.cache-hit }}" != "true" ]; then
+            go install "github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}"
+          fi
           sqlc version
           sqlc generate
           git diff --exit-code -- internal/adapter/postgres/dbgen
@@ -98,7 +109,9 @@ jobs:
       # -race requires CGO.
       CGO_ENABLED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -113,7 +126,9 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -144,7 +159,9 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://pos:pos@localhost:5432/senjapos_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -162,8 +179,10 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
@@ -172,5 +191,17 @@ jobs:
       - name: Install vite-plus
         run: npm install -g "vite-plus@${VITE_PLUS_VERSION}"
 
-      - name: Install, check, type-check, test, build
-        run: vp install --frozen-lockfile && vp check && vp run type-check && vp test --run && vp run build
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Lint & format check
+        run: vp check
+
+      - name: Type check
+        run: vp run type-check
+
+      - name: Unit tests
+        run: vp test --run
+
+      - name: Build
+        run: vp run build
