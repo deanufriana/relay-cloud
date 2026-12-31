@@ -37,9 +37,12 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
+import { usePublicPricing } from "@/composables/usePublicPricing";
 import { localizePath } from "@/i18n";
 
 const { locale, t } = useI18n();
+const { branchMonthlyLabel, branchAnnualLabel, branchAnnualSavingsLabel, extraSeatAddonLabel } =
+  usePublicPricing();
 const lp = (path: string) => localizePath(path, locale.value === "en" ? "en" : "id");
 const securityRole = ref<"cashier" | "owner">("cashier");
 const securityRoleModel = computed<string>({
@@ -838,15 +841,17 @@ TOTAL           85.000</pre>
                 </p>
                 <div>
                   <p class="font-mono text-lg font-semibold text-foreground">
-                    {{ t("marketing.pricing.plans.onlineBranch.priceLabel") }}
+                    {{ branchMonthlyLabel }}
                   </p>
                   <p class="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                     {{ t("marketing.home.pricing.annualPrefix") }}
-                    {{ t("marketing.pricing.plans.onlineBranch.annualPriceLabel") }} ·
-                    {{ t("marketing.pricing.plans.onlineBranch.annualSavingsLabel") }}
+                    {{ branchAnnualLabel }}
+                    <template v-if="branchAnnualSavingsLabel">
+                      · {{ branchAnnualSavingsLabel }}
+                    </template>
                   </p>
                   <p class="mt-0.5 text-xs font-medium text-primary dark:text-foreground">
-                    {{ t("marketing.pricing.plans.onlineBranch.addonPriceLabel") }}
+                    {{ extraSeatAddonLabel }}
                   </p>
                 </div>
                 <ul class="space-y-2 pt-2 text-sm text-muted-foreground">

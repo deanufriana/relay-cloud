@@ -17,11 +17,16 @@ import (
 
 type fakeSnap struct {
 	enabled bool
+	status  midtrans.StatusResponse
+	statErr error
 }
 
 func (f fakeSnap) Enabled() bool { return f.enabled }
 func (f fakeSnap) CreateSnapTransaction(_ context.Context, _ midtrans.SnapRequest) (midtrans.SnapResponse, error) {
 	return midtrans.SnapResponse{Token: "tok", RedirectURL: "https://pay.test/tok"}, nil
+}
+func (f fakeSnap) GetTransactionStatus(_ context.Context, _ string) (midtrans.StatusResponse, error) {
+	return f.status, f.statErr
 }
 
 type fakeBillingRepo struct {
@@ -182,10 +187,22 @@ func TestQuoteBilling(t *testing.T) {
 	if _, err := domain.QuoteBilling(domain.BillingPlanStarter, "weekly", 0); err == nil {
 		t.Fatal("expected invalid cycle error")
 	}
+
+	custom := domain.BillingPricing{
+		StarterMonthlyIDR: 120_000,
+		ExtraSeatMonthIDR: 50_000,
+	}
+	q, err = domain.QuoteBillingWithPricing(custom, domain.BillingPlanStarter, domain.BillingCycleMonthly, 2)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if q.AmountIDR != 220_000 || q.DeviceSeats != 4 {
+		t.Fatalf("unexpected custom quote: %+v", q)
+	}
 }
 
 func TestBillingCheckoutRejectsNonOwner(t *testing.T) {
-	svc := NewBillingService(repository.Repository{}, fakeBillingTxManager{}, fakeSnap{enabled: true}, "secret", "client", false, nil)
+	svc := NewBillingService(repository.Repository{}, fakeBillingTxManager{}, fakeSnap{enabled: true}, "secret", "client", false, domain.DefaultBillingPricing(), nil)
 	_, err := svc.Checkout(t.Context(), domain.Actor{
 		StoreID: uuid.New(),
 		UserID:  uuid.New(),
@@ -229,7 +246,7 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	}}
 	auditRepo := &fakeBillingAuditRepo{}
 	repos := repository.Repository{Billing: billingRepo, License: licRepo, Audit: auditRepo}
-	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, func() time.Time { return now })
+	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
 
 	// 1. Bad signature rejected.
 	err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
@@ -293,4 +310,89 @@ func TestHandleMidtransWebhookFlows(t *testing.T) {
 	if !slices.Contains(auditRepo.actions, "billing.refunded") {
 		t.Fatalf("expected billing.refunded audit action, got %v", auditRepo.actions)
 	}
+}
+
+func TestSyncOrderStatusFlows(t *testing.T) {
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	storeID := uuid.New()
+	otherStoreID := uuid.New()
+	orderCode := "TNQ-20261231-SYNC0001"
+	owner := domain.Actor{StoreID: storeID, UserID: uuid.New(), Role: domain.RoleOwner}
+
+	newFixture := func(snap SnapProvider) (BillingUsecase, *fakeBillingRepo, *fakeLicenseRepo) {
+		bRepo := &fakeBillingRepo{orders: map[string]domain.BillingOrder{
+			orderCode: {
+				ID:              uuid.New(),
+				OrderCode:       orderCode,
+				StoreID:         storeID,
+				CreatedByUserID: owner.UserID,
+				PlanCode:        domain.BillingPlanStarter,
+				Cycle:           domain.BillingCycleMonthly,
+				Months:          1,
+				DeviceSeats:     2,
+				AmountIDR:       99_000,
+				Status:          domain.BillingStatusPending,
+			},
+		}}
+		lRepo := &fakeLicenseRepo{}
+		aRepo := &fakeBillingAuditRepo{}
+		repos := repository.Repository{Billing: bRepo, License: lRepo, Audit: aRepo}
+		svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, snap, "secret", "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
+		return svc, bRepo, lRepo
+	}
+
+	t.Run("cross-store returns ErrNotFound", func(t *testing.T) {
+		svc, _, _ := newFixture(fakeSnap{enabled: true})
+		_, err := svc.SyncOrderStatus(t.Context(), domain.Actor{StoreID: otherStoreID, UserID: uuid.New(), Role: domain.RoleOwner}, orderCode)
+		if !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("expected ErrNotFound, got %v", err)
+		}
+	})
+
+	t.Run("disabled gateway returns current order without failing", func(t *testing.T) {
+		svc, _, lRepo := newFixture(nil)
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusPending || lRepo.renewCnt != 0 {
+			t.Fatalf("expected untouched pending order, got status=%s renewCnt=%d", got.Status, lRepo.renewCnt)
+		}
+	})
+
+	t.Run("midtrans 404 keeps order pending", func(t *testing.T) {
+		svc, _, lRepo := newFixture(fakeSnap{enabled: true, statErr: errors.New("midtrans status returned 404: Transaction doesn't exist")})
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusPending || lRepo.renewCnt != 0 {
+			t.Fatalf("expected pending order on 404, got status=%s renewCnt=%d", got.Status, lRepo.renewCnt)
+		}
+	})
+
+	t.Run("settled status marks paid and activates license", func(t *testing.T) {
+		svc, bRepo, lRepo := newFixture(fakeSnap{
+			enabled: true,
+			status: midtrans.StatusResponse{
+				OrderID:           orderCode,
+				StatusCode:        "200",
+				GrossAmount:       "99000.00",
+				TransactionID:     "tx-sync-1",
+				TransactionStatus: "settlement",
+				PaymentType:       "qris",
+			},
+		})
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusPaid || bRepo.orders[orderCode].Status != domain.BillingStatusPaid {
+			t.Fatalf("expected paid status, got view=%s stored=%s", got.Status, bRepo.orders[orderCode].Status)
+		}
+		wantExpiry := now.AddDate(0, 1, 0)
+		if lRepo.renewCnt != 1 || lRepo.lic == nil || lRepo.lic.ExpiresAt == nil || !lRepo.lic.ExpiresAt.Equal(wantExpiry) {
+			t.Fatalf("expected licence activated until %v, got renewCnt=%d lic=%+v", wantExpiry, lRepo.renewCnt, lRepo.lic)
+		}
+	})
 }

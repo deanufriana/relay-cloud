@@ -165,7 +165,23 @@ func validConfig() Config {
 	cfg.Auth.RefreshTTL = 720 * time.Hour
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
 	cfg.Storage.Driver = "local"
+	cfg.Billing = Billing{
+		Enabled:           true,
+		StarterMonthlyIDR: 99_000,
+		StarterAnnualIDR:  990_000,
+		ExtraSeatMonthIDR: 59_000,
+		ExtraSeatYearIDR:  590_000,
+		BranchMonthlyIDR:  249_000,
+		BranchAnnualIDR:   2_490_000,
+	}
 	return cfg
+}
+
+func TestValidConfigPasses(t *testing.T) {
+	cfg := validConfig()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("validConfig() must validate cleanly, got: %v", err)
+	}
 }
 
 func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
@@ -231,6 +247,48 @@ func TestRegistrationGateHonoursExplicitFalse(t *testing.T) {
 		}
 		if !cfg.Auth.AllowRegistrationWhenNoStores {
 			t.Error("an empty gate must still allow first-run bootstrap")
+		}
+	})
+}
+
+func TestPaymentsEnabledToggle(t *testing.T) {
+	t.Run("defaults to true", func(t *testing.T) {
+		setBaseEnv(t)
+		t.Setenv("PAYMENTS_ENABLED", "")
+		_ = os.Unsetenv("PAYMENTS_ENABLED")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Billing.Enabled {
+			t.Error("PAYMENTS_ENABLED should default to true")
+		}
+	})
+
+	t.Run("explicit false disables payments", func(t *testing.T) {
+		setBaseEnv(t)
+		t.Setenv("PAYMENTS_ENABLED", "false")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Billing.Enabled {
+			t.Error("PAYMENTS_ENABLED=false must disable payments")
+		}
+	})
+
+	t.Run("explicit true enables payments", func(t *testing.T) {
+		setBaseEnv(t)
+		t.Setenv("PAYMENTS_ENABLED", "true")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Billing.Enabled {
+			t.Error("PAYMENTS_ENABLED=true must enable payments")
 		}
 	})
 }

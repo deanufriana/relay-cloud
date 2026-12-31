@@ -19,9 +19,19 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
+import { usePublicPricing } from "@/composables/usePublicPricing";
 import { localizePath } from "@/i18n";
 
 const { locale, t } = useI18n();
+const {
+  starterMonthlyLabel,
+  starterAnnualLabel,
+  starterAnnualSavingsLabel,
+  branchMonthlyLabel,
+  branchAnnualLabel,
+  branchAnnualSavingsLabel,
+  extraSeatAddonLabel,
+} = usePublicPricing();
 
 interface LocalizedPlan {
   id: string;
@@ -73,10 +83,10 @@ const allPlans = computed<LocalizedPlan[]>(() => [
     mode: "online",
     name: t("marketing.pricing.plans.onlineStarter.name"),
     description: t("marketing.pricing.plans.onlineStarter.description"),
-    priceLabel: t("marketing.pricing.plans.onlineStarter.priceLabel"),
-    annualPriceLabel: t("marketing.pricing.plans.onlineStarter.annualPriceLabel"),
-    annualSavingsLabel: t("marketing.pricing.plans.onlineStarter.annualSavingsLabel"),
-    addonPriceLabel: t("marketing.pricing.plans.onlineStarter.addonPriceLabel"),
+    priceLabel: starterMonthlyLabel.value,
+    annualPriceLabel: starterAnnualLabel.value,
+    annualSavingsLabel: starterAnnualSavingsLabel.value,
+    addonPriceLabel: extraSeatAddonLabel.value,
     billingNote: t("marketing.pricing.plans.onlineStarter.billingNote"),
     seats: t("marketing.pricing.plans.onlineStarter.seats"),
     features: [
@@ -94,10 +104,10 @@ const allPlans = computed<LocalizedPlan[]>(() => [
     name: t("marketing.pricing.plans.onlineBranch.name"),
     badge: t("marketing.pricing.plans.onlineBranch.badge"),
     description: t("marketing.pricing.plans.onlineBranch.description"),
-    priceLabel: t("marketing.pricing.plans.onlineBranch.priceLabel"),
-    annualPriceLabel: t("marketing.pricing.plans.onlineBranch.annualPriceLabel"),
-    annualSavingsLabel: t("marketing.pricing.plans.onlineBranch.annualSavingsLabel"),
-    addonPriceLabel: t("marketing.pricing.plans.onlineBranch.addonPriceLabel"),
+    priceLabel: branchMonthlyLabel.value,
+    annualPriceLabel: branchAnnualLabel.value,
+    annualSavingsLabel: branchAnnualSavingsLabel.value,
+    addonPriceLabel: extraSeatAddonLabel.value,
     billingNote: t("marketing.pricing.plans.onlineBranch.billingNote"),
     seats: t("marketing.pricing.plans.onlineBranch.seats"),
     highlighted: true,

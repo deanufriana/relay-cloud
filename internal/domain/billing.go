@@ -30,7 +30,7 @@ const (
 	BillingStatusRefunded BillingOrderStatus = "refunded"
 )
 
-// Server-side IDR pricing catalog matching web marketing.ts.
+// Default server-side IDR pricing catalog matching web marketing.ts.
 // Never trust prices sent by the client.
 const (
 	StarterBaseSeats       = 2
@@ -43,6 +43,49 @@ const (
 	BranchMonthlyIDR = 249_000
 	BranchAnnualIDR  = 2_490_000
 )
+
+type BillingPricing struct {
+	StarterMonthlyIDR int64
+	StarterAnnualIDR  int64
+	ExtraSeatMonthIDR int64
+	ExtraSeatYearIDR  int64
+	BranchMonthlyIDR  int64
+	BranchAnnualIDR   int64
+}
+
+func DefaultBillingPricing() BillingPricing {
+	return BillingPricing{
+		StarterMonthlyIDR: StarterMonthlyIDR,
+		StarterAnnualIDR:  StarterAnnualIDR,
+		ExtraSeatMonthIDR: StarterExtraSeatMonth,
+		ExtraSeatYearIDR:  StarterExtraSeatAnnual,
+		BranchMonthlyIDR:  BranchMonthlyIDR,
+		BranchAnnualIDR:   BranchAnnualIDR,
+	}
+}
+
+func (p BillingPricing) WithDefaults() BillingPricing {
+	def := DefaultBillingPricing()
+	if p.StarterMonthlyIDR <= 0 {
+		p.StarterMonthlyIDR = def.StarterMonthlyIDR
+	}
+	if p.StarterAnnualIDR <= 0 {
+		p.StarterAnnualIDR = def.StarterAnnualIDR
+	}
+	if p.ExtraSeatMonthIDR <= 0 {
+		p.ExtraSeatMonthIDR = def.ExtraSeatMonthIDR
+	}
+	if p.ExtraSeatYearIDR <= 0 {
+		p.ExtraSeatYearIDR = def.ExtraSeatYearIDR
+	}
+	if p.BranchMonthlyIDR <= 0 {
+		p.BranchMonthlyIDR = def.BranchMonthlyIDR
+	}
+	if p.BranchAnnualIDR <= 0 {
+		p.BranchAnnualIDR = def.BranchAnnualIDR
+	}
+	return p
+}
 
 type BillingOrder struct {
 	ID              uuid.UUID
@@ -73,8 +116,15 @@ type BillingQuote struct {
 	AmountIDR   int64
 }
 
-// QuoteBilling validates plan/cycle/extra seats and computes the authoritative IDR total.
+// QuoteBilling validates plan/cycle/extra seats and computes the authoritative IDR total
+// using the default pricing catalog.
 func QuoteBilling(planCode BillingPlanCode, cycle BillingCycle, extraSeats int) (BillingQuote, error) {
+	return QuoteBillingWithPricing(DefaultBillingPricing(), planCode, cycle, extraSeats)
+}
+
+// QuoteBillingWithPricing validates plan/cycle/extra seats and computes the authoritative IDR total.
+func QuoteBillingWithPricing(pricing BillingPricing, planCode BillingPlanCode, cycle BillingCycle, extraSeats int) (BillingQuote, error) {
+	p := pricing.WithDefaults()
 	if extraSeats < 0 || extraSeats > 50 {
 		return BillingQuote{}, NewValidation("extraSeats out of range",
 			FieldError{Field: "extraSeats", Message: "must be between 0 and 50"})
@@ -93,11 +143,11 @@ func QuoteBilling(planCode BillingPlanCode, cycle BillingCycle, extraSeats int) 
 
 	switch planCode {
 	case BillingPlanStarter:
-		base := int64(StarterMonthlyIDR)
-		extraUnit := int64(StarterExtraSeatMonth)
+		base := p.StarterMonthlyIDR
+		extraUnit := p.ExtraSeatMonthIDR
 		if cycle == BillingCycleAnnual {
-			base = StarterAnnualIDR
-			extraUnit = StarterExtraSeatAnnual
+			base = p.StarterAnnualIDR
+			extraUnit = p.ExtraSeatYearIDR
 		}
 		return BillingQuote{
 			PlanCode:    planCode,
@@ -107,11 +157,11 @@ func QuoteBilling(planCode BillingPlanCode, cycle BillingCycle, extraSeats int) 
 			AmountIDR:   base + int64(extraSeats)*extraUnit,
 		}, nil
 	case BillingPlanBranch:
-		base := int64(BranchMonthlyIDR)
-		extraUnit := int64(StarterExtraSeatMonth)
+		base := p.BranchMonthlyIDR
+		extraUnit := p.ExtraSeatMonthIDR
 		if cycle == BillingCycleAnnual {
-			base = BranchAnnualIDR
-			extraUnit = StarterExtraSeatAnnual
+			base = p.BranchAnnualIDR
+			extraUnit = p.ExtraSeatYearIDR
 		}
 		return BillingQuote{
 			PlanCode:    planCode,

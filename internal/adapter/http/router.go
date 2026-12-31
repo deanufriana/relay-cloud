@@ -299,12 +299,14 @@ func New(d Deps) *gin.Engine {
 	// Super-admin only at the router layer (also checked in the usecase).
 	authed.POST("/license/keys", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.license.CreateKey)
 
-	// billing (Midtrans Snap checkout & public signature-verified webhook)
+	// billing (Midtrans Snap checkout, public pricing catalog & signature-verified webhook)
 	if d.Billing != nil {
+		v1.GET("/public/pricing", hs.billing.PublicPricing)
 		v1.POST("/billing/webhook/midtrans", maxBodyMiddleware(maxBody), hs.billing.MidtransWebhook)
 		billing := authed.Group("/billing", requireStore)
 		billing.GET("/config", hs.billing.Config)
 		billing.GET("/orders", adminOnly, hs.billing.ListOrders)
+		billing.POST("/orders/:orderCode/sync", adminOnly, hs.billing.SyncOrderStatus)
 		billing.POST("/checkout", ownerOnly, maxBodyMiddleware(maxBody), hs.billing.Checkout)
 	}
 

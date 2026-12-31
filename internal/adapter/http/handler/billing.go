@@ -26,6 +26,19 @@ func (h *BillingHandler) Config(c *gin.Context) {
 	httpx.OK(c, h.billing.Config())
 }
 
+// PublicPricing exposes only the IDR pricing catalog (no payment gateway keys).
+func (h *BillingHandler) PublicPricing(c *gin.Context) {
+	cfg := h.billing.Config()
+	httpx.OK(c, gin.H{
+		"starterMonthlyIdr": cfg.StarterMonthlyIDR,
+		"starterAnnualIdr":  cfg.StarterAnnualIDR,
+		"extraSeatMonthIdr": cfg.ExtraSeatMonthIDR,
+		"extraSeatYearIdr":  cfg.ExtraSeatYearIDR,
+		"branchMonthlyIdr":  cfg.BranchMonthlyIDR,
+		"branchAnnualIdr":   cfg.BranchAnnualIDR,
+	})
+}
+
 type BillingCheckoutRequest struct {
 	PlanCode   string `json:"planCode"`
 	Cycle      string `json:"cycle"`
@@ -76,6 +89,16 @@ func (h *BillingHandler) ListOrders(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, gin.H{"items": orders})
+}
+
+func (h *BillingHandler) SyncOrderStatus(c *gin.Context) {
+	orderCode := c.Param("orderCode")
+	order, err := h.billing.SyncOrderStatus(c.Request.Context(), middleware.MustActor(c), orderCode)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, order)
 }
 
 func (h *BillingHandler) MidtransWebhook(c *gin.Context) {

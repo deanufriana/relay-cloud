@@ -2167,6 +2167,19 @@ paths:
           $ref: "#/components/responses/Forbidden"
 
   # ----------------------------------------------------------------- billing --
+  /public/pricing:
+    get:
+      tags: [License]
+      summary: Return public IDR subscription pricing catalog (no gateway keys).
+      security: []
+      operationId: getPublicPricing
+      responses:
+        "200":
+          description: Public IDR pricing catalog.
+          content:
+            application/json:
+              schema: { type: object }
+
   /billing/config:
     get:
       tags: [License]
@@ -2192,6 +2205,27 @@ paths:
               schema: { type: object }
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /billing/orders/{orderCode}/sync:
+    post:
+      tags: [License]
+      summary: Poll Midtrans for an order's live status and update the order and licence if settled.
+      operationId: syncBillingOrderStatus
+      parameters:
+        - name: orderCode
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated (or unchanged) billing order.
+          content:
+            application/json:
+              schema: { type: object }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /billing/checkout:
     post:

@@ -31,6 +31,18 @@ type Config struct {
 	Jobs     Jobs
 	Licence  Licence
 	Midtrans Midtrans
+	Billing  Billing
+}
+
+// Billing configures server-side IDR subscription pricing and global payment toggle.
+type Billing struct {
+	Enabled           bool  `env:"PAYMENTS_ENABLED" envDefault:"true"`
+	StarterMonthlyIDR int64 `env:"BILLING_STARTER_MONTHLY_IDR" envDefault:"99000"`
+	StarterAnnualIDR  int64 `env:"BILLING_STARTER_ANNUAL_IDR" envDefault:"990000"`
+	ExtraSeatMonthIDR int64 `env:"BILLING_EXTRA_SEAT_MONTH_IDR" envDefault:"59000"`
+	ExtraSeatYearIDR  int64 `env:"BILLING_EXTRA_SEAT_YEAR_IDR" envDefault:"590000"`
+	BranchMonthlyIDR  int64 `env:"BILLING_BRANCH_MONTHLY_IDR" envDefault:"249000"`
+	BranchAnnualIDR   int64 `env:"BILLING_BRANCH_ANNUAL_IDR" envDefault:"2490000"`
 }
 
 // Midtrans configures the Midtrans Snap payment gateway for subscription billing.
@@ -219,6 +231,14 @@ func (c *Config) Validate() error {
 	}
 	c.Storage.MediaSigningKey = cmp.Or(c.Storage.MediaSigningKey, c.Auth.JWTSecret)
 	c.Midtrans.SignatureKey = cmp.Or(strings.TrimSpace(c.Midtrans.SignatureKey), strings.TrimSpace(c.Midtrans.ServerKey))
+	if c.Billing.StarterMonthlyIDR <= 0 ||
+		c.Billing.StarterAnnualIDR <= 0 ||
+		c.Billing.ExtraSeatMonthIDR <= 0 ||
+		c.Billing.ExtraSeatYearIDR <= 0 ||
+		c.Billing.BranchMonthlyIDR <= 0 ||
+		c.Billing.BranchAnnualIDR <= 0 {
+		problems = append(problems, "BILLING_*_IDR prices must be > 0")
+	}
 	if c.Env == "production" && c.Auth.DevResetTokenLogging {
 		problems = append(problems, "DEV_RESET_TOKEN_LOGGING must be off in production")
 	}

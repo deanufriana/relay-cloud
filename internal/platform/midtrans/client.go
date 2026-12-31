@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -20,11 +21,14 @@ import (
 const (
 	SandboxSnapURL    = "https://app.sandbox.midtrans.com/snap/v1/transactions"
 	ProductionSnapURL = "https://app.midtrans.com/snap/v1/transactions"
+	SandboxAPIURL     = "https://api.sandbox.midtrans.com/v2"
+	ProductionAPIURL  = "https://api.midtrans.com/v2"
 )
 
 type Client struct {
 	serverKey  string
 	snapURL    string
+	apiURL     string
 	httpClient *http.Client
 }
 
@@ -48,12 +52,15 @@ func WithSnapURL(url string) Option {
 
 func NewClient(serverKey string, isProduction bool, opts ...Option) *Client {
 	snapURL := SandboxSnapURL
+	apiURL := SandboxAPIURL
 	if isProduction {
 		snapURL = ProductionSnapURL
+		apiURL = ProductionAPIURL
 	}
 	c := &Client{
 		serverKey: strings.TrimSpace(serverKey),
 		snapURL:   snapURL,
+		apiURL:    apiURL,
 		httpClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
@@ -77,6 +84,50 @@ type SnapRequest struct {
 type SnapResponse struct {
 	Token       string `json:"token"`
 	RedirectURL string `json:"redirect_url"`
+}
+
+type StatusResponse struct {
+	OrderID           string `json:"order_id"`
+	StatusCode        string `json:"status_code"`
+	GrossAmount       string `json:"gross_amount"`
+	TransactionID     string `json:"transaction_id"`
+	TransactionStatus string `json:"transaction_status"`
+	FraudStatus       string `json:"fraud_status"`
+	PaymentType       string `json:"payment_type"`
+}
+
+func (c *Client) GetTransactionStatus(ctx context.Context, orderCode string) (StatusResponse, error) {
+	if !c.Enabled() {
+		return StatusResponse{}, fmt.Errorf("midtrans is not configured")
+	}
+	statusURL := fmt.Sprintf("%s/%s/status", strings.TrimRight(c.apiURL, "/"), url.PathEscape(strings.TrimSpace(orderCode)))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, statusURL, nil)
+	if err != nil {
+		return StatusResponse{}, fmt.Errorf("create status request: %w", err)
+	}
+	auth := base64.StdEncoding.EncodeToString([]byte(c.serverKey + ":"))
+	httpReq.Header.Set("Authorization", "Basic "+auth)
+	httpReq.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return StatusResponse{}, fmt.Errorf("call midtrans status: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return StatusResponse{}, fmt.Errorf("read midtrans status response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return StatusResponse{}, fmt.Errorf("midtrans status returned %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+
+	var out StatusResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return StatusResponse{}, fmt.Errorf("decode midtrans status response: %w", err)
+	}
+	return out, nil
 }
 
 func (c *Client) Enabled() bool {

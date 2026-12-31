@@ -2370,6 +2370,18 @@ export async function handleMockRequest<T>(
     return { revoked: true, at: nowIso() } as T;
   }
 
+  // Public pricing catalog (mock mode preview)
+  if (method === "GET" && pathOnly === "/public/pricing") {
+    return {
+      starterMonthlyIdr: 99_000,
+      starterAnnualIdr: 990_000,
+      extraSeatMonthIdr: 59_000,
+      extraSeatYearIdr: 590_000,
+      branchMonthlyIdr: 249_000,
+      branchAnnualIdr: 2_490_000,
+    } as T;
+  }
+
   // Billing (mock mode preview)
   if (method === "GET" && pathOnly === "/billing/config") {
     return {

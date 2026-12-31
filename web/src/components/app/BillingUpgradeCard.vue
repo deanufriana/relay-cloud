@@ -180,8 +180,16 @@ async function loadBilling() {
 async function pollUntilPaid(orderCode: string) {
   for (let attempt = 0; attempt < 4; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
+    const synced = await auth
+      .api<BillingOrder>(`/billing/orders/${encodeURIComponent(orderCode)}/sync`, {
+        method: "POST",
+      })
+      .catch(() => null);
     await loadBilling();
-    if (orders.value.some((o) => o.orderCode === orderCode && o.status === "paid")) {
+    if (
+      synced?.status === "paid" ||
+      orders.value.some((o) => o.orderCode === orderCode && o.status === "paid")
+    ) {
       emit("paid");
       return;
     }
@@ -477,7 +485,11 @@ watch(() => auth.activeStoreId, loadBilling, { immediate: true });
             </TableCell>
             <TableCell class="text-right">
               <Button
-                v-if="order.status === 'pending' && (order.snapToken || order.paymentUrl)"
+                v-if="
+                  config?.enabled &&
+                  order.status === 'pending' &&
+                  (order.snapToken || order.paymentUrl)
+                "
                 size="sm"
                 variant="outline"
                 class="h-7 gap-1 px-2 text-xs"

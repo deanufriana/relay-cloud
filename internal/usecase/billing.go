@@ -20,6 +20,7 @@ import (
 type SnapProvider interface {
 	Enabled() bool
 	CreateSnapTransaction(ctx context.Context, req midtrans.SnapRequest) (midtrans.SnapResponse, error)
+	GetTransactionStatus(ctx context.Context, orderCode string) (midtrans.StatusResponse, error)
 }
 
 type CheckoutBillingInput struct {
@@ -73,6 +74,7 @@ type BillingUsecase interface {
 	Config() BillingConfigView
 	Checkout(ctx context.Context, actor domain.Actor, in CheckoutBillingInput) (BillingOrderView, error)
 	ListOrders(ctx context.Context, actor domain.Actor, limit int) ([]BillingOrderView, error)
+	SyncOrderStatus(ctx context.Context, actor domain.Actor, orderCode string) (BillingOrderView, error)
 	HandleMidtransWebhook(ctx context.Context, in MidtransWebhookInput) error
 }
 
@@ -83,6 +85,7 @@ type billingService struct {
 	signatureKey string
 	clientKey    string
 	isProduction bool
+	pricing      domain.BillingPricing
 	now          func() time.Time
 }
 
@@ -92,6 +95,7 @@ func NewBillingService(
 	snap SnapProvider,
 	signatureKey, clientKey string,
 	isProduction bool,
+	pricing domain.BillingPricing,
 	now func() time.Time,
 ) BillingUsecase {
 	if now == nil {
@@ -104,6 +108,7 @@ func NewBillingService(
 		signatureKey: strings.TrimSpace(signatureKey),
 		clientKey:    strings.TrimSpace(clientKey),
 		isProduction: isProduction,
+		pricing:      pricing.WithDefaults(),
 		now:          now,
 	}
 }
@@ -113,12 +118,12 @@ func (s *billingService) Config() BillingConfigView {
 		Enabled:           s.snap != nil && s.snap.Enabled(),
 		ClientKey:         s.clientKey,
 		IsProduction:      s.isProduction,
-		StarterMonthlyIDR: domain.StarterMonthlyIDR,
-		StarterAnnualIDR:  domain.StarterAnnualIDR,
-		ExtraSeatMonthIDR: domain.StarterExtraSeatMonth,
-		ExtraSeatYearIDR:  domain.StarterExtraSeatAnnual,
-		BranchMonthlyIDR:  domain.BranchMonthlyIDR,
-		BranchAnnualIDR:   domain.BranchAnnualIDR,
+		StarterMonthlyIDR: s.pricing.StarterMonthlyIDR,
+		StarterAnnualIDR:  s.pricing.StarterAnnualIDR,
+		ExtraSeatMonthIDR: s.pricing.ExtraSeatMonthIDR,
+		ExtraSeatYearIDR:  s.pricing.ExtraSeatYearIDR,
+		BranchMonthlyIDR:  s.pricing.BranchMonthlyIDR,
+		BranchAnnualIDR:   s.pricing.BranchAnnualIDR,
 	}
 }
 
@@ -131,7 +136,7 @@ func (s *billingService) Checkout(ctx context.Context, actor domain.Actor, in Ch
 			domain.FieldError{Field: "provider", Message: "midtrans server key is not configured"})
 	}
 
-	quote, err := domain.QuoteBilling(in.PlanCode, in.Cycle, in.ExtraSeats)
+	quote, err := domain.QuoteBillingWithPricing(s.pricing, in.PlanCode, in.Cycle, in.ExtraSeats)
 	if err != nil {
 		return BillingOrderView{}, err
 	}
@@ -208,6 +213,62 @@ func (s *billingService) ListOrders(ctx context.Context, actor domain.Actor, lim
 	return out, nil
 }
 
+func (s *billingService) SyncOrderStatus(ctx context.Context, actor domain.Actor, orderCode string) (BillingOrderView, error) {
+	if actor.Role != domain.RoleOwner && actor.Role != domain.RoleAdmin && !actor.IsSuperAdmin {
+		return BillingOrderView{}, domain.ErrForbidden
+	}
+	orderCode = strings.TrimSpace(orderCode)
+	if orderCode == "" {
+		return BillingOrderView{}, domain.NewValidation("orderCode is required",
+			domain.FieldError{Field: "orderCode", Message: "required"})
+	}
+
+	var current domain.BillingOrder
+	if err := s.tx.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		o, err := repos.Billing.GetByCodeForUpdate(ctx, orderCode)
+		if err != nil {
+			return err
+		}
+		if o.StoreID != actor.StoreID && !actor.IsSuperAdmin {
+			return domain.ErrNotFound
+		}
+		current = o
+		return nil
+	}); err != nil {
+		return BillingOrderView{}, err
+	}
+
+	if current.Status == domain.BillingStatusPaid || s.snap == nil || !s.snap.Enabled() {
+		return toBillingOrderView(current), nil
+	}
+
+	st, err := s.snap.GetTransactionStatus(ctx, current.OrderCode)
+	if err != nil {
+		// Midtrans returns 404 before the buyer picks a payment method on the Snap page.
+		if strings.Contains(err.Error(), "returned 404") {
+			return toBillingOrderView(current), nil
+		}
+		return BillingOrderView{}, err
+	}
+	if st.StatusCode == "404" || st.TransactionStatus == "" {
+		return toBillingOrderView(current), nil
+	}
+
+	updated, err := s.applyMidtransStatus(ctx, MidtransWebhookInput{
+		OrderID:           firstNonEmpty(st.OrderID, current.OrderCode),
+		StatusCode:        st.StatusCode,
+		GrossAmount:       st.GrossAmount,
+		TransactionID:     st.TransactionID,
+		TransactionStatus: st.TransactionStatus,
+		FraudStatus:       st.FraudStatus,
+		PaymentType:       st.PaymentType,
+	})
+	if err != nil {
+		return BillingOrderView{}, err
+	}
+	return toBillingOrderView(updated), nil
+}
+
 func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransWebhookInput) error {
 	if in.OrderID == "" || in.StatusCode == "" || in.GrossAmount == "" {
 		return domain.NewValidation("incomplete webhook payload",
@@ -216,17 +277,22 @@ func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransW
 	if !midtrans.VerifySignature(in.OrderID, in.StatusCode, in.GrossAmount, s.signatureKey, in.SignatureKey) {
 		return domain.ErrUnauthenticated
 	}
+	_, err := s.applyMidtransStatus(ctx, in)
+	return err
+}
 
+func (s *billingService) applyMidtransStatus(ctx context.Context, in MidtransWebhookInput) (domain.BillingOrder, error) {
 	paidAmount, err := parseMidtransGrossAmount(in.GrossAmount)
 	if err != nil {
-		return domain.NewValidation("invalid gross_amount",
+		return domain.BillingOrder{}, domain.NewValidation("invalid gross_amount",
 			domain.FieldError{Field: "gross_amount", Message: err.Error()})
 	}
 
 	targetStatus := mapMidtransStatus(in.TransactionStatus, in.FraudStatus)
 	now := s.now()
 
-	return s.tx.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+	var result domain.BillingOrder
+	err = s.tx.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
 		order, err := repos.Billing.GetByCodeForUpdate(ctx, in.OrderID)
 		if err != nil {
 			return err
@@ -238,20 +304,24 @@ func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransW
 
 		// Allow paid -> refunded transitions; keep paid -> paid and other retries idempotent.
 		if order.Status == domain.BillingStatusPaid && targetStatus != domain.BillingStatusRefunded {
+			result = order
 			return nil
 		}
 
 		if targetStatus != domain.BillingStatusPaid {
 			if targetStatus == domain.BillingStatusPending {
+				result = order
 				return nil
 			}
 			updated, err := repos.Billing.UpdateStatus(ctx, order.OrderCode, targetStatus, in.TransactionID, in.PaymentType)
 			if errors.Is(err, domain.ErrNotFound) {
+				result = order
 				return nil
 			}
 			if err != nil {
 				return err
 			}
+			result = updated
 			if targetStatus == domain.BillingStatusRefunded {
 				// shortcut: license expiry/seats are adjusted manually by ops after verifying partial vs full refund.
 				afterJSON, _ := json.Marshal(map[string]any{
@@ -273,10 +343,12 @@ func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransW
 		paidOrder, err := repos.Billing.MarkPaid(ctx, order.OrderCode, in.TransactionID, in.PaymentType, now)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
+				result = order
 				return nil
 			}
 			return err
 		}
+		result = paidOrder
 
 		if err := extendStoreLicense(ctx, repos, paidOrder, now); err != nil {
 			return err
@@ -294,6 +366,7 @@ func (s *billingService) HandleMidtransWebhook(ctx context.Context, in MidtransW
 			Role:    domain.RoleOwner,
 		}, "billing.paid", paidOrder.StoreID, "{}", string(afterJSON))
 	})
+	return result, err
 }
 
 func extendStoreLicense(ctx context.Context, repos repository.Repository, order domain.BillingOrder, now time.Time) error {

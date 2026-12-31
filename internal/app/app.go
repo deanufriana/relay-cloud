@@ -12,6 +12,7 @@ import (
 	"tunaique-cloud/internal/adapter/http/handler"
 	"tunaique-cloud/internal/adapter/postgres"
 	"tunaique-cloud/internal/config"
+	"tunaique-cloud/internal/domain"
 	"tunaique-cloud/internal/platform/httpx"
 	"tunaique-cloud/internal/platform/license"
 	"tunaique-cloud/internal/platform/midtrans"
@@ -63,7 +64,13 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 	if cfg.Auth.GoogleClientID != "" || cfg.Auth.GoogleDesktopClientID != "" || cfg.Auth.GoogleAndroidClientID != "" {
 		googleVerifier = usecase.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID, cfg.Auth.GoogleDesktopClientID, cfg.Auth.GoogleAndroidClientID)
 	}
-	snapClient := midtrans.NewClient(cfg.Midtrans.ServerKey, cfg.Midtrans.IsProduction)
+	var snapClient usecase.SnapProvider
+	clientKey := cfg.Midtrans.ClientKey
+	if cfg.Billing.Enabled {
+		snapClient = midtrans.NewClient(cfg.Midtrans.ServerKey, cfg.Midtrans.IsProduction)
+	} else {
+		clientKey = ""
+	}
 
 	return httpapi.Deps{
 		Config: cfg,
@@ -87,7 +94,15 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		License:   usecase.NewLicenseService(repos, dbx, signer, nil),
 		Billing: usecase.NewBillingService(
 			repos, dbx, snapClient,
-			cfg.Midtrans.SignatureKey, cfg.Midtrans.ClientKey, cfg.Midtrans.IsProduction,
+			cfg.Midtrans.SignatureKey, clientKey, cfg.Midtrans.IsProduction,
+			domain.BillingPricing{
+				StarterMonthlyIDR: cfg.Billing.StarterMonthlyIDR,
+				StarterAnnualIDR:  cfg.Billing.StarterAnnualIDR,
+				ExtraSeatMonthIDR: cfg.Billing.ExtraSeatMonthIDR,
+				ExtraSeatYearIDR:  cfg.Billing.ExtraSeatYearIDR,
+				BranchMonthlyIDR:  cfg.Billing.BranchMonthlyIDR,
+				BranchAnnualIDR:   cfg.Billing.BranchAnnualIDR,
+			},
 			nil,
 		),
 		Admin:        usecase.NewAdminService(repos, dbx, tokens),
