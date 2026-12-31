@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build & push api + web images to GHCR, and optionally deploy via SSH.
+# Deploy api + web directly to a server via rsync + docker compose build (default),
+# or build & push images to GHCR with --ghcr.
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -16,20 +17,23 @@ PLATFORM=${PLATFORM:-linux/amd64}
 VITE_GA_MEASUREMENT_ID=${VITE_GA_MEASUREMENT_ID:-}
 SKIP_BUILD=false
 ALSO_LATEST=false
+DIRECT=true
 DRY_RUN=false
 
 usage() {
   cat >&2 <<'EOF'
 usage: scripts/deploy.sh [options]
 
-  -H, --host <user@host>     SSH target (omit to push to GHCR only)
+  -H, --host <user@host>     SSH target (omit with --ghcr to push only)
   -d, --dir <path>           Remote dir (default: /opt/tunaique-cloud)
   -p, --port <port>          SSH port (default: 22)
   -i, --key <path>           SSH private key
-  -o, --owner <owner>        GHCR owner (default: .env or git origin)
-  -t, --tag <tag>            Image tag (default: sha-<short>)
-      --platform <platform>  Docker platform (default: linux/amd64)
-      --also-latest          Also push :latest
+  -o, --owner <owner>        GHCR owner (default: .env, git origin, or local)
+  -t, --tag <tag>            Image tag (default: latest; sha-<short> with --ghcr)
+      --platform <platform>  Docker platform (default: linux/amd64, --ghcr only)
+      --direct               Sync source and build directly on server (default)
+      --ghcr                 Build & push to GHCR instead of direct deploy
+      --also-latest          Also push :latest (--ghcr only)
       --skip-build           Deploy existing tag without building
       --dry-run              Print commands only
   -h, --help                 Show this help
@@ -72,6 +76,8 @@ while [ "$#" -gt 0 ]; do
     -o|--owner)    [ "$#" -ge 2 ] || fail "missing value for $1"; GHCR_OWNER=$2; shift 2 ;;
     -t|--tag)      [ "$#" -ge 2 ] || fail "missing value for $1"; IMAGE_TAG=$2; shift 2 ;;
     --platform)    [ "$#" -ge 2 ] || fail "missing value for $1"; PLATFORM=$2; shift 2 ;;
+    --direct)      DIRECT=true; shift ;;
+    --ghcr)        DIRECT=false; shift ;;
     --also-latest) ALSO_LATEST=true; shift ;;
     --skip-build)  SKIP_BUILD=true; shift ;;
     --dry-run)     DRY_RUN=true; shift ;;
@@ -81,9 +87,13 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$DEPLOY_HOST" ] || [ "$SKIP_BUILD" = false ] || fail "--skip-build requires --host"
+[ -n "$DEPLOY_HOST" ] || [ "$DIRECT" = false ] || fail "--host is required for direct deploy (or pass --ghcr)"
 
 [ -n "$GHCR_OWNER" ] || GHCR_OWNER=$(read_env GHCR_OWNER)
 [ -n "$GHCR_OWNER" ] && [ "$GHCR_OWNER" != "your-github-username" ] || GHCR_OWNER=$(git_owner)
+if [ -z "$GHCR_OWNER" ] && [ "$DIRECT" = true ]; then
+  GHCR_OWNER=local
+fi
 [ -n "$GHCR_OWNER" ] || fail "GHCR_OWNER is required"
 GHCR_OWNER=$(printf '%s' "$GHCR_OWNER" | tr '[:upper:]' '[:lower:]')
 GHCR_USER=${GHCR_USER:-$GHCR_OWNER}
@@ -91,18 +101,22 @@ GHCR_USER=${GHCR_USER:-$GHCR_OWNER}
 [ -n "$VITE_GA_MEASUREMENT_ID" ] || VITE_GA_MEASUREMENT_ID=$(read_env VITE_GA_MEASUREMENT_ID)
 
 if [ -z "$IMAGE_TAG" ]; then
-  SHA=$(git rev-parse --short HEAD 2>/dev/null || true)
-  [ -n "$SHA" ] || fail "IMAGE_TAG is required"
-  IMAGE_TAG="sha-${SHA}"
+  if [ "$DIRECT" = true ]; then
+    IMAGE_TAG="latest"
+  else
+    SHA=$(git rev-parse --short HEAD 2>/dev/null || true)
+    [ -n "$SHA" ] || fail "IMAGE_TAG is required"
+    IMAGE_TAG="sha-${SHA}"
+  fi
 fi
 
 API_IMAGE="ghcr.io/${GHCR_OWNER}/tunaique-cloud-api"
 WEB_IMAGE="ghcr.io/${GHCR_OWNER}/tunaique-cloud-web"
 
-echo "==> ${API_IMAGE}:${IMAGE_TAG} (${PLATFORM})"
-echo "==> ${WEB_IMAGE}:${IMAGE_TAG} (${PLATFORM})"
+echo "==> ${API_IMAGE}:${IMAGE_TAG} ($([ "$DIRECT" = true ] && echo direct || echo "$PLATFORM"))"
+echo "==> ${WEB_IMAGE}:${IMAGE_TAG} ($([ "$DIRECT" = true ] && echo direct || echo "$PLATFORM"))"
 
-if [ "$SKIP_BUILD" = false ]; then
+if [ "$DIRECT" = false ] && [ "$SKIP_BUILD" = false ]; then
   command -v docker >/dev/null 2>&1 || fail "docker is required"
   API_TAGS=(--tag "${API_IMAGE}:${IMAGE_TAG}")
   WEB_TAGS=(--tag "${WEB_IMAGE}:${IMAGE_TAG}")
@@ -124,24 +138,45 @@ SCP_OPTS=(-P "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)
 [ -z "$DEPLOY_KEY" ] || { SSH_OPTS+=(-i "$DEPLOY_KEY"); SCP_OPTS+=(-i "$DEPLOY_KEY"); }
 
 run ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "mkdir -p '${DEPLOY_DIR}/updates'"
-run scp "${SCP_OPTS[@]}" docker-compose.yml Caddyfile "${DEPLOY_HOST}:${DEPLOY_DIR}/"
 
-if [ -n "${GHCR_TOKEN:-}" ]; then
-  if [ "$DRY_RUN" = true ]; then
-    echo "[dry-run] ssh ${SSH_OPTS[*]} ${DEPLOY_HOST} docker login ghcr.io -u ${GHCR_USER} --password-stdin"
-  else
-    printf '%s' "$GHCR_TOKEN" | ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" \
-      "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
+if [ "$DIRECT" = true ]; then
+  if [ "$SKIP_BUILD" = false ]; then
+    command -v rsync >/dev/null 2>&1 || fail "rsync is required"
+    RSYNC_SSH="ssh -p ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new"
+    [ -z "$DEPLOY_KEY" ] || RSYNC_SSH+=" -i ${DEPLOY_KEY}"
+    run rsync -az --delete \
+      -e "$RSYNC_SSH" \
+      --exclude '.git' \
+      --exclude '.env' \
+      --exclude 'updates/' \
+      --exclude 'certs/' \
+      --exclude 'web/node_modules' \
+      --exclude 'web/dist' \
+      --exclude 'graphify-out' \
+      ./ "${DEPLOY_HOST}:${DEPLOY_DIR}/"
   fi
+  REMOTE_UP="docker compose up -d --build --remove-orphans"
+  [ "$SKIP_BUILD" = false ] || REMOTE_UP="docker compose up -d --no-build --remove-orphans"
+else
+  run scp "${SCP_OPTS[@]}" docker-compose.yml Caddyfile "${DEPLOY_HOST}:${DEPLOY_DIR}/"
+
+  if [ -n "${GHCR_TOKEN:-}" ]; then
+    if [ "$DRY_RUN" = true ]; then
+      echo "[dry-run] ssh ${SSH_OPTS[*]} ${DEPLOY_HOST} docker login ghcr.io -u ${GHCR_USER} --password-stdin"
+    else
+      printf '%s' "$GHCR_TOKEN" | ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" \
+        "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
+    fi
+  fi
+  REMOTE_UP=$'docker compose pull api web\ndocker compose up -d --remove-orphans'
 fi
 
 REMOTE_CMD=$(cat <<EOF
 set -euo pipefail
 cd '${DEPLOY_DIR}'
 [ -f .env ] || { echo "deploy(remote): missing ${DEPLOY_DIR}/.env" >&2; exit 1; }
-export GHCR_OWNER='${GHCR_OWNER}' IMAGE_TAG='${IMAGE_TAG}' APP_VERSION='${IMAGE_TAG}'
-docker compose pull api web
-docker compose up -d --remove-orphans
+export GHCR_OWNER='${GHCR_OWNER}' IMAGE_TAG='${IMAGE_TAG}' APP_VERSION='${IMAGE_TAG}' VITE_GA_MEASUREMENT_ID='${VITE_GA_MEASUREMENT_ID}'
+${REMOTE_UP}
 docker compose ps
 EOF
 )
