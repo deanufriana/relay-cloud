@@ -1,2 +1,0 @@
-DROP INDEX IF EXISTS stores_slug_key;
-ALTER TABLE stores DROP COLUMN IF EXISTS slug;

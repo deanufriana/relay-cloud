@@ -66,6 +66,9 @@ type SettingsPatchRequest struct {
 
 	TableOrderingEnabled *bool   `json:"tableOrderingEnabled"`
 	StoreSlug            *string `json:"storeSlug"`
+
+	QrisStatic *string `json:"qrisStatic"`
+	NMID       *string `json:"nmid"`
 }
 
 // Update handles PATCH /settings. Admin only: these are business decisions, and a cashier
@@ -89,6 +92,8 @@ func (h *SettingsHandler) Update(c *gin.Context) {
 		OnExceed:             in.OnExceed,
 		TableOrderingEnabled: in.TableOrderingEnabled,
 		StoreSlug:            in.StoreSlug,
+		QrisStatic:           in.QrisStatic,
+		NMID:                 in.NMID,
 	})
 	if err != nil {
 		httpx.Fail(c, err)

@@ -37,6 +37,13 @@ type SettingsView struct {
 	Printer       SettingsPrinterGroup       `json:"printer"`
 	Offline       SettingsOfflineGroup       `json:"offline"`
 	TableOrdering SettingsTableOrderingGroup `json:"tableOrdering"`
+	Payment       SettingsPaymentGroup       `json:"payment"`
+}
+
+// SettingsPaymentGroup stores synced static QRIS metadata (no acquirer credentials).
+type SettingsPaymentGroup struct {
+	QrisStatic string `json:"qrisStatic"`
+	NMID       string `json:"nmid"`
 }
 
 // SettingsTableOrderingGroup controls opt-in QR table ordering and optional custom subdomain slug.
@@ -124,6 +131,9 @@ type SettingsPatch struct {
 
 	TableOrderingEnabled *bool
 	StoreSlug            *string
+
+	QrisStatic *string
+	NMID       *string
 }
 
 var reservedStoreSlugs = []string{
@@ -233,6 +243,13 @@ func (s *settingsService) Get(ctx context.Context, actor domain.Actor) (Settings
 			if row.Key == "enabled" {
 				view.TableOrdering.Enabled = decodeBool(row.Value, false)
 			}
+		case domain.SettingGroupPayment:
+			switch row.Key {
+			case "qris_static":
+				view.Payment.QrisStatic = decodeString(row.Value, "")
+			case "nmid":
+				view.Payment.NMID = decodeString(row.Value, "")
+			}
 		}
 	}
 	return view, nil
@@ -322,6 +339,22 @@ func (s *settingsService) Update(
 	if patch.OnExceed != nil && *patch.OnExceed != "warn" && *patch.OnExceed != "block" {
 		return SettingsView{}, domain.NewValidation("unsupported offline policy",
 			domain.FieldError{Field: "onExceed", Message: "must be warn or block"})
+	}
+	if patch.QrisStatic != nil {
+		trimmed := strings.TrimSpace(*patch.QrisStatic)
+		if len(trimmed) > 1024 {
+			return SettingsView{}, domain.NewValidation("qrisStatic is too long",
+				domain.FieldError{Field: "qrisStatic", Message: "must be at most 1024 characters"})
+		}
+		patch.QrisStatic = &trimmed
+	}
+	if patch.NMID != nil {
+		trimmed := strings.TrimSpace(*patch.NMID)
+		if len(trimmed) > 64 {
+			return SettingsView{}, domain.NewValidation("nmid is too long",
+				domain.FieldError{Field: "nmid", Message: "must be at most 64 characters"})
+		}
+		patch.NMID = &trimmed
 	}
 	var clearSlug bool
 	if patch.StoreSlug != nil {
@@ -421,6 +454,16 @@ func (s *settingsService) Update(
 				return err
 			}
 		}
+		if patch.QrisStatic != nil {
+			if err := add(domain.SettingGroupPayment, "qris_static", *patch.QrisStatic); err != nil {
+				return err
+			}
+		}
+		if patch.NMID != nil {
+			if err := add(domain.SettingGroupPayment, "nmid", *patch.NMID); err != nil {
+				return err
+			}
+		}
 		if len(rows) > 0 {
 			if err := repos.Setting.UpsertMany(ctx, actor.StoreID, rows); err != nil {
 				return err
@@ -488,6 +531,12 @@ func (s *settingsService) Update(
 			}
 			if patch.OnExceed != nil {
 				set("onExceed", *patch.OnExceed)
+			}
+			if patch.QrisStatic != nil {
+				set("qrisStatic", *patch.QrisStatic)
+			}
+			if patch.NMID != nil {
+				set("nmid", *patch.NMID)
 			}
 			_ = audit(ctx, repos, AuthInput{Actor: actor}, repository.AuditEntry{
 				ID: uuid.NewV7(), StoreID: &actor.StoreID, ActorID: &actor.UserID,

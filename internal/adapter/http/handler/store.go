@@ -140,3 +140,35 @@ func (h *StoreHandler) PreviewInvoiceFormat(c *gin.Context) {
 	}
 	httpx.OK(c, gin.H{"format": in.Format, "sample": out})
 }
+
+// SupervisorAuth handles POST /stores/:id/supervisor-auth (RBAC §7.1).
+func (h *StoreHandler) SupervisorAuth(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		PIN     string         `json:"pin" binding:"required"`
+		Action  string         `json:"action"`
+		Details map[string]any `json:"details"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	res, err := h.stores.VerifySupervisorPIN(ctx, middleware.MustActor(c), id, in.PIN)
+	if err != nil {
+		if err == domain.ErrForbidden {
+			c.JSON(http.StatusForbidden, gin.H{
+				"code":    "SUPERVISOR_AUTH_FAILED",
+				"message": "PIN supervisor tidak valid atau bukan admin toko ini.",
+			})
+			return
+		}
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, res)
+}

@@ -1,2 +1,0 @@
-DROP TABLE IF EXISTS license_keys;
-ALTER TABLE licenses DROP COLUMN IF EXISTS mode;

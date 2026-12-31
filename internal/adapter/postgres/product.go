@@ -254,6 +254,9 @@ func productFrom(row dbgen.Product) domain.Product {
 		UnitID:      uuidPtr(row.UnitID),
 		BuyPrice:    row.BuyPrice,
 		SellPrice:   row.SellPrice,
+		MinPrice:    row.MinPrice,
+		NeedsReview: row.NeedsReview,
+		CreatedBy:   uuidPtr(row.CreatedBy),
 		Stock:       int(row.Stock),
 		MinStock:    int(row.MinStock),
 		IsActive:    row.IsActive,
@@ -334,5 +337,56 @@ func (r *productRepo) GetGlobalByBarcode(ctx context.Context, barcode string) (d
 		Code:      row.Code,
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
+	}, nil
+}
+
+func (r *productRepo) UpdatePricing(
+	ctx context.Context, storeID, id uuid.UUID, p domain.ProductPricingPatch, changedBy uuid.UUID,
+) (domain.Product, domain.ProductPriceAudit, error) {
+	current, err := r.q.GetProduct(ctx, dbgen.GetProductParams{
+		StoreID: toUUID(storeID),
+		ID:      toUUID(id),
+	})
+	if err != nil {
+		return domain.Product{}, domain.ProductPriceAudit{}, toDBErr(err)
+	}
+
+	updated, err := r.q.UpdateProductPricing(ctx, dbgen.UpdateProductPricingParams{
+		StoreID:   toUUID(storeID),
+		ProductID: toUUID(id),
+		SellPrice: int64OrNil(p.SellPrice),
+		BuyPrice:  int64OrNil(p.BuyPrice),
+		MinPrice:  int64OrNil(p.MinPrice),
+	})
+	if err != nil {
+		return domain.Product{}, domain.ProductPriceAudit{}, toDBErr(err)
+	}
+
+	auditRow, err := r.q.CreateProductPriceAudit(ctx, dbgen.CreateProductPriceAuditParams{
+		ID:          toUUID(uuid.NewV7()),
+		StoreID:     toUUID(storeID),
+		ProductID:   toUUID(id),
+		OldPrice:    current.SellPrice,
+		NewPrice:    updated.SellPrice,
+		OldBuyPrice: current.BuyPrice,
+		NewBuyPrice: updated.BuyPrice,
+		Reason:      p.Reason,
+		ChangedBy:   toUUID(changedBy),
+	})
+	if err != nil {
+		return domain.Product{}, domain.ProductPriceAudit{}, toDBErr(err)
+	}
+
+	return productFrom(updated), domain.ProductPriceAudit{
+		ID:          mustUUID(auditRow.ID),
+		StoreID:     mustUUID(auditRow.StoreID),
+		ProductID:   mustUUID(auditRow.ProductID),
+		OldPrice:    auditRow.OldPrice,
+		NewPrice:    auditRow.NewPrice,
+		OldBuyPrice: auditRow.OldBuyPrice,
+		NewBuyPrice: auditRow.NewBuyPrice,
+		Reason:      auditRow.Reason,
+		ChangedBy:   mustUUID(auditRow.ChangedBy),
+		CreatedAt:   auditRow.CreatedAt.Time.UTC(),
 	}, nil
 }

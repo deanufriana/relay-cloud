@@ -45,6 +45,8 @@ type CheckoutInput struct {
 	Format       string
 	SeqWidth     int
 	BusinessDate time.Time
+	// InvoiceNo uses a client-supplied block number when set (already validated by usecase).
+	InvoiceNo string
 }
 
 type RequestedLine struct {

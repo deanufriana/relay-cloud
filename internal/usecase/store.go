@@ -3,11 +3,15 @@ package usecase
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"uuid"
+
+	"golang.org/x/crypto/bcrypt"
 
 	"tunaique-cloud/internal/domain"
 	"tunaique-cloud/internal/pkg/invoice"
@@ -25,6 +29,7 @@ type StoreUsecase interface {
 	// PreviewInvoiceFormat renders a candidate template so the operator sees the output
 	// before saving (§6.6 guard 1).
 	PreviewInvoiceFormat(ctx context.Context, actor domain.Actor, format string) (string, error)
+	VerifySupervisorPIN(ctx context.Context, actor domain.Actor, storeID uuid.UUID, pin string) (domain.SupervisorAuthResult, error)
 }
 
 // CreateStoreInput is the super-admin store creation body.
@@ -322,4 +327,35 @@ func validateTaxRate(s string) (int64, error) {
 			domain.FieldError{Field: "taxRate", Message: "must be between 0 and 1"})
 	}
 	return bp, nil
+}
+
+// VerifySupervisorPIN checks a supervisor's PIN against active store members (RBAC §7.1).
+func (s *storeService) VerifySupervisorPIN(
+	ctx context.Context, actor domain.Actor, storeID uuid.UUID, pin string,
+) (domain.SupervisorAuthResult, error) {
+	if err := requireStoreAccess(ctx, s.repos, actor, storeID); err != nil {
+		return domain.SupervisorAuthResult{}, err
+	}
+	trimmed := strings.TrimSpace(pin)
+	if trimmed == "" {
+		return domain.SupervisorAuthResult{}, domain.NewValidation("pin is required",
+			domain.FieldError{Field: "pin", Message: "is required"})
+	}
+	supervisors, err := s.repos.Member.ListSupervisorsWithPIN(ctx, storeID)
+	if err != nil {
+		return domain.SupervisorAuthResult{}, err
+	}
+	for _, sup := range supervisors {
+		if bcrypt.CompareHashAndPassword([]byte(sup.PINHash), []byte(trimmed)) == nil {
+			var tok [32]byte
+			_, _ = rand.Read(tok[:])
+			return domain.SupervisorAuthResult{
+				Authorized:         true,
+				SupervisorID:       sup.UserID,
+				SupervisorName:     sup.FullName,
+				AuthorizationToken: hex.EncodeToString(tok[:]),
+			}, nil
+		}
+	}
+	return domain.SupervisorAuthResult{}, domain.ErrForbidden
 }

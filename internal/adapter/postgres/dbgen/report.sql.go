@@ -306,7 +306,7 @@ func (q *Queries) ReportExpenseTrend(ctx context.Context, arg ReportExpenseTrend
 
 const reportInventoryAlerts = `-- name: ReportInventoryAlerts :many
 SELECT
-  p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.stock, p.min_stock, p.is_active, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq,
+  p.id, p.store_id, p.code, p.barcode, p.name, p.category_id, p.unit_id, p.buy_price, p.sell_price, p.min_price, p.stock, p.min_stock, p.is_active, p.needs_review, p.created_by, p.image_url, p.description, p.created_at, p.updated_at, p.deleted_at, p.server_seq,
   (p.stock < p.min_stock) AS is_low_stock,
   c.name AS category_name, u.name AS unit_name,
   CASE
@@ -334,9 +334,12 @@ type ReportInventoryAlertsRow struct {
 	UnitID       pgtype.UUID
 	BuyPrice     int64
 	SellPrice    int64
+	MinPrice     int64
 	Stock        int32
 	MinStock     int32
 	IsActive     bool
+	NeedsReview  bool
+	CreatedBy    pgtype.UUID
 	ImageUrl     string
 	Description  string
 	CreatedAt    pgtype.Timestamptz
@@ -368,9 +371,12 @@ func (q *Queries) ReportInventoryAlerts(ctx context.Context, storeID pgtype.UUID
 			&i.UnitID,
 			&i.BuyPrice,
 			&i.SellPrice,
+			&i.MinPrice,
 			&i.Stock,
 			&i.MinStock,
 			&i.IsActive,
+			&i.NeedsReview,
+			&i.CreatedBy,
 			&i.ImageUrl,
 			&i.Description,
 			&i.CreatedAt,

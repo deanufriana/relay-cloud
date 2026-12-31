@@ -50,6 +50,7 @@ type ProductRepo interface {
 	LowStock(ctx context.Context, storeID uuid.UUID, limit int) ([]domain.Product, error)
 	Oversold(ctx context.Context, storeID uuid.UUID, limit int) ([]domain.Product, error)
 	Update(ctx context.Context, storeID, id uuid.UUID, p domain.ProductPatch) (domain.Product, error)
+	UpdatePricing(ctx context.Context, storeID, id uuid.UUID, p domain.ProductPricingPatch, changedBy uuid.UUID) (domain.Product, domain.ProductPriceAudit, error)
 	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.Product, error)
 	CountTransactions(ctx context.Context, storeID, productID uuid.UUID) (int64, error)
 	InventorySummary(ctx context.Context, storeID uuid.UUID) (domain.InventorySummary, error)

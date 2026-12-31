@@ -36,7 +36,7 @@ INSERT INTO stores (
   $14::text, $15::text,
   $16::text
 )
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug
+RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at
 `
 
 type CreateStoreParams struct {
@@ -83,7 +83,10 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Slug,
 		&i.Address,
+		&i.City,
+		&i.Province,
 		&i.Phone,
 		&i.Whatsapp,
 		&i.Npwp,
@@ -94,20 +97,17 @@ func (q *Queries) CreateStore(ctx context.Context, arg CreateStoreParams) (Store
 		&i.PriceRounding,
 		&i.InvoiceFormat,
 		&i.InvoiceSeqWidth,
+		&i.RegistrationSource,
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.City,
-		&i.Province,
-		&i.RegistrationSource,
-		&i.Slug,
 	)
 	return i, err
 }
 
 const getStore = `-- name: GetStore :one
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -117,7 +117,10 @@ func (q *Queries) GetStore(ctx context.Context, id pgtype.UUID) (Store, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Slug,
 		&i.Address,
+		&i.City,
+		&i.Province,
 		&i.Phone,
 		&i.Whatsapp,
 		&i.Npwp,
@@ -128,20 +131,17 @@ func (q *Queries) GetStore(ctx context.Context, id pgtype.UUID) (Store, error) {
 		&i.PriceRounding,
 		&i.InvoiceFormat,
 		&i.InvoiceSeqWidth,
+		&i.RegistrationSource,
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.City,
-		&i.Province,
-		&i.RegistrationSource,
-		&i.Slug,
 	)
 	return i, err
 }
 
 const getStoreBySlug = `-- name: GetStoreBySlug :one
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
 WHERE lower(slug) = lower($1) AND deleted_at IS NULL
 `
 
@@ -151,7 +151,10 @@ func (q *Queries) GetStoreBySlug(ctx context.Context, lower string) (Store, erro
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Slug,
 		&i.Address,
+		&i.City,
+		&i.Province,
 		&i.Phone,
 		&i.Whatsapp,
 		&i.Npwp,
@@ -162,20 +165,17 @@ func (q *Queries) GetStoreBySlug(ctx context.Context, lower string) (Store, erro
 		&i.PriceRounding,
 		&i.InvoiceFormat,
 		&i.InvoiceSeqWidth,
+		&i.RegistrationSource,
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.City,
-		&i.Province,
-		&i.RegistrationSource,
-		&i.Slug,
 	)
 	return i, err
 }
 
 const listAllStores = `-- name: ListAllStores :many
-SELECT id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug FROM stores
+SELECT id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at FROM stores
 WHERE deleted_at IS NULL
 ORDER BY created_at
 `
@@ -192,7 +192,10 @@ func (q *Queries) ListAllStores(ctx context.Context) ([]Store, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Slug,
 			&i.Address,
+			&i.City,
+			&i.Province,
 			&i.Phone,
 			&i.Whatsapp,
 			&i.Npwp,
@@ -203,14 +206,11 @@ func (q *Queries) ListAllStores(ctx context.Context) ([]Store, error) {
 			&i.PriceRounding,
 			&i.InvoiceFormat,
 			&i.InvoiceSeqWidth,
+			&i.RegistrationSource,
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
-			&i.City,
-			&i.Province,
-			&i.RegistrationSource,
-			&i.Slug,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +267,7 @@ func (q *Queries) ListSettings(ctx context.Context, arg ListSettingsParams) ([]S
 }
 
 const listStoresForUser = `-- name: ListStoresForUser :many
-SELECT s.id, s.name, s.address, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.is_active, s.created_at, s.updated_at, s.deleted_at, s.city, s.province, s.registration_source, s.slug, m.role, m.status AS member_status
+SELECT s.id, s.name, s.slug, s.address, s.city, s.province, s.phone, s.whatsapp, s.npwp, s.logo_url, s.timezone, s.currency, s.tax_rate, s.price_rounding, s.invoice_format, s.invoice_seq_width, s.registration_source, s.is_active, s.created_at, s.updated_at, s.deleted_at, m.role, m.status AS member_status
 FROM store_members m
 JOIN stores s ON s.id = m.store_id
 WHERE m.user_id = $1 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
@@ -277,7 +277,10 @@ ORDER BY s.name
 type ListStoresForUserRow struct {
 	ID                 pgtype.UUID
 	Name               string
+	Slug               pgtype.Text
 	Address            string
+	City               pgtype.Text
+	Province           pgtype.Text
 	Phone              string
 	Whatsapp           string
 	Npwp               string
@@ -288,14 +291,11 @@ type ListStoresForUserRow struct {
 	PriceRounding      int32
 	InvoiceFormat      string
 	InvoiceSeqWidth    int32
+	RegistrationSource string
 	IsActive           bool
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
 	DeletedAt          pgtype.Timestamptz
-	City               pgtype.Text
-	Province           pgtype.Text
-	RegistrationSource string
-	Slug               pgtype.Text
 	Role               string
 	MemberStatus       string
 }
@@ -312,7 +312,10 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Slug,
 			&i.Address,
+			&i.City,
+			&i.Province,
 			&i.Phone,
 			&i.Whatsapp,
 			&i.Npwp,
@@ -323,14 +326,11 @@ func (q *Queries) ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]
 			&i.PriceRounding,
 			&i.InvoiceFormat,
 			&i.InvoiceSeqWidth,
+			&i.RegistrationSource,
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
-			&i.City,
-			&i.Province,
-			&i.RegistrationSource,
-			&i.Slug,
 			&i.Role,
 			&i.MemberStatus,
 		); err != nil {
@@ -418,7 +418,7 @@ UPDATE stores SET
   is_active      = COALESCE($16, is_active),
   updated_at     = now()
 WHERE id = $17 AND deleted_at IS NULL
-RETURNING id, name, address, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, is_active, created_at, updated_at, deleted_at, city, province, registration_source, slug
+RETURNING id, name, slug, address, city, province, phone, whatsapp, npwp, logo_url, timezone, currency, tax_rate, price_rounding, invoice_format, invoice_seq_width, registration_source, is_active, created_at, updated_at, deleted_at
 `
 
 type UpdateStoreParams struct {
@@ -465,7 +465,10 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Slug,
 		&i.Address,
+		&i.City,
+		&i.Province,
 		&i.Phone,
 		&i.Whatsapp,
 		&i.Npwp,
@@ -476,14 +479,11 @@ func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store
 		&i.PriceRounding,
 		&i.InvoiceFormat,
 		&i.InvoiceSeqWidth,
+		&i.RegistrationSource,
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.City,
-		&i.Province,
-		&i.RegistrationSource,
-		&i.Slug,
 	)
 	return i, err
 }

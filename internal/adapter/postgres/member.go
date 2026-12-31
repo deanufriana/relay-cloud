@@ -158,6 +158,22 @@ func (r *memberRepo) CountActiveOwners(ctx context.Context, storeID uuid.UUID) (
 	return n, toDBErr(err)
 }
 
+func (r *memberRepo) ListSupervisorsWithPIN(ctx context.Context, storeID uuid.UUID) ([]repository.SupervisorPIN, error) {
+	rows, err := r.q.ListStoreSupervisorsWithPIN(ctx, toUUID(storeID))
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	out := make([]repository.SupervisorPIN, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.SupervisorPIN{
+			UserID:   mustUUID(row.UserID),
+			FullName: row.FullName,
+			PINHash:  row.SupervisorPinHash.String,
+		})
+	}
+	return out, nil
+}
+
 // offsetBounds clamps 1-based page params to LIMIT/OFFSET (§8.4).
 func offsetBounds(page, perPage int) (limit, offset int) {
 	page = max(page, 1)

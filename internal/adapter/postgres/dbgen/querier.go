@@ -59,6 +59,8 @@ type Querier interface {
 	CreateOfflineCredential(ctx context.Context, arg CreateOfflineCredentialParams) (OfflineSyncCredential, error)
 	// Products (§9.5) and the stock ledger (§5.5).
 	CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error)
+	// Price audit trail and pricing updates (RBAC §6.3, §7.2).
+	CreateProductPriceAudit(ctx context.Context, arg CreateProductPriceAuditParams) (ProductPriceAudit, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	// RETURNING * / SELECT * is deliberate: it makes sqlc emit the canonical table model
 	// (dbgen.Store), so the adapter needs one mapper instead of one per query.
@@ -152,12 +154,14 @@ type Querier interface {
 	ListMembershipsByUser(ctx context.Context, userID pgtype.UUID) ([]ListMembershipsByUserRow, error)
 	// Negative stock surfaces offline oversells (§7.7).
 	ListOversoldProducts(ctx context.Context, arg ListOversoldProductsParams) ([]ListOversoldProductsRow, error)
+	ListProductPriceAudits(ctx context.Context, arg ListProductPriceAuditsParams) ([]ProductPriceAudit, error)
 	ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error)
 	ListRecentTransactions(ctx context.Context, arg ListRecentTransactionsParams) ([]Transaction, error)
 	// An EMPTY group_name means every group. GET /settings composes all of them into one document,
 	// and a query per group would be five round trips to build one response.
 	ListSettings(ctx context.Context, arg ListSettingsParams) ([]Setting, error)
 	ListStockMovements(ctx context.Context, arg ListStockMovementsParams) ([]StockMovement, error)
+	ListStoreSupervisorsWithPIN(ctx context.Context, storeID pgtype.UUID) ([]ListStoreSupervisorsWithPINRow, error)
 	ListStoresForUser(ctx context.Context, userID pgtype.UUID) ([]ListStoresForUserRow, error)
 	ListTableOrderItems(ctx context.Context, arg ListTableOrderItemsParams) ([]TableOrderItem, error)
 	ListTableOrders(ctx context.Context, arg ListTableOrdersParams) ([]ListTableOrdersRow, error)
@@ -259,6 +263,7 @@ type Querier interface {
 	UpdateDiningTable(ctx context.Context, arg UpdateDiningTableParams) (DiningTable, error)
 	// No stock param: stock moves only through the ledger (§5.5, §9.5).
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
+	UpdateProductPricing(ctx context.Context, arg UpdateProductPricingParams) (Product, error)
 	UpdateStore(ctx context.Context, arg UpdateStoreParams) (Store, error)
 	UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberParams) (StoreMember, error)
 	UpdateTableOrderStatus(ctx context.Context, arg UpdateTableOrderStatusParams) (TableOrder, error)

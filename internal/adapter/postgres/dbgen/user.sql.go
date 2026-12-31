@@ -65,7 +65,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (
   id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub
+RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
 `
 
 type CreateUserParams struct {
@@ -99,6 +99,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Email,
 		&i.FullName,
 		&i.PasswordHash,
+		&i.GoogleSub,
 		&i.Phone,
 		&i.AvatarUrl,
 		&i.IsSuperAdmin,
@@ -107,13 +108,12 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByGoogleSub = `-- name: GetUserByGoogleSub :one
-SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
 WHERE google_sub = $1 AND deleted_at IS NULL
 `
 
@@ -126,6 +126,7 @@ func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text)
 		&i.Email,
 		&i.FullName,
 		&i.PasswordHash,
+		&i.GoogleSub,
 		&i.Phone,
 		&i.AvatarUrl,
 		&i.IsSuperAdmin,
@@ -134,13 +135,12 @@ func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -153,6 +153,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.Email,
 		&i.FullName,
 		&i.PasswordHash,
+		&i.GoogleSub,
 		&i.Phone,
 		&i.AvatarUrl,
 		&i.IsSuperAdmin,
@@ -161,13 +162,12 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub FROM users
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
 WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND deleted_at IS NULL
 `
 
@@ -182,6 +182,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error
 		&i.Email,
 		&i.FullName,
 		&i.PasswordHash,
+		&i.GoogleSub,
 		&i.Phone,
 		&i.AvatarUrl,
 		&i.IsSuperAdmin,
@@ -190,7 +191,6 @@ func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.GoogleSub,
 	)
 	return i, err
 }
@@ -344,7 +344,7 @@ UPDATE users SET
   password_hash = COALESCE($7, password_hash),
   updated_at    = now()
 WHERE id = $8 AND deleted_at IS NULL
-RETURNING id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, google_sub
+RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
 `
 
 type UpdateUserParams struct {
@@ -376,6 +376,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.Email,
 		&i.FullName,
 		&i.PasswordHash,
+		&i.GoogleSub,
 		&i.Phone,
 		&i.AvatarUrl,
 		&i.IsSuperAdmin,
@@ -384,7 +385,6 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.GoogleSub,
 	)
 	return i, err
 }

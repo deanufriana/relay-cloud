@@ -83,6 +83,7 @@ func (h *TxnHandler) Checkout(c *gin.Context) {
 			DeviceID:        deviceID,
 			ClientID:        in.ID,
 			OfflineSync:     in.OfflineSync,
+			InvoiceNo:       in.InvoiceNo,
 		})
 		if err != nil {
 			return 0, nil, err

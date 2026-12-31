@@ -52,6 +52,7 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 	checkoutItems := make([]repository.CheckoutItem, 0, len(in.Items))
 	var shortfalls []domain.StockShortfall
 	var oversold bool
+	var priceChangedOffline bool
 
 	for _, item := range in.Items {
 		product, ok := byID[item.ProductID]
@@ -68,14 +69,21 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			}
 		}
 
-		// §6.1: client-supplied price, when present, must match locked sell_price.
+		// §6.1: online checkouts must match locked sell_price.
+		// Offline outage replays accept the client's price snapshot (what the customer paid)
+		// and flag the transaction for owner review instead of dropping the sale.
+		sellPrice := product.SellPrice
 		if item.Price != nil && *item.Price != product.SellPrice {
-			return repository.CheckoutPlan{}, &domain.PriceChangedError{
-				ProductID:    product.ID.String(),
-				ProductName:  product.Name,
-				SentPrice:    *item.Price,
-				CurrentPrice: product.SellPrice,
+			if !in.OfflineSync || *item.Price < 0 {
+				return repository.CheckoutPlan{}, &domain.PriceChangedError{
+					ProductID:    product.ID.String(),
+					ProductName:  product.Name,
+					SentPrice:    *item.Price,
+					CurrentPrice: product.SellPrice,
+				}
 			}
+			sellPrice = *item.Price
+			priceChangedOffline = true
 		}
 
 		if product.Stock < item.Qty {
@@ -90,7 +98,6 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 			}
 		}
 
-		sellPrice := product.SellPrice
 		lineTotal, err := money.CheckedLineTotal(sellPrice, item.Qty)
 		if err != nil {
 			return repository.CheckoutPlan{}, translateMoneyError(err)
@@ -160,8 +167,15 @@ func buildCheckoutPlan(in planInput, locked []repository.LockedProduct) (reposit
 	})
 
 	syncWarning := ""
-	if in.OfflineSync && oversold {
-		syncWarning = domain.SyncWarningOversell
+	if in.OfflineSync {
+		switch {
+		case oversold && priceChangedOffline:
+			syncWarning = domain.SyncWarningOversell + "," + domain.SyncWarningPriceChangedOffline
+		case oversold:
+			syncWarning = domain.SyncWarningOversell
+		case priceChangedOffline:
+			syncWarning = domain.SyncWarningPriceChangedOffline
+		}
 	}
 
 	return repository.CheckoutPlan{

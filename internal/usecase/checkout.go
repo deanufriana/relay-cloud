@@ -74,6 +74,20 @@ func (s *txnService) Checkout(
 	// §7.7: allow replayed offline oversells only when accompanied by ClientCreatedAt.
 	offlineSync := in.OfflineSync && in.ClientCreatedAt != nil
 
+	// §7.3: honour a client-supplied invoice number only on offline replay and only when
+	// its shape matches the store's template (trailing sequence digits + skeleton match).
+	var clientInvoiceNo string
+	if offlineSync {
+		if trimmed := strings.TrimSpace(in.InvoiceNo); trimmed != "" {
+			prefix, digits := invoice.SplitTrailingDigits(trimmed)
+			if digits == "" || invoice.CollapseShape(prefix) != invoice.Skeleton(store.InvoiceFormat) {
+				return domain.CheckoutResult{}, domain.NewValidation("invalid invoiceNo for store format",
+					domain.FieldError{Field: "invoiceNo", Message: "does not match store invoice format"})
+			}
+			clientInvoiceNo = trimmed
+		}
+	}
+
 	planIn := planInput{
 		Items:           in.Items,
 		StoreID:         actor.StoreID,
@@ -109,6 +123,7 @@ func (s *txnService) Checkout(
 		Format:       store.InvoiceFormat,
 		SeqWidth:     store.InvoiceSeqWidth,
 		BusinessDate: businessDate,
+		InvoiceNo:    clientInvoiceNo,
 	})
 	if err != nil {
 		return domain.CheckoutResult{}, err

@@ -220,6 +220,8 @@ func New(d Deps) *gin.Engine {
 	stores.PATCH("/:id", requireStore, adminOnly, maxBodyMiddleware(maxBody), hs.store.Update)
 	stores.POST("/:id/invoice-format/preview", requireStore, adminOnly,
 		maxBodyMiddleware(maxBody), hs.store.PreviewInvoiceFormat)
+	stores.POST("/:id/supervisor-auth", requireStore,
+		maxBodyMiddleware(maxBody), hs.store.SupervisorAuth)
 
 	// Super-admin only at the router layer (also checked in the usecase).
 	authed.POST("/stores", middleware.RequireSuperAdmin(), maxBodyMiddleware(maxBody), hs.store.Create)
@@ -262,6 +264,7 @@ func New(d Deps) *gin.Engine {
 	products.POST("/import", adminOnly, hs.product.Import)
 	products.GET("/:id", hs.product.Get)
 	products.PATCH("/:id", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.Update)
+	products.PATCH("/:id/pricing", adminOnly, maxBodyMiddleware(maxBody), hs.product.UpdatePricing)
 	products.DELETE("/:id", adminOnly, hs.product.Delete)
 	products.POST("/:id/stock-adjust", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.StockAdjust)
 	products.GET("/:id/movements", hs.product.Movements)

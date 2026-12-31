@@ -21,11 +21,12 @@ const (
 
 // Sync warnings that an owner must be able to spot (§7.7, §7.11, §6.5).
 const (
-	SyncWarningOversell          = "oversell"
-	SyncWarningQRISUnverified    = "qris_offline_unverified"
-	SyncWarningProductDeleted    = "product_deleted"
-	SyncWarningSessionRecon      = "session_reconciliation"
-	SyncWarningBusinessDateClamp = "business_date_clamped"
+	SyncWarningOversell            = "oversell"
+	SyncWarningPriceChangedOffline = "price_changed_offline"
+	SyncWarningQRISUnverified      = "qris_offline_unverified"
+	SyncWarningProductDeleted      = "product_deleted"
+	SyncWarningSessionRecon        = "session_reconciliation"
+	SyncWarningBusinessDateClamp   = "business_date_clamped"
 )
 
 // Transaction is a recorded sale with server-computed money (§6.1).
@@ -111,6 +112,7 @@ type CheckoutInput struct {
 	DeviceID        *uuid.UUID
 	ClientID        *uuid.UUID // optional client UUIDv7 for offline sync (§7.2)
 	OfflineSync     bool       // allows and flags oversells on replayed sales (§7.7)
+	InvoiceNo       string     // optional block-allocated invoice number when OfflineSync (§7.3)
 }
 
 type VoidInput struct {

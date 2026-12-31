@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -64,13 +65,16 @@ func (r *txnRepo) Checkout(ctx context.Context, in repository.CheckoutInput) (do
 			return err
 		}
 
-		seq, err := txRepos.Txn.NextInvoiceNo(ctx, in.StoreID, in.PeriodKey, in.Prefix)
-		if err != nil {
-			return err
-		}
-		invoiceNo, err := invoice.Render(in.Format, in.BusinessDate, seq, in.SeqWidth)
-		if err != nil {
-			return err
+		invoiceNo := strings.TrimSpace(in.InvoiceNo)
+		if invoiceNo == "" {
+			seq, err := txRepos.Txn.NextInvoiceNo(ctx, in.StoreID, in.PeriodKey, in.Prefix)
+			if err != nil {
+				return err
+			}
+			invoiceNo, err = invoice.Render(in.Format, in.BusinessDate, seq, in.SeqWidth)
+			if err != nil {
+				return err
+			}
 		}
 
 		txn := plan.Txn

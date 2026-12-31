@@ -17,6 +17,9 @@ type Product struct {
 	UnitID      *uuid.UUID
 	BuyPrice    int64
 	SellPrice   int64
+	MinPrice    int64
+	NeedsReview bool
+	CreatedBy   *uuid.UUID
 	Stock       int
 	MinStock    int
 	IsActive    bool
@@ -70,6 +73,36 @@ type ProductPatch struct {
 	IsActive    *bool
 	ImageURL    *string
 	Description *string
+}
+
+// ProductPricingPatch updates price columns with a mandatory audit reason (RBAC §7.2).
+type ProductPricingPatch struct {
+	SellPrice *int64
+	BuyPrice  *int64
+	MinPrice  *int64
+	Reason    string
+}
+
+// ProductPriceAudit is an immutable record of a catalog price change (RBAC §6.3).
+type ProductPriceAudit struct {
+	ID          uuid.UUID
+	StoreID     uuid.UUID
+	ProductID   uuid.UUID
+	OldPrice    int64
+	NewPrice    int64
+	OldBuyPrice int64
+	NewBuyPrice int64
+	Reason      string
+	ChangedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
+// SupervisorAuthResult is returned by POST /stores/:id/supervisor-auth (RBAC §7.1).
+type SupervisorAuthResult struct {
+	Authorized         bool      `json:"authorized"`
+	SupervisorID       uuid.UUID `json:"supervisorId"`
+	SupervisorName     string    `json:"supervisorName"`
+	AuthorizationToken string    `json:"authorizationToken"`
 }
 
 // CategoryClear distinguishes omitting a field from setting it to NULL.

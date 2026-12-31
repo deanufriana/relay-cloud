@@ -262,6 +262,46 @@ func (h *ProductHandler) Update(c *gin.Context) {
 	writeOutcome(c, outcome)
 }
 
+// UpdatePricing handles PATCH /products/:id/pricing with a mandatory audit reason (RBAC §7.2).
+func (h *ProductHandler) UpdatePricing(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	id, ok := pathUUID(c, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		Price     *int64 `json:"price"`
+		SellPrice *int64 `json:"sellPrice"`
+		BuyPrice  *int64 `json:"buyPrice"`
+		MinPrice  *int64 `json:"minPrice"`
+		Reason    string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	sellPrice := in.SellPrice
+	if sellPrice == nil {
+		sellPrice = in.Price
+	}
+	actor := middleware.MustActor(c)
+	updated, auditRow, err := h.products.UpdatePricing(ctx, actor, id, domain.ProductPricingPatch{
+		SellPrice: sellPrice,
+		BuyPrice:  in.BuyPrice,
+		MinPrice:  in.MinPrice,
+		Reason:    in.Reason,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, gin.H{
+		"product": signProductImage(dto.ProductFromForRole(updated, actor.Role), h.urlFor),
+		"auditId": auditRow.ID,
+	})
+}
+
 // Delete handles DELETE /products/:id. Always a soft delete (§6.3).
 func (h *ProductHandler) Delete(c *gin.Context) {
 	ctx := c.Request.Context()

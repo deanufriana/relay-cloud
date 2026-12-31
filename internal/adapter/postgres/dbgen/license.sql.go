@@ -26,7 +26,7 @@ func (q *Queries) CountActiveSeats(ctx context.Context, licenseID pgtype.UUID) (
 const createLicense = `-- name: CreateLicense :one
 INSERT INTO licenses (id, store_id, plan, mode, device_seats, starts_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note
+RETURNING id, store_id, plan, mode, device_seats, starts_at, expires_at, revoked_at, admin_note, created_at, updated_at, deleted_at
 `
 
 type CreateLicenseParams struct {
@@ -54,15 +54,15 @@ func (q *Queries) CreateLicense(ctx context.Context, arg CreateLicenseParams) (L
 		&i.ID,
 		&i.StoreID,
 		&i.Plan,
+		&i.Mode,
 		&i.DeviceSeats,
 		&i.StartsAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.AdminNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.Mode,
-		&i.AdminNote,
 	)
 	return i, err
 }
@@ -128,7 +128,7 @@ func (q *Queries) GetLicenseKeyByHash(ctx context.Context, keyHash string) (Lice
 }
 
 const getLiveLicense = `-- name: GetLiveLicense :one
-SELECT id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note FROM licenses
+SELECT id, store_id, plan, mode, device_seats, starts_at, expires_at, revoked_at, admin_note, created_at, updated_at, deleted_at FROM licenses
 WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
 LIMIT 1
 `
@@ -140,21 +140,21 @@ func (q *Queries) GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (Lice
 		&i.ID,
 		&i.StoreID,
 		&i.Plan,
+		&i.Mode,
 		&i.DeviceSeats,
 		&i.StartsAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.AdminNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.Mode,
-		&i.AdminNote,
 	)
 	return i, err
 }
 
 const getLiveLicenseForUpdate = `-- name: GetLiveLicenseForUpdate :one
-SELECT id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note FROM licenses
+SELECT id, store_id, plan, mode, device_seats, starts_at, expires_at, revoked_at, admin_note, created_at, updated_at, deleted_at FROM licenses
 WHERE store_id = $1 AND revoked_at IS NULL AND deleted_at IS NULL
 LIMIT 1
 FOR UPDATE
@@ -167,15 +167,15 @@ func (q *Queries) GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UU
 		&i.ID,
 		&i.StoreID,
 		&i.Plan,
+		&i.Mode,
 		&i.DeviceSeats,
 		&i.StartsAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.AdminNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.Mode,
-		&i.AdminNote,
 	)
 	return i, err
 }
@@ -244,7 +244,7 @@ UPDATE licenses SET
   expires_at   = $4,
   updated_at   = now()
 WHERE store_id = $5 AND revoked_at IS NULL AND deleted_at IS NULL
-RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note
+RETURNING id, store_id, plan, mode, device_seats, starts_at, expires_at, revoked_at, admin_note, created_at, updated_at, deleted_at
 `
 
 type RenewLicenseParams struct {
@@ -268,15 +268,15 @@ func (q *Queries) RenewLicense(ctx context.Context, arg RenewLicenseParams) (Lic
 		&i.ID,
 		&i.StoreID,
 		&i.Plan,
+		&i.Mode,
 		&i.DeviceSeats,
 		&i.StartsAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.AdminNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.Mode,
-		&i.AdminNote,
 	)
 	return i, err
 }

@@ -118,7 +118,7 @@ ON CONFLICT (store_id) WHERE deleted_at IS NULL AND revoked_at IS NULL DO UPDATE
   expires_at   = EXCLUDED.expires_at,
   admin_note   = EXCLUDED.admin_note,
   updated_at   = now()
-RETURNING id, store_id, plan, device_seats, starts_at, expires_at, revoked_at, created_at, updated_at, deleted_at, mode, admin_note
+RETURNING id, store_id, plan, mode, device_seats, starts_at, expires_at, revoked_at, admin_note, created_at, updated_at, deleted_at
 `
 
 type SetLicenseParams struct {
@@ -149,15 +149,15 @@ func (q *Queries) SetLicense(ctx context.Context, arg SetLicenseParams) (License
 		&i.ID,
 		&i.StoreID,
 		&i.Plan,
+		&i.Mode,
 		&i.DeviceSeats,
 		&i.StartsAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.AdminNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.Mode,
-		&i.AdminNote,
 	)
 	return i, err
 }

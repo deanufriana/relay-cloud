@@ -110,6 +110,14 @@ type MemberRepo interface {
 	SoftDelete(ctx context.Context, storeID, userID uuid.UUID) error
 	// CountActiveOwners backs the last-owner guard on DELETE /users/:id (§9.3).
 	CountActiveOwners(ctx context.Context, storeID uuid.UUID) (int64, error)
+	// ListSupervisorsWithPIN returns active store members allowed to approve price overrides.
+	ListSupervisorsWithPIN(ctx context.Context, storeID uuid.UUID) ([]SupervisorPIN, error)
+}
+
+type SupervisorPIN struct {
+	UserID   uuid.UUID
+	FullName string
+	PINHash  string
 }
 
 type MemberFilter struct {

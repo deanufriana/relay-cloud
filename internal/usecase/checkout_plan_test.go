@@ -247,18 +247,25 @@ func TestBuildCheckoutPlanOfflineWithinStockIsNotFlagged(t *testing.T) {
 	require.Equal(t, domain.MovementOfflineSync, plan.Movements[0].Mode)
 }
 
-// The offline flag must not become a way to skip the other guards: a stale price and an
-// inactive product are both refused regardless, because neither is recoverable by the owner.
-func TestBuildCheckoutPlanOfflineKeepsOtherGuards(t *testing.T) {
+// Offline outage replays accept a stale client price (what the customer actually paid)
+// and flag the transaction for owner review rather than losing the completed sale.
+func TestBuildCheckoutPlanOfflineAcceptsStalePriceWithWarning(t *testing.T) {
 	stale := int64(7000)
 	in := basePlan()
 	in.OfflineSync = true
 	in.Items = []domain.CheckoutItem{{ProductID: prodA, Qty: 5, Price: &stale}}
+	in.PaidAmount = 40000
 	locked := []repository.LockedProduct{stocked(prodA, "Kopi", 4000, 8000, 1)}
 
-	_, err := buildCheckoutPlan(in, locked)
-	var priceErr *domain.PriceChangedError
-	require.ErrorAs(t, err, &priceErr, "the offline path still refuses a stale client price")
+	plan, err := buildCheckoutPlan(in, locked)
+	require.NoError(t, err)
+	require.Equal(t, int64(7000), plan.Items[0].Price)
+	require.Equal(t, int64(35000), plan.Txn.Subtotal)
+	require.Equal(
+		t,
+		domain.SyncWarningOversell+","+domain.SyncWarningPriceChangedOffline,
+		plan.Txn.SyncWarning,
+	)
 }
 
 func TestBuildCheckoutPlanRejectsUnsellableProducts(t *testing.T) {

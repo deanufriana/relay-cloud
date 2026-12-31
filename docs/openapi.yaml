@@ -608,6 +608,30 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /stores/{id}/supervisor-auth:
+    parameters:
+      - $ref: "#/components/parameters/StoreIdPathAdmin"
+    post:
+      tags: [Stores]
+      summary: Verify a supervisor PIN for price overrides (RBAC §7.1).
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string }
+                action: { type: string }
+                details: { type: object }
+      responses:
+        "200":
+          description: Authorized.
+        "403":
+          description: SUPERVISOR_AUTH_FAILED.
+
   /stores/{id}/invoice-format/preview:
     parameters:
       - $ref: "#/components/parameters/StoreIdPathAdmin"
@@ -1075,6 +1099,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "400":
           $ref: "#/components/responses/BadRequest"
+
+  /products/{id}/pricing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Products]
+      summary: Update product pricing with a mandatory audit reason (RBAC §7.2).
+      x-implementation: done
+      parameters:
+        - $ref: "#/components/parameters/StoreIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                price: { type: integer }
+                sellPrice: { type: integer }
+                buyPrice: { type: integer }
+                minPrice: { type: integer }
+                reason: { type: string }
+      responses:
+        "200":
+          description: Updated product and auditId.
 
   /products/{id}:
     parameters:

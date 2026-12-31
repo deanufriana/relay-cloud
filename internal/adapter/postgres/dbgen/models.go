@@ -45,28 +45,6 @@ type BillingOrder struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
-type CashSession struct {
-	ID           pgtype.UUID
-	StoreID      pgtype.UUID
-	DeviceID     pgtype.UUID
-	OpenedBy     pgtype.UUID
-	OpenedAt     pgtype.Timestamptz
-	OpeningFloat int64
-	ClosedBy     pgtype.UUID
-	ClosedAt     pgtype.Timestamptz
-	CountedCash  pgtype.Int8
-	CountedQris  pgtype.Int8
-	ExpectedCash pgtype.Int8
-	ExpectedQris pgtype.Int8
-	Variance     pgtype.Int8
-	Status       string
-	Note         string
-	OpenSeq      int64
-	CloseSeq     pgtype.Int8
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-}
-
 type Category struct {
 	ID        pgtype.UUID
 	StoreID   pgtype.UUID
@@ -179,15 +157,15 @@ type License struct {
 	ID          pgtype.UUID
 	StoreID     pgtype.UUID
 	Plan        string
+	Mode        string
 	DeviceSeats int32
 	StartsAt    pgtype.Timestamptz
 	ExpiresAt   pgtype.Timestamptz
 	RevokedAt   pgtype.Timestamptz
+	AdminNote   string
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
-	Mode        string
-	AdminNote   string
 }
 
 type LicenseKey struct {
@@ -249,15 +227,31 @@ type Product struct {
 	UnitID      pgtype.UUID
 	BuyPrice    int64
 	SellPrice   int64
+	MinPrice    int64
 	Stock       int32
 	MinStock    int32
 	IsActive    bool
+	NeedsReview bool
+	CreatedBy   pgtype.UUID
 	ImageUrl    string
 	Description string
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
 	ServerSeq   int64
+}
+
+type ProductPriceAudit struct {
+	ID          pgtype.UUID
+	StoreID     pgtype.UUID
+	ProductID   pgtype.UUID
+	OldPrice    int64
+	NewPrice    int64
+	OldBuyPrice int64
+	NewBuyPrice int64
+	Reason      string
+	ChangedBy   pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
 }
 
 type RefreshToken struct {
@@ -301,7 +295,10 @@ type StockMovement struct {
 type Store struct {
 	ID       pgtype.UUID
 	Name     string
+	Slug     pgtype.Text
 	Address  string
+	City     pgtype.Text
+	Province pgtype.Text
 	Phone    string
 	Whatsapp string
 	Npwp     string
@@ -313,25 +310,24 @@ type Store struct {
 	PriceRounding      int32
 	InvoiceFormat      string
 	InvoiceSeqWidth    int32
+	RegistrationSource string
 	IsActive           bool
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
 	DeletedAt          pgtype.Timestamptz
-	City               pgtype.Text
-	Province           pgtype.Text
-	RegistrationSource string
-	Slug               pgtype.Text
 }
 
 type StoreMember struct {
-	ID        pgtype.UUID
-	StoreID   pgtype.UUID
-	UserID    pgtype.UUID
-	Role      string
-	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
+	ID                pgtype.UUID
+	StoreID           pgtype.UUID
+	UserID            pgtype.UUID
+	Role              string
+	Status            string
+	SupervisorPinHash pgtype.Text
+	CanOverridePrice  bool
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
 }
 
 type SyncConflict struct {
@@ -375,52 +371,56 @@ type TableOrderItem struct {
 }
 
 type Transaction struct {
-	ID              pgtype.UUID
-	StoreID         pgtype.UUID
-	InvoiceNo       string
-	CustomerID      pgtype.UUID
-	CustomerName    string
-	CashierID       pgtype.UUID
-	CashierName     string
-	DeviceID        pgtype.UUID
-	Subtotal        int64
-	DiscountType    string
-	DiscountValue   int64
-	DiscountAmount  int64
-	TaxRate         pgtype.Numeric
-	TaxAmount       int64
-	Total           int64
-	PaidAmount      int64
-	ChangeAmount    int64
-	ItemsSold       int32
-	TotalCogs       int64
-	PaymentMethod   string
-	Status          string
-	Note            string
-	BusinessDate    pgtype.Date
-	ClientCreatedAt pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	ServerSeq       int64
-	IsSyncedOffline bool
-	SyncWarning     string
+	ID             pgtype.UUID
+	StoreID        pgtype.UUID
+	InvoiceNo      string
+	CustomerID     pgtype.UUID
+	CustomerName   string
+	CashierID      pgtype.UUID
+	CashierName    string
+	DeviceID       pgtype.UUID
+	Subtotal       int64
+	DiscountType   string
+	DiscountValue  int64
+	DiscountAmount int64
+	TaxRate        pgtype.Numeric
+	TaxAmount      int64
 	// Amount removed to round the TOTAL down to the nearest stores.price_rounding step. A discount, not tax: tax_amount stays exact and total = subtotal - discount_amount + tax_amount - rounding_discount.
 	RoundingDiscount int64
+	Total            int64
+	PaidAmount       int64
+	ChangeAmount     int64
+	ItemsSold        int32
+	TotalCogs        int64
+	PaymentMethod    string
+	Status           string
+	Note             string
+	BusinessDate     pgtype.Date
+	ClientCreatedAt  pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ServerSeq        int64
+	IsSyncedOffline  bool
+	SyncWarning      string
 }
 
 type TransactionItem struct {
-	ID            pgtype.UUID
-	StoreID       pgtype.UUID
-	TransactionID pgtype.UUID
-	ProductID     pgtype.UUID
-	ProductCode   string
-	ProductName   string
-	Price         int64
-	BuyPrice      int64
-	Qty           int32
-	LineTotal     int64
-	RefundedQty   int32
-	CreatedAt     pgtype.Timestamptz
+	ID                   pgtype.UUID
+	StoreID              pgtype.UUID
+	TransactionID        pgtype.UUID
+	ProductID            pgtype.UUID
+	ProductCode          string
+	ProductName          string
+	Price                int64
+	OriginalPrice        pgtype.Int8
+	IsPriceOverridden    bool
+	OverrideAuthorizedBy pgtype.UUID
+	OverrideReason       pgtype.Text
+	BuyPrice             int64
+	Qty                  int32
+	LineTotal            int64
+	RefundedQty          int32
+	CreatedAt            pgtype.Timestamptz
 }
 
 type TransactionRefund struct {
@@ -458,6 +458,7 @@ type User struct {
 	Email        string
 	FullName     string
 	PasswordHash string
+	GoogleSub    pgtype.Text
 	Phone        string
 	AvatarUrl    string
 	IsSuperAdmin bool
@@ -466,5 +467,4 @@ type User struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
-	GoogleSub    pgtype.Text
 }

@@ -85,6 +85,7 @@ const (
 	SettingGroupPrinter       = "printer"
 	SettingGroupOffline       = "offline"
 	SettingGroupTableOrdering = "table_ordering"
+	SettingGroupPayment       = "payment"
 )
 
 var SettingDefaults = []struct {
@@ -101,6 +102,8 @@ var SettingDefaults = []struct {
 	{SettingGroupOffline, "max_offline_days", `0`}, // 0 = no limit
 	{SettingGroupOffline, "stale_after_hours", `6`},
 	{SettingGroupOffline, "on_exceed", `"warn"`},
+	{SettingGroupPayment, "qris_static", `""`},
+	{SettingGroupPayment, "nmid", `""`},
 }
 
 var PaperSizes = []string{"thermal-58", "thermal-80", "thermal-88"}

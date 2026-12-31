@@ -17,6 +17,7 @@ type ProductUsecase interface {
 	Get(ctx context.Context, actor domain.Actor, id uuid.UUID) (domain.Product, error)
 	Create(ctx context.Context, actor domain.Actor, in domain.NewProductInput) (domain.Product, error)
 	Update(ctx context.Context, actor domain.Actor, id uuid.UUID, in domain.ProductPatch) (domain.Product, error)
+	UpdatePricing(ctx context.Context, actor domain.Actor, id uuid.UUID, in domain.ProductPricingPatch) (domain.Product, domain.ProductPriceAudit, error)
 	Delete(ctx context.Context, actor domain.Actor, id uuid.UUID) (bool, error)
 	LowStock(ctx context.Context, actor domain.Actor, limit int) ([]domain.Product, error)
 	Export(ctx context.Context, actor domain.Actor, f domain.ProductFilter) ([]domain.Product, error)
@@ -179,6 +180,62 @@ func (s *productService) createWithStock(
 		return domain.Product{}, err
 	}
 	return created, nil
+}
+
+// UpdatePricing updates product prices and appends an immutable audit row (RBAC §7.2).
+func (s *productService) UpdatePricing(
+	ctx context.Context, actor domain.Actor, id uuid.UUID, in domain.ProductPricingPatch,
+) (domain.Product, domain.ProductPriceAudit, error) {
+	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
+		return domain.Product{}, domain.ProductPriceAudit{}, err
+	}
+	if !actor.Role.AtLeast(domain.RoleAdmin) && !actor.IsSuperAdmin {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.ErrForbidden
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.NewValidation(
+			"reason is required for price updates",
+			domain.FieldError{Field: "reason", Message: "is required"},
+		)
+	}
+	if in.SellPrice != nil && *in.SellPrice < 0 {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.NewValidation(
+			"price must not be negative",
+			domain.FieldError{Field: "price", Message: "must be >= 0"},
+		)
+	}
+	if in.BuyPrice != nil && *in.BuyPrice < 0 {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.NewValidation(
+			"buyPrice must not be negative",
+			domain.FieldError{Field: "buyPrice", Message: "must be >= 0"},
+		)
+	}
+	if in.MinPrice != nil && *in.MinPrice < 0 {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.NewValidation(
+			"minPrice must not be negative",
+			domain.FieldError{Field: "minPrice", Message: "must be >= 0"},
+		)
+	}
+	if in.SellPrice != nil && in.MinPrice != nil && *in.MinPrice > *in.SellPrice {
+		return domain.Product{}, domain.ProductPriceAudit{}, domain.NewValidation(
+			"minPrice cannot exceed sellPrice",
+			domain.FieldError{Field: "minPrice", Message: "must be <= price"},
+		)
+	}
+	in.Reason = reason
+
+	var updated domain.Product
+	var auditRow domain.ProductPriceAudit
+	err := s.txm.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
+		var err error
+		updated, auditRow, err = repos.Product.UpdatePricing(ctx, actor.StoreID, id, in, actor.UserID)
+		return err
+	})
+	if err != nil {
+		return domain.Product{}, domain.ProductPriceAudit{}, err
+	}
+	return updated, auditRow, nil
 }
 
 func (s *productService) Update(ctx context.Context, actor domain.Actor, id uuid.UUID, in domain.ProductPatch) (domain.Product, error) {

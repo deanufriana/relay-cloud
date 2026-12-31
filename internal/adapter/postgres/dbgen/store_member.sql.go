@@ -48,7 +48,7 @@ func (q *Queries) CountMembersByStore(ctx context.Context, arg CountMembersBySto
 const createStoreMember = `-- name: CreateStoreMember :one
 INSERT INTO store_members (id, store_id, user_id, role, status)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, store_id, user_id, role, status, created_at, updated_at, deleted_at
+RETURNING id, store_id, user_id, role, status, supervisor_pin_hash, can_override_price, created_at, updated_at, deleted_at
 `
 
 type CreateStoreMemberParams struct {
@@ -74,6 +74,8 @@ func (q *Queries) CreateStoreMember(ctx context.Context, arg CreateStoreMemberPa
 		&i.UserID,
 		&i.Role,
 		&i.Status,
+		&i.SupervisorPinHash,
+		&i.CanOverridePrice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -82,7 +84,7 @@ func (q *Queries) CreateStoreMember(ctx context.Context, arg CreateStoreMemberPa
 }
 
 const getActiveMembership = `-- name: GetActiveMembership :one
-SELECT m.id, m.store_id, m.user_id, m.role, m.status, m.created_at, m.updated_at, m.deleted_at FROM store_members m
+SELECT m.id, m.store_id, m.user_id, m.role, m.status, m.supervisor_pin_hash, m.can_override_price, m.created_at, m.updated_at, m.deleted_at FROM store_members m
 JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL AND u.status = 'active'
 JOIN stores s ON s.id = m.store_id AND s.deleted_at IS NULL AND s.is_active
 WHERE m.store_id = $1 AND m.user_id = $2 AND m.deleted_at IS NULL AND m.status = 'active'
@@ -103,6 +105,8 @@ func (q *Queries) GetActiveMembership(ctx context.Context, arg GetActiveMembersh
 		&i.UserID,
 		&i.Role,
 		&i.Status,
+		&i.SupervisorPinHash,
+		&i.CanOverridePrice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -111,7 +115,7 @@ func (q *Queries) GetActiveMembership(ctx context.Context, arg GetActiveMembersh
 }
 
 const getStoreMember = `-- name: GetStoreMember :one
-SELECT id, store_id, user_id, role, status, created_at, updated_at, deleted_at FROM store_members
+SELECT id, store_id, user_id, role, status, supervisor_pin_hash, can_override_price, created_at, updated_at, deleted_at FROM store_members
 WHERE store_id = $1 AND user_id = $2 AND deleted_at IS NULL
 `
 
@@ -129,6 +133,8 @@ func (q *Queries) GetStoreMember(ctx context.Context, arg GetStoreMemberParams) 
 		&i.UserID,
 		&i.Role,
 		&i.Status,
+		&i.SupervisorPinHash,
+		&i.CanOverridePrice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -291,7 +297,7 @@ SET deleted_at = NULL, status = $1::text,
     role = $2::text, updated_at = now()
 WHERE store_id = $3::uuid AND user_id = $4::uuid
   AND deleted_at IS NOT NULL
-RETURNING id, store_id, user_id, role, status, created_at, updated_at, deleted_at
+RETURNING id, store_id, user_id, role, status, supervisor_pin_hash, can_override_price, created_at, updated_at, deleted_at
 `
 
 type ReviveStoreMemberParams struct {
@@ -319,6 +325,8 @@ func (q *Queries) ReviveStoreMember(ctx context.Context, arg ReviveStoreMemberPa
 		&i.UserID,
 		&i.Role,
 		&i.Status,
+		&i.SupervisorPinHash,
+		&i.CanOverridePrice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -347,7 +355,7 @@ UPDATE store_members SET
   status     = COALESCE($2, status),
   updated_at = now()
 WHERE store_id = $3 AND user_id = $4 AND deleted_at IS NULL
-RETURNING id, store_id, user_id, role, status, created_at, updated_at, deleted_at
+RETURNING id, store_id, user_id, role, status, supervisor_pin_hash, can_override_price, created_at, updated_at, deleted_at
 `
 
 type UpdateStoreMemberParams struct {
@@ -371,6 +379,8 @@ func (q *Queries) UpdateStoreMember(ctx context.Context, arg UpdateStoreMemberPa
 		&i.UserID,
 		&i.Role,
 		&i.Status,
+		&i.SupervisorPinHash,
+		&i.CanOverridePrice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,

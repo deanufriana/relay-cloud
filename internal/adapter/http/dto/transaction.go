@@ -26,6 +26,7 @@ type CheckoutRequest struct {
 	DeviceID        *uuid.UUID            `json:"deviceId"`
 	ID              *uuid.UUID            `json:"id"`          // optional client UUIDv7 (§7.2)
 	OfflineSync     bool                  `json:"offlineSync"` // honoured only with clientCreatedAt (§7.7)
+	InvoiceNo       string                `json:"invoiceNo"`   // optional block-allocated number when offlineSync (§7.3)
 }
 
 type VoidRequest struct {
