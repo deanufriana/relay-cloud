@@ -6,6 +6,7 @@ import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Skeleton } from "@/components/ui/skeleton";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
@@ -170,6 +171,14 @@ async function exportExcel() {
   }
 }
 
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(search, () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    void loadTransactions();
+  }, 300);
+});
+
 watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immediate: true });
 </script>
 
@@ -212,9 +221,6 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
         <option value="refunded">{{ t("owner.transactions.statusRefunded") }}</option>
         <option value="voided">{{ t("owner.transactions.statusVoided") }}</option>
       </Select>
-      <Button variant="outline" @click="loadTransactions">
-        {{ t("owner.transactions.searchButton") }}
-      </Button>
     </div>
 
     <Alert v-if="error" variant="destructive">
@@ -235,11 +241,13 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-if="loading">
-            <TableCell colspan="7" class="py-8 text-center text-muted-foreground">
-              {{ t("owner.transactions.loading") }}
-            </TableCell>
-          </TableRow>
+          <template v-if="loading">
+            <TableRow v-for="n in 4" :key="n">
+              <TableCell colspan="7">
+                <Skeleton class="h-5 w-full" />
+              </TableCell>
+            </TableRow>
+          </template>
           <TableRow v-else-if="transactions.length === 0">
             <TableCell colspan="7" class="p-0">
               <EmptyState

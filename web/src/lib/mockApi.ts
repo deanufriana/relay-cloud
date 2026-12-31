@@ -319,7 +319,7 @@ const defaultSettings: SettingsView = {
     footerNote: "Terima kasih telah berbelanja di Kopi Nusantara!",
   },
   printer: {
-    paperSize: "58mm",
+    paperSize: "thermal-88",
     margin: 2,
   },
   offline: {
@@ -1630,13 +1630,6 @@ export async function handleMockRequest<T>(
       );
     }
     const note = String(body.note || "").trim();
-    if (!note) {
-      throw new ApiError(
-        422,
-        { code: "VALIDATION_FAILED", detail: "Catatan penyesuaian stok wajib diisi." },
-        "Validation failed",
-      );
-    }
     const type = String(body.type || "");
     let delta = 0;
     if (type === "opname") {

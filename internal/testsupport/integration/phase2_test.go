@@ -211,17 +211,21 @@ func TestStockAdjust(t *testing.T) {
 	p := e.createProduct(t, "Biskuit", map[string]any{"openingStock": 20})
 	id := productID(t, p)
 
-	t.Run("delta requires a note", func(t *testing.T) {
+	t.Run("delta accepts an optional note", func(t *testing.T) {
 		status, body := e.h.do(http.MethodPost, "/api/v1/products/"+id.String()+"/stock-adjust", e.token,
-			map[string]any{"type": "adjustment", "delta": 5})
-		if status != http.StatusBadRequest {
-			t.Fatalf("adjustment without note = %d, want 400: %v", status, body)
+			map[string]any{"type": "adjustment", "delta": 2})
+		if status != http.StatusOK {
+			t.Fatalf("adjustment without note = %d, want 200: %v", status, body)
 		}
+		if body["stock"].(float64) != 22 {
+			t.Errorf("stock = %v, want 22", body["stock"])
+		}
+		e.checkProductInvariant(t, id)
 	})
 
 	t.Run("adjustment moves the ledger and the counter together", func(t *testing.T) {
 		status, body := e.h.do(http.MethodPost, "/api/v1/products/"+id.String()+"/stock-adjust", e.token,
-			map[string]any{"type": "adjustment", "delta": 5, "note": "barang datang dari supplier"})
+			map[string]any{"type": "adjustment", "delta": 3, "note": "barang datang dari supplier"})
 		if status != http.StatusOK {
 			t.Fatalf("adjustment = %d: %v", status, body)
 		}

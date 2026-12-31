@@ -13,14 +13,16 @@ import {
   Plus,
   QrCode,
   Search,
+  Tags,
   Trash2,
   Upload,
 } from "@lucide/vue";
 import BarcodeScannerDialog from "@/components/products/BarcodeScannerDialog.vue";
-import ProductQrSheetDialog from "@/components/products/ProductQrSheetDialog.vue";
+import CatalogueManager from "@/components/products/CatalogueManager.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -35,11 +37,13 @@ import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
-import StatusBadge from "@/components/ui/StatusBadge.vue";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 import { ApiError, isMockMode, resolveMediaUrl } from "@/lib/api";
 import { compressImageFile } from "@/lib/compressImage";
+import { printQrSheet } from "@/lib/qrCard";
 import { formatDateTime, formatIDR, formatNumber } from "@/lib/utils";
 import type {
   CategoryDTO,
@@ -55,6 +59,55 @@ const ALL_CATEGORIES = "__all__";
 const { t } = useI18n();
 const auth = useAuthStore();
 const toast = useToastStore();
+const manageCatalogueOpen = ref(false);
+const manageCatalogueTab = ref<"categories" | "units">("categories");
+const catalogueManagerRef = ref<InstanceType<typeof CatalogueManager> | null>(null);
+const inlineCreateKind = ref<"categories" | "units" | null>(null);
+const inlineCreateName = ref("");
+const inlineCreateBusy = ref(false);
+
+function toggleInlineCreate(kind: "categories" | "units") {
+  if (inlineCreateKind.value === kind) {
+    inlineCreateKind.value = null;
+    inlineCreateName.value = "";
+  } else {
+    inlineCreateKind.value = kind;
+    inlineCreateName.value = "";
+  }
+}
+
+async function submitInlineCreate() {
+  const kind = inlineCreateKind.value;
+  const name = inlineCreateName.value.trim();
+  if (!kind || !name || inlineCreateBusy.value) return;
+  inlineCreateBusy.value = true;
+  try {
+    if (kind === "categories") {
+      const created = await auth.api<CategoryDTO>("/categories", {
+        method: "POST",
+        body: { name },
+      });
+      categoriesList.value = [...categoriesList.value, created];
+      form.categoryId = created.id;
+      toast.success(t("owner.catalogue.form.categoryAdded"));
+    } else {
+      const created = await auth.api<UnitDTO>("/units", {
+        method: "POST",
+        body: { name },
+      });
+      unitsList.value = [...unitsList.value, created];
+      form.unitId = created.id;
+      toast.success(t("owner.catalogue.form.unitAdded"));
+    }
+    inlineCreateKind.value = null;
+    inlineCreateName.value = "";
+  } catch (err) {
+    formError.value = err instanceof ApiError ? err.message : t("owner.catalogue.form.saveError");
+  } finally {
+    inlineCreateBusy.value = false;
+  }
+}
+
 const products = ref<ProductDTO[]>([]);
 const categoriesList = ref<CategoryDTO[]>([]);
 const unitsList = ref<UnitDTO[]>([]);
@@ -113,7 +166,7 @@ const deleteTarget = ref<ProductDTO | null>(null);
 const deleting = ref(false);
 
 // Printable QR sheet modal
-const qrSheetOpen = ref(false);
+const printingQr = ref(false);
 
 // Camera barcode scanner modal (for form input)
 const barcodeScannerOpen = ref(false);
@@ -284,6 +337,27 @@ async function saveProduct() {
   }
 }
 
+const adjustTypeModel = computed({
+  get: () => adjustType.value,
+  set: (val: unknown) => {
+    if (val === "adjustment" || val === "opname") {
+      adjustType.value = val;
+      if (val === "opname" && adjustTarget.value) {
+        adjustValue.value = String(adjustTarget.value.stock);
+      } else if (val === "adjustment") {
+        adjustValue.value = "0";
+      }
+    }
+  },
+});
+
+const adjustPreviewStock = computed(() => {
+  if (!adjustTarget.value) return null;
+  const num = Math.round(Number(adjustValue.value || 0));
+  if (!Number.isFinite(num)) return null;
+  return adjustType.value === "opname" ? num : adjustTarget.value.stock + num;
+});
+
 function openAdjust(product: ProductDTO) {
   adjustTarget.value = product;
   adjustType.value = "adjustment";
@@ -296,10 +370,6 @@ function openAdjust(product: ProductDTO) {
 async function submitAdjust() {
   if (!adjustTarget.value) return;
   const note = adjustNote.value.trim();
-  if (!note) {
-    adjustError.value = t("owner.products.adjust.noteRequired");
-    return;
-  }
   const num = Math.round(Number(adjustValue.value));
   adjustSaving.value = true;
   adjustError.value = "";
@@ -335,6 +405,16 @@ async function openMovements(product: ProductDTO) {
   } finally {
     movementsLoading.value = false;
   }
+}
+
+function productInitials(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return "?";
+  return trimmed
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 async function uploadImage(product: ProductDTO, event: Event) {
@@ -455,6 +535,62 @@ async function exportCatalog() {
   }
 }
 
+const selectedIds = ref<Set<string>>(new Set());
+
+const selectedProducts = computed(() =>
+  filteredProducts.value.filter((p) => selectedIds.value.has(p.id)),
+);
+
+const allSelected = computed(
+  () =>
+    filteredProducts.value.length > 0 &&
+    filteredProducts.value.every((p) => selectedIds.value.has(p.id)),
+);
+
+const qrSheetProducts = computed(() =>
+  selectedProducts.value.length > 0 ? selectedProducts.value : filteredProducts.value,
+);
+
+function toggleSelectAll(checked: boolean | "indeterminate") {
+  if (checked === true) {
+    selectedIds.value = new Set(filteredProducts.value.map((p) => p.id));
+  } else {
+    selectedIds.value = new Set();
+  }
+}
+
+function toggleSelectProduct(id: string, checked: boolean | "indeterminate") {
+  const next = new Set(selectedIds.value);
+  if (checked === true) next.add(id);
+  else next.delete(id);
+  selectedIds.value = next;
+}
+
+async function handlePrintQr() {
+  const ready = qrSheetProducts.value
+    .map((p) => ({
+      code: (p.barcode || p.code || "").trim(),
+      name: p.name,
+      price: formatIDR(p.sellPrice),
+    }))
+    .filter((item) => item.code !== "");
+
+  if (ready.length === 0) {
+    toast.error(t("owner.products.qrSheet.empty"));
+    return;
+  }
+
+  printingQr.value = true;
+  try {
+    const opened = await printQrSheet(auth.activeStore?.name || "Tunaique", ready);
+    if (!opened) toast.error(t("owner.products.qrSheet.popupBlocked"));
+  } catch {
+    toast.error(t("owner.products.qrSheet.generateError"));
+  } finally {
+    printingQr.value = false;
+  }
+}
+
 watch(() => auth.activeStoreId, loadProducts, { immediate: true });
 </script>
 
@@ -482,10 +618,6 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           <Upload class="h-4 w-4" />
           {{ t("owner.products.import") }}
         </Button>
-        <Button variant="outline" @click="qrSheetOpen = true">
-          <QrCode class="h-4 w-4" />
-          {{ t("owner.products.qrSheet.button") }}
-        </Button>
         <Button variant="outline" @click="exportCatalog">
           <Download class="h-4 w-4" />
           {{ t("owner.products.export") }}
@@ -499,9 +631,30 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-2 flex-1">
-        <div class="max-w-sm w-full">
-          <Input v-model="search" :placeholder="t('owner.products.searchPlaceholder')" />
+        <div class="max-w-xs w-full">
+          <Input v-model="search" :placeholder="t('owner.products.searchPlaceholder')">
+            <template #prefix>
+              <Search class="size-4" />
+            </template>
+          </Input>
         </div>
+        <Select v-model="selectedCategory" :aria-label="t('owner.products.categoryFilterAria')">
+          <option v-for="cat in categories" :key="cat" :value="cat">
+            {{ cat === ALL_CATEGORIES ? t("owner.products.allCategories") : cat }}
+          </option>
+        </Select>
+        <Button
+          v-if="isAdmin"
+          type="button"
+          variant="outline"
+          size="icon"
+          class="shrink-0"
+          :title="t('owner.catalogue.title')"
+          :aria-label="t('owner.catalogue.title')"
+          @click="manageCatalogueOpen = true"
+        >
+          <Tags class="size-4" />
+        </Button>
         <button
           type="button"
           :class="[
@@ -514,30 +667,19 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         >
           {{ t("owner.products.lowStockOnly") }}
         </button>
-      </div>
-
-      <!-- Category Tab Filter -->
-      <div
-        class="flex flex-wrap items-center gap-1.5"
-        role="tablist"
-        :aria-label="t('owner.products.categoryFilterAria')"
-      >
-        <button
-          v-for="cat in categories"
-          :key="cat"
-          type="button"
-          role="tab"
-          :aria-selected="selectedCategory === cat"
-          :class="[
-            'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-            selectedCategory === cat
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-muted text-muted-foreground hover:text-foreground',
-          ]"
-          @click="selectedCategory = cat"
+        <Button
+          variant="outline"
+          class="h-10 gap-1.5 text-xs"
+          :disabled="printingQr || qrSheetProducts.length === 0"
+          @click="handlePrintQr"
         >
-          {{ cat === ALL_CATEGORIES ? t("owner.products.allCategories") : cat }}
-        </button>
+          <Loader2 v-if="printingQr" class="h-3.5 w-3.5 animate-spin" />
+          <QrCode v-else class="h-3.5 w-3.5" />
+          {{ t("owner.products.qrSheet.button") }}
+          <span v-if="selectedProducts.length > 0" class="font-mono">
+            ({{ selectedProducts.length }})
+          </span>
+        </Button>
       </div>
     </div>
 
@@ -549,6 +691,18 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
       <Table class="min-w-200">
         <TableHeader>
           <TableRow>
+            <TableHead class="w-10">
+              <Checkbox
+                :model-value="allSelected"
+                :aria-label="
+                  t('owner.products.qrSheet.selectAll', {
+                    selected: selectedProducts.length,
+                    total: filteredProducts.length,
+                  })
+                "
+                @update:model-value="toggleSelectAll"
+              />
+            </TableHead>
             <TableHead>{{ t("owner.products.table.product") }}</TableHead>
             <TableHead>{{ t("owner.products.table.codeBarcode") }}</TableHead>
             <TableHead class="text-right">{{ t("owner.products.table.sellPrice") }}</TableHead>
@@ -562,13 +716,13 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         <TableBody>
           <template v-if="loading">
             <TableRow v-for="n in 3" :key="n">
-              <TableCell :colspan="canEditHpp ? 6 : 5">
+              <TableCell :colspan="canEditHpp ? 7 : 6">
                 <Skeleton class="h-5 w-full" />
               </TableCell>
             </TableRow>
           </template>
           <TableRow v-else-if="filteredProducts.length === 0">
-            <TableCell :colspan="canEditHpp ? 6 : 5" class="p-0">
+            <TableCell :colspan="canEditHpp ? 7 : 6" class="p-0">
               <EmptyState
                 v-if="search || selectedCategory !== ALL_CATEGORIES || lowStockOnly"
                 :icon="Search"
@@ -601,30 +755,51 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             </TableCell>
           </TableRow>
           <TableRow v-for="p in filteredProducts" :key="p.id">
+            <TableCell class="w-10">
+              <Checkbox
+                :model-value="selectedIds.has(p.id)"
+                :aria-label="p.name"
+                @update:model-value="toggleSelectProduct(p.id, $event)"
+              />
+            </TableCell>
             <TableCell>
               <div class="flex items-center gap-3">
-                <img
-                  v-if="p.imageUrl"
-                  :src="resolveMediaUrl(p.imageUrl)"
-                  :alt="p.name"
-                  class="h-9 w-9 rounded-sm border border-border object-cover shrink-0"
-                />
+                <label
+                  class="group relative flex size-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-border bg-muted text-xs font-semibold text-foreground"
+                  :title="t('owner.products.actions.uploadImage')"
+                >
+                  <img
+                    v-if="p.imageUrl"
+                    :src="resolveMediaUrl(p.imageUrl)"
+                    :alt="p.name"
+                    class="size-full object-cover"
+                  />
+                  <span v-else>{{ productInitials(p.name) }}</span>
+                  <span
+                    class="absolute inset-0 flex items-center justify-center bg-background/70 text-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                  >
+                    <ImagePlus class="size-3.5" />
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                    @change="uploadImage(p, $event)"
+                  />
+                </label>
                 <div>
                   <p class="font-medium text-foreground">{{ p.name }}</p>
-                  <p class="text-xs text-muted-foreground flex items-center gap-1.5">
-                    <span v-if="p.categoryName">{{ p.categoryName }}</span>
-                    <span v-if="p.unitName">· {{ p.unitName }}</span>
-                    <StatusBadge
-                      v-if="p.stock <= (p.minStock ?? 0)"
-                      status="low_stock"
-                      class="px-2 py-0"
-                    />
+                  <p v-if="p.categoryName || p.unitName" class="text-xs text-muted-foreground">
+                    {{ [p.categoryName, p.unitName].filter(Boolean).join(" · ") }}
                   </p>
                 </div>
               </div>
             </TableCell>
             <TableCell class="font-mono text-xs text-muted-foreground">
-              {{ p.code || p.barcode || "—" }}
+              <p>{{ p.code || p.barcode || "—" }}</p>
+              <p v-if="p.code && p.barcode && p.code !== p.barcode" class="opacity-70">
+                {{ p.barcode }}
+              </p>
             </TableCell>
             <TableCell class="text-right font-mono tabular-nums text-foreground">
               {{ formatIDR(p.sellPrice) }}
@@ -635,7 +810,14 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             >
               {{ p.buyPrice !== undefined ? formatIDR(p.buyPrice) : "—" }}
             </TableCell>
-            <TableCell class="text-right font-mono tabular-nums text-foreground">
+            <TableCell
+              class="text-right font-mono tabular-nums"
+              :class="
+                p.stock <= (p.minStock ?? 0)
+                  ? 'font-semibold text-amber-600 dark:text-amber-400'
+                  : 'text-foreground'
+              "
+            >
               {{ formatNumber(p.stock) }}
             </TableCell>
             <TableCell class="text-right whitespace-nowrap space-x-0.5">
@@ -655,18 +837,6 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               >
                 <History class="h-3.5 w-3.5" />
               </Button>
-              <label
-                class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground align-middle"
-                :title="t('owner.products.actions.uploadImage')"
-              >
-                <ImagePlus class="h-3.5 w-3.5" />
-                <input
-                  type="file"
-                  accept="image/*"
-                  class="hidden"
-                  @change="uploadImage(p, $event)"
-                />
-              </label>
               <Button
                 variant="ghost"
                 size="sm"
@@ -757,17 +927,71 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field v-slot="{ id }" :label="t('owner.products.form.categoryLabel')">
-            <Select :id="id" v-model="form.categoryId" class="w-full">
-              <option value="">{{ t("owner.products.form.noCategory") }}</option>
-              <option v-for="c in categoriesList" :key="c.id" :value="c.id">{{ c.name }}</option>
-            </Select>
+            <div class="flex items-center gap-1.5">
+              <Select :id="id" v-model="form.categoryId" class="w-full flex-1">
+                <option value="">{{ t("owner.products.form.noCategory") }}</option>
+                <option v-for="c in categoriesList" :key="c.id" :value="c.id">{{ c.name }}</option>
+              </Select>
+              <Button
+                v-if="isAdmin"
+                type="button"
+                variant="outline"
+                size="icon"
+                class="shrink-0"
+                :title="t('owner.catalogue.addCategory')"
+                :aria-label="t('owner.catalogue.addCategory')"
+                @click="toggleInlineCreate('categories')"
+              >
+                <Plus class="size-4" />
+              </Button>
+            </div>
           </Field>
           <Field v-slot="{ id }" :label="t('owner.products.form.unitLabel')">
-            <Select :id="id" v-model="form.unitId" class="w-full">
-              <option value="">{{ t("owner.products.form.noUnit") }}</option>
-              <option v-for="u in unitsList" :key="u.id" :value="u.id">{{ u.name }}</option>
-            </Select>
+            <div class="flex items-center gap-1.5">
+              <Select :id="id" v-model="form.unitId" class="w-full flex-1">
+                <option value="">{{ t("owner.products.form.noUnit") }}</option>
+                <option v-for="u in unitsList" :key="u.id" :value="u.id">{{ u.name }}</option>
+              </Select>
+              <Button
+                v-if="isAdmin"
+                type="button"
+                variant="outline"
+                size="icon"
+                class="shrink-0"
+                :title="t('owner.catalogue.addUnit')"
+                :aria-label="t('owner.catalogue.addUnit')"
+                @click="toggleInlineCreate('units')"
+              >
+                <Plus class="size-4" />
+              </Button>
+            </div>
           </Field>
+        </div>
+        <div
+          v-if="inlineCreateKind"
+          class="flex items-center gap-2 rounded-sm border border-border bg-muted/40 p-2"
+        >
+          <Input
+            v-model="inlineCreateName"
+            :placeholder="
+              inlineCreateKind === 'categories'
+                ? t('owner.catalogue.form.addCategoryTitle')
+                : t('owner.catalogue.form.addUnitTitle')
+            "
+            class="h-9 flex-1 bg-background"
+            @keydown.enter.prevent="submitInlineCreate"
+          />
+          <Button
+            type="button"
+            size="sm"
+            :disabled="inlineCreateBusy || !inlineCreateName.trim()"
+            @click="submitInlineCreate"
+          >
+            {{ t("owner.catalogue.form.save") }}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" @click="inlineCreateKind = null">
+            {{ t("owner.catalogue.form.cancel") }}
+          </Button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field v-slot="{ id }" :label="t('owner.products.form.sellPriceLabel')">
@@ -784,7 +1008,9 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
             <Input :id="id" v-model="form.buyPrice" type="number" min="0" class="font-mono" />
           </Field>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div
+          :class="editingId ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'"
+        >
           <Field
             v-if="!editingId"
             v-slot="{ id }"
@@ -799,8 +1025,8 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         <Field v-slot="{ id }" :label="t('owner.products.form.imageUrlLabel')">
           <div class="flex items-center gap-2">
             <img
-              v-if="form.imageUrl.trim().startsWith('https://') && !imagePreviewError"
-              :src="form.imageUrl.trim()"
+              v-if="form.imageUrl.trim() && !imagePreviewError"
+              :src="resolveMediaUrl(form.imageUrl.trim())"
               :alt="form.name || 'Preview'"
               class="h-10 w-10 rounded-md object-cover border border-border shrink-0"
               @error="imagePreviewError = true"
@@ -853,12 +1079,14 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         <Alert v-if="adjustError" variant="destructive">
           {{ adjustError }}
         </Alert>
-        <Field v-slot="{ id }" :label="t('owner.products.adjust.typeLabel')">
-          <Select :id="id" v-model="adjustType" class="w-full">
-            <option value="adjustment">{{ t("owner.products.adjust.typeAdjustment") }}</option>
-            <option value="opname">{{ t("owner.products.adjust.typeOpname") }}</option>
-          </Select>
-        </Field>
+        <ToggleGroup v-model="adjustTypeModel" type="single" class="w-full">
+          <ToggleGroupItem value="adjustment" class="flex-1">
+            {{ t("owner.products.adjust.typeAdjustment") }}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="opname" class="flex-1">
+            {{ t("owner.products.adjust.typeOpname") }}
+          </ToggleGroupItem>
+        </ToggleGroup>
         <Field
           v-slot="{ id }"
           :label="
@@ -867,13 +1095,23 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
               : t('owner.products.adjust.valueLabelAdjustment')
           "
         >
-          <Input :id="id" v-model="adjustValue" type="number" required class="font-mono" />
+          <div class="flex items-center gap-3">
+            <Input :id="id" v-model="adjustValue" type="number" required class="font-mono flex-1" />
+            <span
+              v-if="adjustPreviewStock !== null"
+              class="shrink-0 whitespace-nowrap rounded-sm bg-muted px-2.5 py-2 text-xs font-mono text-muted-foreground"
+            >
+              {{ formatNumber(adjustTarget?.stock ?? 0) }} →
+              <strong :class="adjustPreviewStock < 0 ? 'text-destructive' : 'text-foreground'">
+                {{ formatNumber(adjustPreviewStock) }}
+              </strong>
+            </span>
+          </div>
         </Field>
         <Field v-slot="{ id }" :label="t('owner.products.adjust.noteLabel')">
           <Input
             :id="id"
             v-model="adjustNote"
-            required
             :placeholder="t('owner.products.adjust.notePlaceholder')"
           />
         </Field>
@@ -1014,7 +1252,40 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
         </Button>
       </div>
     </Dialog>
-    <ProductQrSheetDialog v-model:open="qrSheetOpen" :products="filteredProducts" />
+    <Dialog
+      v-model:open="manageCatalogueOpen"
+      :title="t('owner.catalogue.title')"
+      :description="t('owner.catalogue.subtitle')"
+      class="max-w-xl"
+    >
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <Tabs v-model="manageCatalogueTab">
+            <TabsList>
+              <TabsTrigger value="categories">
+                {{ t("owner.catalogue.tabCategories", { count: categoriesList.length }) }}
+              </TabsTrigger>
+              <TabsTrigger value="units">
+                {{ t("owner.catalogue.tabUnits", { count: unitsList.length }) }}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Button v-if="isAdmin" class="gap-1.5" @click="catalogueManagerRef?.openCreate()">
+            <Plus class="h-4 w-4" />
+            {{
+              manageCatalogueTab === "categories"
+                ? t("owner.catalogue.addCategory")
+                : t("owner.catalogue.addUnit")
+            }}
+          </Button>
+        </div>
+        <CatalogueManager
+          ref="catalogueManagerRef"
+          :tab="manageCatalogueTab"
+          @changed="loadProducts"
+        />
+      </div>
+    </Dialog>
 
     <BarcodeScannerDialog v-model:open="barcodeScannerOpen" @decode="handleBarcodeDecoded" />
   </div>

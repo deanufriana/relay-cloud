@@ -14,7 +14,6 @@ import {
   ReceiptText,
   Settings,
   Store,
-  Tags,
   Users,
   X,
 } from "@lucide/vue";
@@ -207,12 +206,6 @@ const navGroups = computed<NavGroup[]>(() => [
         label: t("common.ownerNav.items.products"),
         to: "/app/products",
         icon: Package,
-        minRole: "admin",
-      },
-      {
-        label: t("common.ownerNav.items.catalogue"),
-        to: "/app/catalogue",
-        icon: Tags,
         minRole: "admin",
       },
       {

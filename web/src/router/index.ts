@@ -196,17 +196,6 @@ export const routes: RouteRecordRaw[] = [
         },
       },
       {
-        path: "catalogue",
-        name: "app-catalogue",
-        component: () => import("@/pages/app/CataloguePage.vue"),
-        meta: {
-          title: "Kategori & Satuan",
-          requiresOwnerAuth: true,
-          minRole: "admin",
-          robots: "noindex, nofollow",
-        },
-      },
-      {
         path: "reports",
         name: "app-reports",
         component: () => import("@/pages/app/ReportsPage.vue"),

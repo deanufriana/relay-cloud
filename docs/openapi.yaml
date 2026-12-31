@@ -1203,7 +1203,7 @@ paths:
       summary: Adjust or count stock.
       description: |
         The only way to change stock directly. Writes a `stock_movements` row so
-        `products.stock` always equals the sum of the ledger. `note` is required. Requires
+        `products.stock` always equals the sum of the ledger. `note` is optional. Requires
         `Idempotency-Key`. Unlike an offline sale, this cannot drive stock negative: nobody's
         money has changed hands, so the server refuses instead.
       x-implementation: done
@@ -1216,14 +1216,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [type, note]
+              required: [type]
               properties:
                 type:
                   type: string
                   enum: [adjustment, opname, initial]
                 targetQty: { type: integer, minimum: 0 }
                 delta: { type: integer }
-                note: { type: string, minLength: 1 }
+                note: { type: string }
       responses:
         "200":
           description: Adjusted.

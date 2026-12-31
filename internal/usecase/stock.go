@@ -28,7 +28,7 @@ func NewStockService(repos repository.Repository, txm repository.TxManager) *sto
 	return &stockService{repos: repos, txm: txm}
 }
 
-// Adjust requires a note and either targetQty (opname) or delta (adjustment); rejects negative stock (§9.5, §6.3).
+// Adjust accepts an optional note and either targetQty (opname) or delta (adjustment); rejects negative stock (§9.5, §6.3, deviation #22).
 func (s *stockService) Adjust(
 	ctx context.Context, actor domain.Actor, productID uuid.UUID, in domain.StockAdjustInput,
 ) (domain.Product, error) {
@@ -40,10 +40,6 @@ func (s *stockService) Adjust(
 	}
 
 	note := strings.TrimSpace(in.Note)
-	if note == "" {
-		return domain.Product{}, domain.NewValidation("note is required",
-			domain.FieldError{Field: "note", Message: "an unexplained stock change is not allowed"})
-	}
 	if !in.Type.Valid() {
 		return domain.Product{}, domain.NewValidation("invalid movement type",
 			domain.FieldError{Field: "type", Message: "must be adjustment, opname or initial"})

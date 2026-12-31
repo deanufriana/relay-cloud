@@ -97,3 +97,140 @@ export async function downloadQrCardPng(options: QrCardOptions): Promise<void> {
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
+
+export interface QrPrintItem {
+  code: string;
+  name: string;
+  price?: string;
+  footer?: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Opens a print-ready A4 sheet of product QR cards. Returns false if the popup was blocked. */
+export async function printQrSheet(storeName: string, items: QrPrintItem[]): Promise<boolean> {
+  const images = await Promise.all(
+    items.map((item) =>
+      QRCode.toDataURL(item.code, {
+        width: 240,
+        margin: 4,
+        errorCorrectionLevel: "M",
+        color: { dark: "#09090b", light: "#ffffff" },
+      }),
+    ),
+  );
+
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) return false;
+
+  const safeStore = escapeHtml(storeName);
+  const cardsHtml = items
+    .map((item, i) => {
+      const name = escapeHtml(item.name);
+      const priceHtml = item.price ? `<div class="price">${escapeHtml(item.price)}</div>` : "";
+      const footer = escapeHtml(item.footer ?? item.code);
+      return `
+        <div class="card">
+          <div class="name">${name}</div>
+          ${priceHtml}
+          <img src="${images[i]}" alt="${name}" />
+          <div class="code">${footer}</div>
+        </div>
+      `;
+    })
+    .join("");
+
+  win.document.open();
+  win.document.write(
+    `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${safeStore} - QR Products</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      color: #09090b;
+      background: #fff;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e4e4e7;
+    }
+    .header h1 { font-size: 16px; margin: 0; }
+    .header span { font-size: 12px; color: #71717a; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .card {
+      border: 1px dashed #a1a1aa;
+      border-radius: 8px;
+      padding: 12px 10px;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .name {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.25;
+      min-height: 2.5em;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .price {
+      font-size: 12px;
+      font-weight: 600;
+      color: #059669;
+      margin-top: 2px;
+    }
+    .card img {
+      width: 128px;
+      height: 128px;
+      display: block;
+      margin: 8px auto;
+    }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      color: #52525b;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>${safeStore}</h1>
+    <span>${items.length} QR</span>
+  </div>
+  <div class="grid">${cardsHtml}</div>
+  <script>
+    window.addEventListener("load", function () {
+      setTimeout(function () { window.print(); }, 150);
+    });
+  </` +
+      `script>
+</body>
+</html>`,
+  );
+  win.document.close();
+  return true;
+}

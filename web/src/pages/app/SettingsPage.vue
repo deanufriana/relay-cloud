@@ -2,7 +2,7 @@
 import { computed, inject, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { CreditCard, KeyRound, Percent, QrCode, Save, Store } from "@lucide/vue";
+import { CreditCard, KeyRound, Percent, Save, Store } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import Dialog from "@/components/ui/Dialog.vue";
@@ -30,8 +30,8 @@ import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { LicenseStatusDTO, SettingsView } from "@/lib/types";
 
-type SettingsTab = "general" | "tax" | "ordering" | "billing";
-const VALID_TABS: SettingsTab[] = ["general", "tax", "ordering", "billing"];
+type SettingsTab = "general" | "tax" | "billing";
+const VALID_TABS: SettingsTab[] = ["general", "tax", "billing"];
 
 const { t } = useI18n();
 const route = useRoute();
@@ -61,7 +61,6 @@ const activeTab = computed<SettingsTab>({
 const tabs = computed(() => [
   { id: "general" as const, label: t("owner.settings.tabs.general"), icon: Store },
   { id: "tax" as const, label: t("owner.settings.tabs.tax"), icon: Percent },
-  { id: "ordering" as const, label: t("owner.settings.tabs.ordering"), icon: QrCode },
   { id: "billing" as const, label: t("owner.settings.tabs.billing"), icon: CreditCard },
 ]);
 
@@ -86,13 +85,11 @@ const form = reactive({
   discountType: "percent",
   autoPrint: true,
   footerNote: "",
-  paperSize: "58mm",
+  paperSize: "thermal-88",
   margin: 2,
   maxOfflineDays: 7,
   staleAfterHours: 24,
   onExceed: "warn",
-  tableOrderingEnabled: false,
-  storeSlug: "",
 });
 
 // License state
@@ -104,6 +101,18 @@ const licenseKey = ref("");
 const redeemBusy = ref(false);
 const redeemError = ref("");
 
+function formatTaxPercent(decimalRate: string): string {
+  const num = Number(decimalRate);
+  if (!Number.isFinite(num) || num === 0) return "0";
+  return String(Number((num * 100).toFixed(2)));
+}
+
+function parseTaxDecimal(percentInput: string): string {
+  const num = Number(percentInput.trim());
+  if (!Number.isFinite(num) || num <= 0) return "0";
+  return (num / 100).toFixed(4);
+}
+
 function hydrate(s: SettingsView) {
   form.name = s.store.name;
   form.address = s.store.address;
@@ -113,19 +122,17 @@ function hydrate(s: SettingsView) {
   form.timezone = s.store.timezone;
   form.invoiceFormat = s.store.invoiceFormat;
   form.invoiceSeqWidth = s.store.invoiceSeqWidth;
-  form.taxRate = s.tax.taxRate;
+  form.taxRate = formatTaxPercent(s.tax.taxRate);
   form.priceRounding = s.tax.priceRounding;
   form.maxDiscount = s.tax.maxDiscount !== null ? String(s.tax.maxDiscount) : "";
   form.discountType = s.tax.discountType || "percent";
   form.autoPrint = s.receipt.autoPrint;
   form.footerNote = s.receipt.footerNote;
-  form.paperSize = s.printer.paperSize || "58mm";
+  form.paperSize = s.printer.paperSize || "thermal-88";
   form.margin = s.printer.margin;
   form.maxOfflineDays = s.offline.maxOfflineDays;
   form.staleAfterHours = s.offline.staleAfterHours;
   form.onExceed = s.offline.onExceed || "warn";
-  form.tableOrderingEnabled = s.tableOrdering?.enabled ?? false;
-  form.storeSlug = s.tableOrdering?.slug ?? "";
 }
 
 async function loadSettings() {
@@ -191,7 +198,7 @@ async function saveSettings() {
         timezone: form.timezone,
         invoiceFormat: form.invoiceFormat.trim(),
         invoiceSeqWidth: Number(form.invoiceSeqWidth || 4),
-        taxRate: form.taxRate.trim() || "0",
+        taxRate: parseTaxDecimal(form.taxRate),
         priceRounding: Number(form.priceRounding || 0),
         maxDiscount: form.maxDiscount === "" ? null : Number(form.maxDiscount),
         discountType: form.discountType,
@@ -202,8 +209,6 @@ async function saveSettings() {
         maxOfflineDays: Number(form.maxOfflineDays || 7),
         staleAfterHours: Number(form.staleAfterHours || 24),
         onExceed: form.onExceed,
-        tableOrderingEnabled: form.tableOrderingEnabled,
-        storeSlug: form.storeSlug.trim().toLowerCase(),
       },
     });
     hydrate(updated);
@@ -383,8 +388,9 @@ watch(
             <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field v-slot="{ id }" :label="t('owner.settings.receiptSection.paperSizeLabel')">
                 <Select :id="id" v-model="form.paperSize" class="w-full">
-                  <option value="58mm">58mm</option>
-                  <option value="80mm">80mm</option>
+                  <option value="thermal-58">58mm</option>
+                  <option value="thermal-80">80mm</option>
+                  <option value="thermal-88">88mm</option>
                 </Select>
               </Field>
               <Field v-slot="{ id }" :label="t('owner.settings.receiptSection.marginLabel')">
@@ -414,7 +420,16 @@ watch(
             <Separator />
             <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field v-slot="{ id }" :label="t('owner.settings.taxSection.taxRateLabel')">
-                <Input :id="id" v-model="form.taxRate" placeholder="0.1100" class="font-mono" />
+                <Input
+                  :id="id"
+                  v-model="form.taxRate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  placeholder="11"
+                  class="font-mono"
+                />
               </Field>
               <Field v-slot="{ id }" :label="t('owner.settings.taxSection.roundingLabel')">
                 <Select :id="id" v-model.number="form.priceRounding" class="w-full">
@@ -441,52 +456,6 @@ watch(
                   min="0"
                   :placeholder="t('owner.settings.taxSection.maxDiscountPlaceholder')"
                 />
-              </Field>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <!-- Tab: QR Table Ordering -->
-        <TabsContent value="ordering">
-          <Card>
-            <CardHeader>
-              <CardTitle>{{ t("owner.settings.tableOrderingSection.title") }}</CardTitle>
-              <CardDescription>
-                {{ t("owner.settings.tableOrderingSection.subtitle") }}
-              </CardDescription>
-            </CardHeader>
-            <Separator />
-            <CardContent class="flex flex-col gap-5">
-              <label class="flex items-start gap-2.5 text-sm text-foreground">
-                <Checkbox v-model="form.tableOrderingEnabled" class="mt-0.5" />
-                <span>
-                  <span class="font-medium">{{
-                    t("owner.settings.tableOrderingSection.enableLabel")
-                  }}</span>
-                  <span class="block text-xs text-muted-foreground">
-                    {{ t("owner.settings.tableOrderingSection.enableHint") }}
-                  </span>
-                </span>
-              </label>
-
-              <Field
-                v-slot="{ id }"
-                :label="t('owner.settings.tableOrderingSection.slugLabel')"
-                :hint="t('owner.settings.tableOrderingSection.slugHint')"
-              >
-                <div class="flex items-center gap-2">
-                  <Input
-                    :id="id"
-                    v-model="form.storeSlug"
-                    :placeholder="t('owner.settings.tableOrderingSection.slugPlaceholder')"
-                    maxlength="32"
-                    class="max-w-xs"
-                  />
-                  <span class="text-sm text-muted-foreground">.tunaique.app</span>
-                </div>
-                <p v-if="form.storeSlug.trim()" class="mt-1 font-mono text-xs text-primary">
-                  https://{{ form.storeSlug.trim().toLowerCase() }}.tunaique.app
-                </p>
               </Field>
             </CardContent>
           </Card>

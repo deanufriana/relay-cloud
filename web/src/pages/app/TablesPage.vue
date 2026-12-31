@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   Copy,
@@ -11,10 +11,12 @@ import {
   RefreshCw,
   Trash2,
 } from "@lucide/vue";
-import { downloadQrCardPng } from "@/lib/qrCard";
+import { downloadQrCardPng, printQrSheet } from "@/lib/qrCard";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
 import Dialog from "@/components/ui/Dialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
@@ -50,14 +52,35 @@ const error = ref("");
 const isOnlineMode = ref(true);
 const featureEnabled = ref(false);
 const storeSlug = ref("");
+const slugDraft = ref("");
+const savingSlug = ref(false);
 const enablingFeature = ref(false);
 const tables = ref<DiningTable[]>([]);
 const busyId = ref<string | null>(null);
+const selectedIds = ref<Set<string>>(new Set());
+const printingQr = ref(false);
 
 const createOpen = ref(false);
 const newLabel = ref("");
 const creating = ref(false);
 const formError = ref("");
+
+const deleteTarget = ref<DiningTable | null>(null);
+const regenerateTarget = ref<DiningTable | null>(null);
+
+const selectedTables = computed(() =>
+  tables.value.filter((item) => selectedIds.value.has(item.id)),
+);
+const qrTargets = computed(() =>
+  selectedTables.value.length > 0 ? selectedTables.value : tables.value,
+);
+
+function toggleSelectTable(id: string, checked: boolean | "indeterminate") {
+  const next = new Set(selectedIds.value);
+  if (checked === true) next.add(id);
+  else next.delete(id);
+  selectedIds.value = next;
+}
 
 const menuBaseOrigin = computed(() => {
   const slug = storeSlug.value.trim().toLowerCase();
@@ -87,17 +110,38 @@ async function load() {
       return;
     }
     isOnlineMode.value = true;
-    const settings = await auth.api<{ tableOrdering?: { enabled: boolean; slug: string } }>(
-      "/settings",
-    );
+    selectedIds.value = new Set();
+    const [settings, rows] = await Promise.all([
+      auth.api<{ tableOrdering?: { enabled: boolean; slug: string } }>("/settings"),
+      auth.api<DiningTable[]>("/tables"),
+    ]);
     featureEnabled.value = settings.tableOrdering?.enabled ?? false;
     storeSlug.value = settings.tableOrdering?.slug ?? "";
-    const rows = await auth.api<DiningTable[]>("/tables");
+    slugDraft.value = storeSlug.value;
     tables.value = rows ?? [];
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.tables.loadError");
   } finally {
     loading.value = false;
+  }
+}
+
+async function saveSlug() {
+  const next = slugDraft.value.trim().toLowerCase();
+  savingSlug.value = true;
+  error.value = "";
+  try {
+    await auth.api("/settings", {
+      method: "PATCH",
+      body: { storeSlug: next },
+    });
+    storeSlug.value = next;
+    slugDraft.value = next;
+    toast.success(t("owner.tables.slugSaved"));
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : t("owner.tables.enableError");
+  } finally {
+    savingSlug.value = false;
   }
 }
 
@@ -161,13 +205,16 @@ async function toggleActive(table: DiningTable) {
   }
 }
 
-async function regenerateQR(table: DiningTable) {
+async function confirmRegenerateQR() {
+  const table = regenerateTarget.value;
+  if (!table) return;
   busyId.value = table.id;
   try {
     const updated = await auth.api<DiningTable>(`/tables/${table.id}/regenerate-qr`, {
       method: "POST",
     });
     tables.value = tables.value.map((item) => (item.id === table.id ? updated : item));
+    regenerateTarget.value = null;
     toast.success(t("owner.tables.regenerateSuccess", { label: table.label }));
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.tables.regenerateError");
@@ -176,11 +223,19 @@ async function regenerateQR(table: DiningTable) {
   }
 }
 
-async function removeTable(table: DiningTable) {
+async function confirmRemoveTable() {
+  const table = deleteTarget.value;
+  if (!table) return;
   busyId.value = table.id;
   try {
     await auth.api(`/tables/${table.id}`, { method: "DELETE" });
     tables.value = tables.value.filter((item) => item.id !== table.id);
+    if (selectedIds.value.has(table.id)) {
+      const next = new Set(selectedIds.value);
+      next.delete(table.id);
+      selectedIds.value = next;
+    }
+    deleteTarget.value = null;
     toast.success(t("owner.tables.deleteSuccess", { label: table.label }));
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.tables.deleteError");
@@ -200,7 +255,27 @@ async function downloadQrCard(table: DiningTable) {
       branding: true,
     });
   } catch {
-    toast.error(t("owner.tables.regenerateError"));
+    toast.error(t("owner.tables.downloadError"));
+  }
+}
+
+async function handlePrintQr() {
+  if (qrTargets.value.length === 0) return;
+  printingQr.value = true;
+  try {
+    const opened = await printQrSheet(
+      auth.activeStore?.name || "Tunaique",
+      qrTargets.value.map((table) => ({
+        code: menuUrl(table.qrToken),
+        name: table.label,
+        footer: t("owner.tables.scanToOrder"),
+      })),
+    );
+    if (!opened) toast.error(t("owner.products.qrSheet.popupBlocked"));
+  } catch {
+    toast.error(t("owner.tables.downloadError"));
+  } finally {
+    printingQr.value = false;
   }
 }
 
@@ -213,7 +288,7 @@ async function copyUrl(table: DiningTable) {
   }
 }
 
-onMounted(load);
+watch(() => auth.activeStoreId, load, { immediate: true });
 </script>
 
 <template>
@@ -224,29 +299,74 @@ onMounted(load);
           <h1 class="text-2xl font-semibold tracking-tight text-foreground">
             {{ t("owner.tables.title") }}
           </h1>
-          <Switch
-            v-if="!loading && isOnlineMode"
-            :model-value="featureEnabled"
-            :disabled="enablingFeature"
-            :aria-label="t('owner.tables.title')"
-            @update:model-value="toggleFeature"
-          />
+          <div v-if="!loading && isOnlineMode" class="flex items-center gap-2">
+            <Switch
+              :model-value="featureEnabled"
+              :disabled="enablingFeature"
+              :aria-label="t('owner.tables.title')"
+              @update:model-value="toggleFeature"
+            />
+            <span class="text-xs font-medium text-muted-foreground">
+              {{ featureEnabled ? t("owner.tables.active") : t("owner.tables.inactive") }}
+            </span>
+          </div>
         </div>
         <p class="text-sm text-muted-foreground">
           {{ t("owner.tables.subtitle") }}
         </p>
       </div>
-      <Button v-if="!loading && isOnlineMode" class="gap-1.5" @click="openCreate">
-        <Plus class="h-4 w-4" />
-        {{ t("owner.tables.addTable") }}
-      </Button>
+      <div v-if="!loading && isOnlineMode" class="flex flex-wrap items-center gap-2">
+        <Button
+          v-if="tables.length > 0"
+          variant="outline"
+          class="gap-1.5"
+          :disabled="printingQr"
+          @click="handlePrintQr"
+        >
+          <Loader2 v-if="printingQr" class="h-4 w-4 animate-spin" />
+          <QrCode v-else class="h-4 w-4" />
+          {{ t("owner.tables.printQr") }}
+          <span v-if="selectedTables.length > 0" class="font-mono text-xs">
+            ({{ selectedTables.length }})
+          </span>
+        </Button>
+        <Button class="gap-1.5" @click="openCreate">
+          <Plus class="h-4 w-4" />
+          {{ t("owner.tables.addTable") }}
+        </Button>
+      </div>
     </div>
 
     <Alert v-if="error" variant="destructive">{{ error }}</Alert>
 
-    <div v-if="loading" class="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 class="h-4 w-4 animate-spin" />
-      <span>{{ t("owner.tables.loading") }}</span>
+    <div v-if="loading" class="space-y-6">
+      <div class="flex items-center gap-2">
+        <Skeleton class="h-10 w-full max-w-sm" />
+        <Skeleton class="h-10 w-20" />
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Card v-for="n in 3" :key="n">
+          <CardContent class="space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 flex-1">
+                <Skeleton class="size-4 shrink-0" />
+                <Skeleton class="h-5 w-28" />
+              </div>
+              <Skeleton class="h-5 w-9 rounded-full shrink-0" />
+            </div>
+            <Skeleton class="h-4 w-3/4" />
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <Skeleton class="h-8 w-28" />
+              <div class="flex items-center gap-1">
+                <Skeleton class="size-8" />
+                <Skeleton class="size-8" />
+                <Skeleton class="size-8" />
+                <Skeleton class="size-8" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
 
     <Alert v-else-if="!isOnlineMode" variant="warning">
@@ -254,6 +374,34 @@ onMounted(load);
     </Alert>
 
     <template v-else>
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          class="flex h-10 w-full max-w-sm items-center overflow-hidden rounded-sm border border-input bg-background focus-within:ring-2 focus-within:ring-ring"
+        >
+          <input
+            v-model="slugDraft"
+            type="text"
+            maxlength="32"
+            :placeholder="t('owner.settings.tableOrderingSection.slugPlaceholder')"
+            :aria-label="t('owner.settings.tableOrderingSection.slugLabel')"
+            class="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            @keydown.enter.prevent="saveSlug"
+          />
+          <span
+            class="flex h-full shrink-0 items-center border-l border-border bg-muted px-3 font-mono text-xs text-muted-foreground"
+          >
+            .{{ brand.domain }}
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          :disabled="savingSlug || slugDraft.trim().toLowerCase() === storeSlug"
+          @click="saveSlug"
+        >
+          {{ savingSlug ? t("owner.tables.form.saving") : t("owner.tables.form.save") }}
+        </Button>
+      </div>
+
       <EmptyState
         v-if="tables.length === 0"
         :icon="QrCode"
@@ -262,11 +410,24 @@ onMounted(load);
       />
 
       <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Card v-for="table in tables" :key="table.id">
+        <Card
+          v-for="table in tables"
+          :key="table.id"
+          :class="!table.isActive ? 'opacity-60' : undefined"
+        >
           <CardContent class="flex h-full flex-col justify-between">
             <div>
               <div class="flex items-start justify-between gap-2">
-                <h2 class="text-base font-semibold text-foreground">{{ table.label }}</h2>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <Checkbox
+                    :model-value="selectedIds.has(table.id)"
+                    :aria-label="table.label"
+                    @update:model-value="toggleSelectTable(table.id, $event)"
+                  />
+                  <h2 class="truncate text-base font-semibold text-foreground">
+                    {{ table.label }}
+                  </h2>
+                </div>
                 <Switch
                   :model-value="table.isActive"
                   :disabled="busyId === table.id"
@@ -279,39 +440,45 @@ onMounted(load);
               </p>
             </div>
 
-            <div class="mt-4 flex flex-wrap gap-2">
+            <div class="mt-4 flex items-center justify-between gap-2">
               <Button size="sm" class="gap-1.5" @click="downloadQrCard(table)">
                 <Download class="h-3.5 w-3.5" />
                 {{ t("owner.tables.downloadQr") }}
               </Button>
-              <Button size="sm" variant="outline" class="gap-1.5" @click="copyUrl(table)">
-                <Copy class="h-3.5 w-3.5" />
-                {{ t("owner.tables.copyLink") }}
-              </Button>
-              <Button as-child size="sm" variant="outline" class="gap-1.5">
-                <a :href="menuUrl(table.qrToken)" target="_blank" rel="noopener noreferrer">
-                  <ExternalLink class="h-3.5 w-3.5" />
-                  {{ t("owner.tables.openMenu") }}
-                </a>
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                class="gap-1.5"
-                :disabled="busyId === table.id"
-                @click="regenerateQR(table)"
-              >
-                <RefreshCw class="h-3.5 w-3.5" />
-                {{ t("owner.tables.regenerateQr") }}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                :disabled="busyId === table.id"
-                @click="removeTable(table)"
-              >
-                <Trash2 class="h-3.5 w-3.5 text-destructive" />
-              </Button>
+              <div class="flex items-center gap-0.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :title="t('owner.tables.copyLink')"
+                  @click="copyUrl(table)"
+                >
+                  <Copy class="h-3.5 w-3.5" />
+                </Button>
+                <Button as-child size="sm" variant="ghost" :title="t('owner.tables.openMenu')">
+                  <a :href="menuUrl(table.qrToken)" target="_blank" rel="noopener noreferrer">
+                    <ExternalLink class="h-3.5 w-3.5" />
+                  </a>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :title="t('owner.tables.regenerateQr')"
+                  :disabled="busyId === table.id"
+                  @click="regenerateTarget = table"
+                >
+                  <RefreshCw class="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :title="t('owner.tables.confirmDelete.confirm')"
+                  :disabled="busyId === table.id"
+                  class="text-destructive hover:text-destructive"
+                  @click="deleteTarget = table"
+                >
+                  <Trash2 class="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -345,6 +512,55 @@ onMounted(load);
           </Button>
         </div>
       </form>
+    </Dialog>
+
+    <Dialog
+      :open="Boolean(regenerateTarget)"
+      :title="t('owner.tables.confirmRegenerate.title')"
+      :description="
+        t('owner.tables.confirmRegenerate.description', {
+          label: regenerateTarget?.label ?? '',
+        })
+      "
+      @update:open="if (!$event) regenerateTarget = null;"
+    >
+      <div class="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="outline" @click="regenerateTarget = null">
+          {{ t("owner.tables.form.cancel") }}
+        </Button>
+        <Button
+          type="button"
+          :disabled="busyId === regenerateTarget?.id"
+          @click="confirmRegenerateQR"
+        >
+          {{ t("owner.tables.confirmRegenerate.confirm") }}
+        </Button>
+      </div>
+    </Dialog>
+
+    <Dialog
+      :open="Boolean(deleteTarget)"
+      :title="t('owner.tables.confirmDelete.title')"
+      :description="
+        t('owner.tables.confirmDelete.description', {
+          label: deleteTarget?.label ?? '',
+        })
+      "
+      @update:open="if (!$event) deleteTarget = null;"
+    >
+      <div class="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="outline" @click="deleteTarget = null">
+          {{ t("owner.tables.form.cancel") }}
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          :disabled="busyId === deleteTarget?.id"
+          @click="confirmRemoveTable"
+        >
+          {{ t("owner.tables.confirmDelete.confirm") }}
+        </Button>
+      </div>
     </Dialog>
   </div>
 </template>

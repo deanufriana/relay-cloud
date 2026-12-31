@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { BarChart3, CreditCard, Laptop, Package, Users } from "@lucide/vue";
+import { BarChart3, CreditCard, Laptop, Package, TrendingUp, Users } from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
 import { Card, CardContent } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -13,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
 import { formatIDR, formatNumber } from "@/lib/utils";
 import type {
@@ -28,14 +31,32 @@ const { t } = useI18n();
 const auth = useAuthStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
 
+const periodOptions = computed(
+  () =>
+    [
+      { days: "1", label: t("common.period.today") },
+      { days: "7", label: t("common.period.days7") },
+      { days: "30", label: t("common.period.days30") },
+    ] as const,
+);
+
+const periodModel = computed({
+  get: () => String(periodDays.value),
+  set: (val: unknown) => {
+    const n = Number(val);
+    if (n === 1 || n === 7 || n === 30) periodDays.value = n;
+  },
+});
+
 const tab = ref<"sales" | "profit" | "team" | "inventory">("sales");
 const loading = ref(false);
+const error = ref("");
 
 const tabItems = computed(() => [
-  { key: "sales" as const, label: t("owner.reports.tabs.sales") },
-  { key: "profit" as const, label: t("owner.reports.tabs.profit") },
-  { key: "team" as const, label: t("owner.reports.tabs.team") },
-  { key: "inventory" as const, label: t("owner.reports.tabs.inventory") },
+  { key: "sales" as const, label: t("owner.reports.tabs.sales"), icon: BarChart3 },
+  { key: "profit" as const, label: t("owner.reports.tabs.profit"), icon: TrendingUp },
+  { key: "team" as const, label: t("owner.reports.tabs.team"), icon: Users },
+  { key: "inventory" as const, label: t("owner.reports.tabs.inventory"), icon: Package },
 ]);
 
 const trendPoints = ref<Array<{ label: string; total: number }>>([]);
@@ -47,6 +68,19 @@ const devices = ref<Array<{ name: string; count: number; total: number }>>([]);
 const invValue = ref<ReportInventoryValueDTO | null>(null);
 const invAlerts = ref<ReportInventoryAlertsDTO | null>(null);
 
+const paymentTotal = computed(() => paymentRows.value.reduce((sum, r) => sum + r.total, 0));
+const trendMax = computed(() => Math.max(...trendPoints.value.map((p) => p.total), 1));
+
+function paymentShare(total: number): number {
+  if (paymentTotal.value <= 0) return 0;
+  return Math.round((total / paymentTotal.value) * 100);
+}
+
+function trendBarHeight(total: number): string {
+  if (total <= 0) return "4%";
+  return `${Math.max(8, Math.round((total / trendMax.value) * 100))}%`;
+}
+
 function dateRangeParams(days: number) {
   const to = new Date();
   const from = new Date();
@@ -57,30 +91,52 @@ function dateRangeParams(days: number) {
 
 async function loadReports() {
   loading.value = true;
+  error.value = "";
   const range = dateRangeParams(periodDays.value);
   const trendDays = periodDays.value === 1 ? 7 : periodDays.value;
+  let failedCount = 0;
+  const track = <T>(promise: Promise<T>, fallback: T): Promise<T> =>
+    promise.catch(() => {
+      failedCount += 1;
+      return fallback;
+    });
+
   try {
     const [trendRes, payRes, topRes, profRes, cashRes, devRes, valRes, alertRes] =
       await Promise.all([
-        auth
-          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/sales-trend?days=${trendDays}`)
-          .catch(() => ({ data: [] })),
-        auth
-          .api<ReportPaymentBreakdownDTO>(`/reports/payment-breakdown?${range}`)
-          .catch((): ReportPaymentBreakdownDTO => ({})),
-        auth
-          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/top-products?${range}&limit=10`)
-          .catch(() => ({ data: [] })),
-        auth.api<ReportProfitDTO>(`/reports/profit?${range}`).catch(() => null),
-        auth
-          .api<Envelope<ReportCashierPerfDTO>>(`/reports/cashier-performance?${range}`)
-          .catch(() => ({ data: [] })),
-        auth
-          .api<{ data?: Array<Record<string, unknown>> }>(`/reports/device-performance?${range}`)
-          .catch(() => ({ data: [] })),
-        auth.api<ReportInventoryValueDTO>("/reports/inventory-value").catch(() => null),
-        auth.api<ReportInventoryAlertsDTO>("/reports/inventory-alerts").catch(() => null),
+        track(
+          auth.api<{ data?: Array<Record<string, unknown>> }>(
+            `/reports/sales-trend?days=${trendDays}`,
+          ),
+          { data: [] },
+        ),
+        track(
+          auth.api<ReportPaymentBreakdownDTO>(`/reports/payment-breakdown?${range}`),
+          {} as ReportPaymentBreakdownDTO,
+        ),
+        track(
+          auth.api<{ data?: Array<Record<string, unknown>> }>(
+            `/reports/top-products?${range}&limit=10`,
+          ),
+          { data: [] },
+        ),
+        track(auth.api<ReportProfitDTO>(`/reports/profit?${range}`), null),
+        track(auth.api<Envelope<ReportCashierPerfDTO>>(`/reports/cashier-performance?${range}`), {
+          data: [],
+        }),
+        track(
+          auth.api<{ data?: Array<Record<string, unknown>> }>(
+            `/reports/device-performance?${range}`,
+          ),
+          { data: [] },
+        ),
+        track(auth.api<ReportInventoryValueDTO>("/reports/inventory-value"), null),
+        track(auth.api<ReportInventoryAlertsDTO>("/reports/inventory-alerts"), null),
       ]);
+
+    if (failedCount === 8) {
+      error.value = t("owner.reports.profit.emptyDescription");
+    }
 
     trendPoints.value = (trendRes.data ?? []).map((p) => ({
       label: String(p.date ?? p.businessDate ?? "").slice(5),
@@ -119,28 +175,59 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-        {{ t("owner.reports.title") }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ t("owner.reports.subtitle", { days: periodDays }) }}
-      </p>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
+          {{ t("owner.reports.title") }}
+        </h1>
+        <p class="text-sm text-muted-foreground">
+          {{ t("owner.reports.subtitle", { days: periodDays }) }}
+        </p>
+      </div>
+      <ToggleGroup v-model="periodModel" type="single" class="self-start sm:self-auto">
+        <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
+          {{ opt.label }}
+        </ToggleGroupItem>
+      </ToggleGroup>
     </div>
 
     <Tabs v-model="tab">
       <TabsList>
         <TabsTrigger v-for="item in tabItems" :key="item.key" :value="item.key">
+          <component :is="item.icon" />
           {{ item.label }}
         </TabsTrigger>
       </TabsList>
     </Tabs>
 
-    <Card v-if="loading">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground">
-        {{ t("owner.reports.loading") }}
-      </CardContent>
-    </Card>
+    <Alert v-if="error" variant="destructive">
+      {{ error }}
+    </Alert>
+
+    <!-- Skeleton Loading -->
+    <template v-if="loading">
+      <div
+        v-if="tab === 'profit' || tab === 'inventory'"
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <Card v-for="n in 4" :key="n">
+          <CardContent class="space-y-3">
+            <Skeleton class="h-3 w-24" />
+            <Skeleton class="h-7 w-32" />
+          </CardContent>
+        </Card>
+      </div>
+      <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card v-for="n in 2" :key="n">
+          <CardContent class="space-y-3">
+            <Skeleton class="h-5 w-36" />
+            <Skeleton class="h-9 w-full" />
+            <Skeleton class="h-9 w-full" />
+            <Skeleton class="h-9 w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    </template>
 
     <!-- Sales & Payment -->
     <div v-else-if="tab === 'sales'" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -156,23 +243,30 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
             :title="t('owner.reports.sales.emptyPaymentTitle')"
             :description="t('owner.reports.sales.emptyPaymentDescription')"
           />
-          <ul v-else class="divide-y divide-border text-sm">
-            <li
-              v-for="row in paymentRows"
-              :key="row.method"
-              class="flex items-center justify-between py-2.5"
-            >
-              <div>
-                <p class="font-medium uppercase text-foreground">{{ row.method }}</p>
-                <p class="text-xs text-muted-foreground">
-                  {{
-                    t("owner.reports.sales.transactionCount", { count: formatNumber(row.count) })
-                  }}
-                </p>
+          <ul v-else class="space-y-3 text-sm">
+            <li v-for="row in paymentRows" :key="row.method" class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="font-medium uppercase text-foreground">{{ row.method }}</span>
+                  <span class="ml-2 text-xs text-muted-foreground">
+                    {{
+                      t("owner.reports.sales.transactionCount", { count: formatNumber(row.count) })
+                    }}
+                  </span>
+                </div>
+                <div class="shrink-0 text-right font-mono">
+                  <span class="font-semibold text-foreground">{{ formatIDR(row.total) }}</span>
+                  <span class="ml-1.5 text-xs text-muted-foreground">
+                    {{ paymentShare(row.total) }}%
+                  </span>
+                </div>
               </div>
-              <span class="font-mono font-semibold text-foreground">{{
-                formatIDR(row.total)
-              }}</span>
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  class="h-full rounded-full bg-primary transition-all"
+                  :style="{ width: `${paymentShare(row.total)}%` }"
+                />
+              </div>
             </li>
           </ul>
         </CardContent>
@@ -215,16 +309,31 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
           <h2 class="font-semibold text-foreground">
             {{ t("owner.reports.sales.dailyTrendTitle") }}
           </h2>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
-            <div
-              v-for="pt in trendPoints"
-              :key="pt.label"
-              class="rounded-sm border border-border bg-muted/30 p-3 text-center"
-            >
-              <p class="text-xs font-mono text-muted-foreground">{{ pt.label }}</p>
-              <p class="mt-1 text-xs font-mono font-semibold text-foreground">
-                {{ formatIDR(pt.total) }}
-              </p>
+          <EmptyState
+            v-if="trendPoints.length === 0"
+            compact
+            :icon="BarChart3"
+            :title="t('owner.reports.sales.emptyPaymentTitle')"
+            :description="t('owner.reports.sales.emptyPaymentDescription')"
+          />
+          <div v-else class="overflow-x-auto">
+            <div class="flex h-44 min-w-fit items-end gap-1.5 pt-2">
+              <div
+                v-for="pt in trendPoints"
+                :key="pt.label"
+                class="group flex h-full min-w-9 flex-1 flex-col items-center justify-end gap-1.5"
+                :title="`${pt.label}: ${formatIDR(pt.total)}`"
+              >
+                <div class="flex w-full flex-1 items-end">
+                  <div
+                    class="w-full rounded-t-sm bg-primary/80 transition-colors group-hover:bg-primary"
+                    :style="{ height: trendBarHeight(pt.total) }"
+                  />
+                </div>
+                <span class="text-[10px] font-mono text-muted-foreground">
+                  {{ pt.label }}
+                </span>
+              </div>
             </div>
           </div>
         </CardContent>
@@ -422,7 +531,10 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
               class="flex items-center justify-between py-2"
             >
               <span class="font-medium text-foreground">{{ p.name }}</span>
-              <span class="font-mono text-xs text-amber-600 dark:text-amber-400 font-semibold">
+              <span
+                class="font-mono text-xs font-semibold"
+                :class="p.stock <= 0 ? 'text-destructive' : 'text-amber-600 dark:text-amber-400'"
+              >
                 {{
                   t("owner.reports.inventory.remainingMin", {
                     stock: formatNumber(p.stock),

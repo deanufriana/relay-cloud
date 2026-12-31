@@ -33,7 +33,6 @@ const users = ref<UserDTO[]>([]);
 const search = ref("");
 const loading = ref(false);
 const error = ref("");
-const notice = ref("");
 
 // Add staff modal
 const addOpen = ref(false);
@@ -54,6 +53,10 @@ const resetTarget = ref<UserDTO | null>(null);
 const newPassword = ref("");
 const resetSubmitting = ref(false);
 const resetError = ref("");
+
+// Deactivate confirm modal
+const deactivateTarget = ref<UserDTO | null>(null);
+const deactivating = ref(false);
 
 // Branch membership modal
 const branchOpen = ref(false);
@@ -141,8 +144,7 @@ async function submitResetPassword() {
       method: "POST",
       body: { newPassword: newPassword.value },
     });
-    notice.value = t("owner.staff.reset.success", { name: resetTarget.value.fullName });
-    toast.success(notice.value);
+    toast.success(t("owner.staff.reset.success", { name: resetTarget.value.fullName }));
     resetOpen.value = false;
   } catch (err) {
     resetError.value = err instanceof ApiError ? err.message : t("owner.staff.reset.error");
@@ -187,13 +189,19 @@ async function toggleBranchMembership(storeId: string) {
   }
 }
 
-async function deactivateUser(user: UserDTO) {
+async function confirmDeactivateUser() {
+  const user = deactivateTarget.value;
+  if (!user) return;
+  deactivating.value = true;
   try {
     await auth.api(`/users/${user.id}`, { method: "DELETE" });
     toast.success(t("owner.staff.actions.deactivateSuccess", { name: user.fullName }));
+    deactivateTarget.value = null;
     await loadUsers();
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.staff.actions.deactivateError");
+  } finally {
+    deactivating.value = false;
   }
 }
 
@@ -220,10 +228,6 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
     <div class="max-w-sm">
       <Input v-model="search" :placeholder="t('owner.staff.searchPlaceholder')" />
     </div>
-
-    <Alert v-if="notice" variant="info">
-      {{ notice }}
-    </Alert>
 
     <Alert v-if="error" variant="destructive">
       {{ error }}
@@ -334,7 +338,7 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
                   variant="ghost"
                   size="sm"
                   class="text-destructive hover:text-destructive"
-                  @click="deactivateUser(user)"
+                  @click="deactivateTarget = user"
                 >
                   <UserX class="h-3.5 w-3.5" />
                   {{ t("owner.staff.actions.deactivate") }}
@@ -510,6 +514,32 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
             </Button>
           </li>
         </ul>
+      </div>
+    </Dialog>
+
+    <!-- Deactivate Confirm Modal -->
+    <Dialog
+      :open="Boolean(deactivateTarget)"
+      :title="t('owner.staff.actions.deactivateConfirmTitle')"
+      :description="
+        t('owner.staff.actions.deactivateConfirmDescription', {
+          name: deactivateTarget?.fullName ?? '',
+        })
+      "
+      @update:open="if (!$event) deactivateTarget = null;"
+    >
+      <div class="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="outline" @click="deactivateTarget = null">
+          {{ t("owner.staff.add.cancel") }}
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          :disabled="deactivating"
+          @click="confirmDeactivateUser"
+        >
+          {{ t("owner.staff.actions.deactivate") }}
+        </Button>
       </div>
     </Dialog>
   </div>
