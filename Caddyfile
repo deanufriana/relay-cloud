@@ -8,11 +8,11 @@ www.{$DOMAIN:tunaique.app} {
 }
 
 # Wildcard store subdomains (Feature 2): e.g. kopisenja.tunaique.app
-# In Cloudflare DNS: add A/CNAME record for `*` -> server IP.
-# For HTTPS across arbitrary subdomains, either:
-#   1. Use Cloudflare Proxy (orange cloud) on `*` with SSL mode "Full (strict)" + Cloudflare Origin CA cert, OR
-#   2. Build Caddy with the caddy-dns/cloudflare plugin and configure `tls { dns cloudflare {env.CF_API_TOKEN} }`.
-# *.{$DOMAIN:tunaique.app} {
-# 	encode zstd gzip
-# 	reverse_proxy web:80
-# }
+# In Cloudflare DNS: add proxied (orange cloud) A/CNAME record for `*` -> server IP.
+# In Cloudflare SSL/TLS: set mode to "Full (strict)" and mount the Origin CA cert
+# (covering tunaique.app and *.tunaique.app) at ./certs/origin.{pem,key}.
+*.{$DOMAIN:tunaique.app} {
+	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
+	encode zstd gzip
+	reverse_proxy web:80
+}

@@ -21,6 +21,7 @@ import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import Switch from "@/components/ui/Switch.vue";
 import { ApiError } from "@/lib/api";
+import { brand } from "@/config/brand";
 import { useAuthStore } from "@/stores/auth";
 import { useToastStore } from "@/stores/toast";
 
@@ -48,6 +49,7 @@ const loading = ref(true);
 const error = ref("");
 const isOnlineMode = ref(true);
 const featureEnabled = ref(false);
+const storeSlug = ref("");
 const enablingFeature = ref(false);
 const tables = ref<DiningTable[]>([]);
 const busyId = ref<string | null>(null);
@@ -57,12 +59,20 @@ const newLabel = ref("");
 const creating = ref(false);
 const formError = ref("");
 
-const origin = computed(() =>
-  typeof window !== "undefined" ? window.location.origin : "https://tunaique.app",
-);
+const menuBaseOrigin = computed(() => {
+  const slug = storeSlug.value.trim().toLowerCase();
+  if (typeof window === "undefined") {
+    return slug ? `https://${slug}.${brand.domain}` : `https://${brand.domain}`;
+  }
+  const host = window.location.hostname.toLowerCase();
+  if (slug && (host === brand.domain || host.endsWith(`.${brand.domain}`))) {
+    return `https://${slug}.${brand.domain}`;
+  }
+  return window.location.origin;
+});
 
 function menuUrl(token: string): string {
-  return `${origin.value}/m/${token}`;
+  return `${menuBaseOrigin.value}/m/${token}`;
 }
 
 async function load() {
@@ -81,6 +91,7 @@ async function load() {
       "/settings",
     );
     featureEnabled.value = settings.tableOrdering?.enabled ?? false;
+    storeSlug.value = settings.tableOrdering?.slug ?? "";
     const rows = await auth.api<DiningTable[]>("/tables");
     tables.value = rows ?? [];
   } catch (err) {
