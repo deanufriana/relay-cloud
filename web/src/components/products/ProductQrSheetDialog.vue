@@ -77,7 +77,7 @@ async function generateQrImages() {
         const code = scanCode(product);
         next[product.id] = await QRCode.toDataURL(code, {
           width: 240,
-          margin: 1,
+          margin: 4,
           errorCorrectionLevel: "M",
           color: { dark: "#09090b", light: "#ffffff" },
         });

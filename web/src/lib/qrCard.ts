@@ -36,7 +36,7 @@ export async function downloadQrCardPng(options: QrCardOptions): Promise<void> {
   const qrCanvas = document.createElement("canvas");
   await QRCode.toCanvas(qrCanvas, options.value, {
     width: qrSize,
-    margin: 1,
+    margin: 4,
     errorCorrectionLevel: "M",
     color: { dark: "#09090b", light: "#ffffff" },
   });
