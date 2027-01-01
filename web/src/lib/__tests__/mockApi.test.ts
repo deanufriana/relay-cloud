@@ -139,4 +139,39 @@ describe("mockApi end-to-end flows", () => {
     expect(profit.revenue).toBeGreaterThan(0);
     expect(profit.grossProfit).toBeGreaterThan(0);
   });
+
+  it("handles forgot-password and reset-password in id and en", async () => {
+    const forgotId = await handleMockRequest<{ message: string; resetLink: string }>(
+      "/auth/forgot-password",
+      {
+        method: "POST",
+        body: { email: "owner@tunaique.app", locale: "id" },
+      },
+    );
+    expect(forgotId.resetLink).toBe("/reset-password?token=mock-reset-token");
+    expect(forgotId.message).toContain("tautan reset");
+
+    const forgotEn = await handleMockRequest<{ message: string; resetLink: string }>(
+      "/auth/forgot-password",
+      {
+        method: "POST",
+        body: { email: "owner@tunaique.app", locale: "en" },
+      },
+    );
+    expect(forgotEn.resetLink).toBe("/en/reset-password?token=mock-reset-token");
+    expect(forgotEn.message).toContain("reset link");
+
+    const reset = await handleMockRequest<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: { token: "mock-reset-token", newPassword: "newpassword123" },
+    });
+    expect(reset.message).toBeTruthy();
+
+    await expect(
+      handleMockRequest("/auth/reset-password", {
+        method: "POST",
+        body: { token: "mock-reset-token", newPassword: "short" },
+      }),
+    ).rejects.toThrow();
+  });
 });

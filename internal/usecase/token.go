@@ -33,6 +33,7 @@ type Claims struct {
 	// PasswordVersion is derived from users.password_hash. A password reset changes the
 	// hash, invalidating every outstanding access and reset token without a new table.
 	PasswordVersion string `json:"pwd,omitempty"`
+	Email           string `json:"email,omitempty"`
 }
 
 func passwordVersion(hash string) string {
@@ -165,6 +166,42 @@ func (t *TokenIssuer) ParseResetToken(raw string) (uuid.UUID, string, error) {
 		return uuid.Nil(), "", domain.ErrUnauthenticated
 	}
 	return id, claims.PasswordVersion, nil
+}
+
+// IssueVerifyEmailToken mints a signed 24-hour token used by /auth/verify-email.
+func (t *TokenIssuer) IssueVerifyEmailToken(userID uuid.UUID, email string) (string, error) {
+	now := t.now()
+	claims := Claims{
+		Issuer:    t.issuer,
+		Subject:   userID.String(),
+		ID:        uuid.NewV7().String(),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)),
+		Purpose:   "verify_email",
+		Email:     strings.ToLower(strings.TrimSpace(email)),
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+}
+
+// ParseVerifyEmailToken verifies a verify-email token and returns the user ID and email it carries.
+func (t *TokenIssuer) ParseVerifyEmailToken(raw string) (uuid.UUID, string, error) {
+	claims := &Claims{}
+	_, err := jwt.ParseWithClaims(raw, claims, t.keyFunc,
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(t.issuer),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return uuid.Nil(), "", fmt.Errorf("%w: verification token rejected", domain.ErrUnauthenticated)
+	}
+	if claims.Purpose != "verify_email" || claims.Email == "" {
+		return uuid.Nil(), "", domain.ErrUnauthenticated
+	}
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil(), "", domain.ErrUnauthenticated
+	}
+	return id, claims.Email, nil
 }
 
 // keyFunc pins the algorithm. Without this an attacker could present an "alg: none"

@@ -13,6 +13,7 @@ import (
 	"tunaique-cloud/internal/adapter/postgres"
 	"tunaique-cloud/internal/config"
 	"tunaique-cloud/internal/domain"
+	"tunaique-cloud/internal/platform/email"
 	"tunaique-cloud/internal/platform/httpx"
 	"tunaique-cloud/internal/platform/license"
 	"tunaique-cloud/internal/platform/midtrans"
@@ -69,6 +70,10 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 	if cfg.Auth.GoogleClientID != "" || cfg.Auth.GoogleDesktopClientID != "" || cfg.Auth.GoogleAndroidClientID != "" {
 		googleVerifier = usecase.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID, cfg.Auth.GoogleDesktopClientID, cfg.Auth.GoogleAndroidClientID)
 	}
+	var mailer usecase.Mailer
+	if cfg.Email.ResendAPIKey != "" && cfg.Email.From != "" {
+		mailer = email.NewResendClient(cfg.Email.ResendAPIKey, cfg.Email.From)
+	}
 	var snapClient usecase.SnapProvider
 	clientKey := cfg.Midtrans.ClientKey
 	if cfg.Billing.Enabled {
@@ -83,7 +88,10 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 			AllowRegistration:     cfg.Auth.AllowRegistration,
 			AllowWhenNoStores:     cfg.Auth.AllowRegistrationWhenNoStores,
 			RefreshTTL:            cfg.Auth.RefreshTTL,
+			ResetTTL:              cfg.Auth.ResetTTL,
 			CredentialTTL:         cfg.Sync.CredentialTTL,
+			AppPublicURL:          cfg.Email.AppPublicURL,
+			Mailer:                mailer,
 			GoogleClientID:        cfg.Auth.GoogleClientID,
 			GoogleDesktopClientID: cfg.Auth.GoogleDesktopClientID,
 			GoogleAndroidClientID: cfg.Auth.GoogleAndroidClientID,

@@ -230,19 +230,20 @@ func storeFrom(r dbgenStore) (domain.Store, error) {
 
 func userFrom(r dbgenUser) domain.User {
 	return domain.User{
-		ID:           mustUUID(r.ID),
-		Username:     r.Username,
-		Email:        r.Email,
-		FullName:     r.FullName,
-		PasswordHash: r.PasswordHash,
-		GoogleSub:    r.GoogleSub.String,
-		Phone:        r.Phone,
-		AvatarURL:    r.AvatarUrl,
-		IsSuperAdmin: r.IsSuperAdmin,
-		Status:       r.Status,
-		LastLoginAt:  tsPtr(r.LastLoginAt),
-		CreatedAt:    r.CreatedAt.Time.UTC(),
-		UpdatedAt:    r.UpdatedAt.Time.UTC(),
+		ID:              mustUUID(r.ID),
+		Username:        r.Username,
+		Email:           r.Email,
+		FullName:        r.FullName,
+		PasswordHash:    r.PasswordHash,
+		GoogleSub:       r.GoogleSub.String,
+		Phone:           r.Phone,
+		AvatarURL:       r.AvatarUrl,
+		IsSuperAdmin:    r.IsSuperAdmin,
+		Status:          r.Status,
+		EmailVerifiedAt: tsPtr(r.EmailVerifiedAt),
+		LastLoginAt:     tsPtr(r.LastLoginAt),
+		CreatedAt:       r.CreatedAt.Time.UTC(),
+		UpdatedAt:       r.UpdatedAt.Time.UTC(),
 	}
 }
 

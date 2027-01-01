@@ -55,12 +55,22 @@ type LogoutRequest struct {
 }
 
 type ForgotPasswordRequest struct {
-	Email string `json:"email" binding:"required,email"`
+	Email  string `json:"email"  binding:"required,email"`
+	Locale string `json:"locale" binding:"omitempty,oneof=id en"`
 }
 
 type ResetPasswordRequest struct {
 	Token       string `json:"token"       binding:"required"`
 	NewPassword string `json:"newPassword" binding:"required,min=8"`
+}
+
+type VerifyEmailRequest struct {
+	Token string `json:"token" binding:"required"`
+}
+
+type ResendVerificationRequest struct {
+	Email  string `json:"email"  binding:"required"`
+	Locale string `json:"locale" binding:"omitempty,oneof=id en"`
 }
 
 type ChangePasswordRequest struct {
@@ -137,7 +147,7 @@ type ListUsersQuery struct {
 
 type CreateUserRequest struct {
 	Username string `json:"username" binding:"required"`
-	Email    string `json:"email"    binding:"required,email"`
+	Email    string `json:"email"    binding:"omitempty,email"`
 	FullName string `json:"fullName" binding:"required"`
 	Password string `json:"password" binding:"required,min=8"`
 	Phone    string `json:"phone"`

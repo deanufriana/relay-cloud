@@ -4,6 +4,9 @@ import HomePage from "@/pages/HomePage.vue";
 import PricingPage from "@/pages/PricingPage.vue";
 import DownloadPage from "@/pages/DownloadPage.vue";
 import LoginPage from "@/pages/LoginPage.vue";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage.vue";
+import ResetPasswordPage from "@/pages/ResetPasswordPage.vue";
+import VerifyEmailPage from "@/pages/VerifyEmailPage.vue";
 import HelpPage from "@/pages/HelpPage.vue";
 import PrivacyPolicyPage from "@/pages/PrivacyPolicyPage.vue";
 import DeleteAccountPage from "@/pages/DeleteAccountPage.vue";
@@ -111,6 +114,24 @@ const publicMarketingRoutes: RouteRecordRaw[] = [
     name: "login",
     component: LoginPage,
     meta: { locale: "id", title: "Masuk ke Tunaique", robots: "noindex, nofollow" },
+  },
+  {
+    path: "/forgot-password",
+    name: "forgot-password",
+    component: ForgotPasswordPage,
+    meta: { locale: "id", title: "Lupa Password", robots: "noindex, nofollow" },
+  },
+  {
+    path: "/reset-password",
+    name: "reset-password",
+    component: ResetPasswordPage,
+    meta: { locale: "id", title: "Reset Password", robots: "noindex, nofollow" },
+  },
+  {
+    path: "/verify-email",
+    name: "verify-email",
+    component: VerifyEmailPage,
+    meta: { locale: "id", title: "Verifikasi Email", robots: "noindex, nofollow" },
   },
 ];
 

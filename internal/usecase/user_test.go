@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
@@ -13,6 +14,11 @@ import (
 type stubUserRepo struct {
 	repository.UserRepo
 	users map[uuid.UUID]domain.User
+}
+
+func (s *stubUserRepo) Create(_ context.Context, u domain.User) (domain.User, error) {
+	s.users[u.ID] = u
+	return u, nil
 }
 
 func (s *stubUserRepo) Get(_ context.Context, id uuid.UUID) (domain.User, error) {
@@ -27,6 +33,11 @@ type stubMemberRepo struct {
 	repository.MemberRepo
 	members map[uuid.UUID]domain.StoreMember
 	deleted []uuid.UUID
+}
+
+func (s *stubMemberRepo) Create(_ context.Context, m domain.StoreMember) (domain.StoreMember, error) {
+	s.members[m.UserID] = m
+	return m, nil
 }
 
 func (s *stubMemberRepo) Get(_ context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error) {
@@ -125,6 +136,7 @@ func TestUserRoleCeilings(t *testing.T) {
 		kasirID:      {StoreID: storeID, UserID: kasirID, Role: domain.RoleKasir, Status: "active"},
 	}
 	svc, _ := newTestUserService(users, members)
+	svc.tokens = NewTokenIssuer("test-secret-test-secret-test-secret", "tunaique", 24*time.Hour, 30*time.Minute, 10)
 	owner := domain.Actor{UserID: ownerID, StoreID: storeID, Role: domain.RoleOwner}
 	admin := domain.Actor{UserID: adminID, StoreID: storeID, Role: domain.RoleAdmin}
 
@@ -148,5 +160,36 @@ func TestUserRoleCeilings(t *testing.T) {
 	}
 	if _, err := svc.assertCanManageUser(t.Context(), admin, adminID); err != nil {
 		t.Fatalf("assertCanManageUser(self): unexpected error %v", err)
+	}
+}
+
+func TestUserCreateKasirWithoutEmail(t *testing.T) {
+	storeID := uuid.NewV7()
+	ownerID := uuid.NewV7()
+	users := map[uuid.UUID]domain.User{
+		ownerID: {ID: ownerID, Status: "active"},
+	}
+	members := map[uuid.UUID]domain.StoreMember{
+		ownerID: {StoreID: storeID, UserID: ownerID, Role: domain.RoleOwner, Status: "active"},
+	}
+	svc, _ := newTestUserService(users, members)
+	svc.tokens = NewTokenIssuer("test-secret-test-secret-test-secret", "tunaique", 24*time.Hour, 30*time.Minute, 10)
+	owner := domain.Actor{UserID: ownerID, StoreID: storeID, Role: domain.RoleOwner}
+
+	created, err := svc.Create(t.Context(), owner, CreateUserInput{
+		Username: "kasir1",
+		Email:    "",
+		FullName: "Kasir Satu",
+		Password: "password123",
+		Role:     domain.RoleKasir,
+	})
+	if err != nil {
+		t.Fatalf("create kasir without email: %v", err)
+	}
+	if created.Email != "" {
+		t.Fatalf("expected empty email, got %q", created.Email)
+	}
+	if !users[created.UserID].EmailVerified() {
+		t.Fatalf("expected created staff user to be auto-verified")
 	}
 }

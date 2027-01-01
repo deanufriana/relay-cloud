@@ -181,6 +181,7 @@ type Querier interface {
 	LockStoreBootstrap(ctx context.Context) error
 	MarkBillingOrderPaid(ctx context.Context, arg MarkBillingOrderPaidParams) (BillingOrder, error)
 	MarkTransactionRefunded(ctx context.Context, arg MarkTransactionRefundedParams) (Transaction, error)
+	MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error
 	// Transactions (§6.1, §7.7) and invoice counters (§7.3).
 	// ON CONFLICT DO UPDATE takes a row lock for safe concurrent numbering (§7.3).
 	NextInvoiceNumber(ctx context.Context, arg NextInvoiceNumberParams) (int64, error)

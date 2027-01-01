@@ -12,16 +12,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"tunaique-cloud/internal/domain"
 	"tunaique-cloud/internal/repository"
 	"tunaique-cloud/internal/usecase"
 )
 
 type stubAuthUsecase struct {
 	usecase.AuthUsecase
-	registerFn func(ctx context.Context, in usecase.RegisterInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
-	loginFn    func(ctx context.Context, in usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
-	refreshFn  func(ctx context.Context, token string, auth usecase.AuthInput) (*usecase.AuthResult, error)
-	logoutFn   func(ctx context.Context, token string, auth usecase.AuthInput) error
+	registerFn           func(ctx context.Context, in usecase.RegisterInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	loginFn              func(ctx context.Context, in usecase.LoginInput, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	refreshFn            func(ctx context.Context, token string, auth usecase.AuthInput) (*usecase.AuthResult, error)
+	logoutFn             func(ctx context.Context, token string, auth usecase.AuthInput) error
+	forgotPasswordFn     func(ctx context.Context, email, locale string, auth usecase.AuthInput) error
+	verifyEmailFn        func(ctx context.Context, token string, auth usecase.AuthInput) error
+	resendVerificationFn func(ctx context.Context, email, locale string, auth usecase.AuthInput) error
+}
+
+func (s *stubAuthUsecase) VerifyEmail(ctx context.Context, token string, auth usecase.AuthInput) error {
+	return s.verifyEmailFn(ctx, token, auth)
+}
+
+func (s *stubAuthUsecase) ResendVerification(ctx context.Context, email, locale string, auth usecase.AuthInput) error {
+	return s.resendVerificationFn(ctx, email, locale, auth)
+}
+
+func (s *stubAuthUsecase) ForgotPassword(ctx context.Context, email, locale string, auth usecase.AuthInput) error {
+	return s.forgotPasswordFn(ctx, email, locale, auth)
 }
 
 func (s *stubAuthUsecase) Register(ctx context.Context, in usecase.RegisterInput, auth usecase.AuthInput) (*usecase.AuthResult, error) {
@@ -232,5 +248,111 @@ func TestAuthHandlerCookiesAndCSRF(t *testing.T) {
 		require.Equal(t, http.StatusCreated, w.Code)
 		assert.Equal(t, "", got.Store.Name)
 		assert.Equal(t, "budi", got.Owner.Username)
+	})
+}
+
+func TestAuthHandlerForgotPassword(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("rejects unsupported locale", func(t *testing.T) {
+		h := NewAuthHandler(&stubAuthUsecase{}, nil, 24*time.Hour, false)
+		r := gin.New()
+		r.POST("/api/v1/auth/forgot-password", h.ForgotPassword)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/forgot-password",
+			bytes.NewBufferString(`{"email":"owner@toko.id","locale":"fr"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+	})
+
+	t.Run("returns localised 202 for en locale", func(t *testing.T) {
+		var gotLocale string
+		h := NewAuthHandler(&stubAuthUsecase{
+			forgotPasswordFn: func(_ context.Context, _, locale string, _ usecase.AuthInput) error {
+				gotLocale = locale
+				return nil
+			},
+		}, nil, 24*time.Hour, false)
+		r := gin.New()
+		r.POST("/api/v1/auth/forgot-password", h.ForgotPassword)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/forgot-password",
+			bytes.NewBufferString(`{"email":"owner@toko.id","locale":"en"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusAccepted, w.Code)
+		assert.Equal(t, "en", gotLocale)
+		assert.Contains(t, w.Body.String(), "reset link has been sent")
+	})
+
+	t.Run("returns 501 when mailer is not configured", func(t *testing.T) {
+		h := NewAuthHandler(&stubAuthUsecase{
+			forgotPasswordFn: func(_ context.Context, _, _ string, _ usecase.AuthInput) error {
+				return domain.ErrNotImplemented
+			},
+		}, nil, 24*time.Hour, false)
+		r := gin.New()
+		r.POST("/api/v1/auth/forgot-password", h.ForgotPassword)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/forgot-password",
+			bytes.NewBufferString(`{"email":"owner@toko.id"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotImplemented, w.Code)
+	})
+}
+
+func TestAuthHandlerEmailVerification(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("verify-email accepts valid token", func(t *testing.T) {
+		var got string
+		h := NewAuthHandler(&stubAuthUsecase{
+			verifyEmailFn: func(_ context.Context, token string, _ usecase.AuthInput) error {
+				got = token
+				return nil
+			},
+		}, nil, 24*time.Hour, false)
+		r := gin.New()
+		r.POST("/api/v1/auth/verify-email", h.VerifyEmail)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/verify-email",
+			bytes.NewBufferString(`{"token":"tok-123"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "tok-123", got)
+	})
+
+	t.Run("resend-verification accepts username handle", func(t *testing.T) {
+		var gotHandle, gotLocale string
+		h := NewAuthHandler(&stubAuthUsecase{
+			resendVerificationFn: func(_ context.Context, email, locale string, _ usecase.AuthInput) error {
+				gotHandle = email
+				gotLocale = locale
+				return nil
+			},
+		}, nil, 24*time.Hour, false)
+		r := gin.New()
+		r.POST("/api/v1/auth/resend-verification", h.ResendVerification)
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/resend-verification",
+			bytes.NewBufferString(`{"email":"budisantoso","locale":"en"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusAccepted, w.Code)
+		assert.Equal(t, "budisantoso", gotHandle)
+		assert.Equal(t, "en", gotLocale)
 	})
 }

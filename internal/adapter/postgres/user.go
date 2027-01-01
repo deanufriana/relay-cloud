@@ -17,15 +17,16 @@ var _ repository.UserRepo = (*userRepo)(nil)
 
 func (r *userRepo) Create(ctx context.Context, u domain.User) (domain.User, error) {
 	row, err := r.q.CreateUser(ctx, dbgen.CreateUserParams{
-		ID:           toUUID(u.ID),
-		Username:     u.Username,
-		Email:        u.Email,
-		FullName:     u.FullName,
-		PasswordHash: u.PasswordHash,
-		Phone:        u.Phone,
-		AvatarUrl:    u.AvatarURL,
-		IsSuperAdmin: u.IsSuperAdmin,
-		Status:       u.Status,
+		ID:              toUUID(u.ID),
+		Username:        u.Username,
+		Email:           u.Email,
+		FullName:        u.FullName,
+		PasswordHash:    u.PasswordHash,
+		Phone:           u.Phone,
+		AvatarUrl:       u.AvatarURL,
+		IsSuperAdmin:    u.IsSuperAdmin,
+		Status:          u.Status,
+		EmailVerifiedAt: tsOrNil(u.EmailVerifiedAt),
 	})
 	if err != nil {
 		return domain.User{}, toDBErr(err)
@@ -95,6 +96,10 @@ func (r *userRepo) SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin
 		UserID:       toUUID(id),
 		IsSuperAdmin: isSuperAdmin,
 	}))
+}
+
+func (r *userRepo) MarkEmailVerified(ctx context.Context, id uuid.UUID) error {
+	return toDBErr(r.q.MarkUserEmailVerified(ctx, toUUID(id)))
 }
 
 func (r *userRepo) TouchLastLogin(ctx context.Context, id uuid.UUID) error {

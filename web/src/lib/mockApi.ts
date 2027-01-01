@@ -1099,6 +1099,74 @@ export async function handleMockRequest<T>(
     return undefined as T;
   }
 
+  if (method === "POST" && pathOnly === "/auth/forgot-password") {
+    const lang = body.locale === "en" ? "en" : "id";
+    const prefix = lang === "en" ? "/en" : "";
+    return {
+      message:
+        lang === "en"
+          ? "If the email is registered, a reset link has been sent."
+          : "Jika email terdaftar, tautan reset telah dikirim.",
+      resetLink: `${prefix}/reset-password?token=mock-reset-token`,
+    } as T;
+  }
+
+  if (method === "POST" && pathOnly === "/auth/verify-email") {
+    const token = String(body.token ?? "").trim();
+    if (!token) {
+      throw new ApiError(
+        401,
+        {
+          title: "Invalid token",
+          detail: "Verification token is required.",
+          code: "UNAUTHORIZED",
+        },
+        "Verification token is required.",
+      );
+    }
+    return { message: "Email berhasil diverifikasi." } as T;
+  }
+
+  if (method === "POST" && pathOnly === "/auth/resend-verification") {
+    const lang = body.locale === "en" ? "en" : "id";
+    const prefix = lang === "en" ? "/en" : "";
+    return {
+      message:
+        lang === "en"
+          ? "If the email is registered and unverified, a verification link has been sent."
+          : "Jika email terdaftar dan belum diverifikasi, tautan verifikasi telah dikirim.",
+      verifyLink: `${prefix}/verify-email?token=mock-verify-token`,
+    } as T;
+  }
+
+  if (method === "POST" && pathOnly === "/auth/reset-password") {
+    const token = String(body.token ?? "").trim();
+    const newPassword = String(body.newPassword ?? "");
+    if (!token) {
+      throw new ApiError(
+        401,
+        {
+          title: "Invalid token",
+          detail: "Reset token is required.",
+          code: "UNAUTHORIZED",
+        },
+        "Reset token is required.",
+      );
+    }
+    if (newPassword.length < 8) {
+      throw new ApiError(
+        422,
+        {
+          title: "Validation failed",
+          detail: "Password must be at least 8 characters.",
+          code: "VALIDATION_FAILED",
+        },
+        "Password must be at least 8 characters.",
+      );
+    }
+    return { message: "Password berhasil diperbarui." } as T;
+  }
+
   if (method === "GET" && pathOnly === "/auth/me") {
     const isOps = options.tokenOverride === "mock-superadmin-token";
     const isKasir = options.tokenOverride === "mock-kasir-token";

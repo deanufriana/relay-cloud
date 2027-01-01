@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"uuid"
 
 	"tunaique-cloud/internal/domain"
@@ -116,8 +117,10 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 	if err := validation.ValidateUsername(in.Username); err != nil {
 		fields = append(fields, domain.FieldError{Field: "username", Message: err.Error()})
 	}
-	if err := validation.ValidateEmail(in.Email); err != nil {
-		fields = append(fields, domain.FieldError{Field: "email", Message: err.Error()})
+	if strings.TrimSpace(in.Email) != "" {
+		if err := validation.ValidateEmail(in.Email); err != nil {
+			fields = append(fields, domain.FieldError{Field: "email", Message: err.Error()})
+		}
 	}
 	if strings.TrimSpace(in.FullName) == "" {
 		fields = append(fields, domain.FieldError{Field: "fullName", Message: "is required"})
@@ -152,14 +155,16 @@ func (s *userService) Create(ctx context.Context, actor domain.Actor, in CreateU
 		return domain.MemberUser{}, err
 	}
 
+	now := time.Now().UTC()
 	user, err := s.repos.User.Create(ctx, domain.User{
-		ID:           uuid.NewV7(),
-		Username:     strings.ToLower(strings.TrimSpace(in.Username)),
-		Email:        strings.ToLower(strings.TrimSpace(in.Email)),
-		FullName:     strings.TrimSpace(in.FullName),
-		PasswordHash: hash,
-		Phone:        strings.TrimSpace(in.Phone),
-		Status:       status,
+		ID:              uuid.NewV7(),
+		Username:        strings.ToLower(strings.TrimSpace(in.Username)),
+		Email:           strings.ToLower(strings.TrimSpace(in.Email)),
+		FullName:        strings.TrimSpace(in.FullName),
+		PasswordHash:    hash,
+		Phone:           strings.TrimSpace(in.Phone),
+		Status:          status,
+		EmailVerifiedAt: &now,
 	})
 	if err != nil {
 		return domain.MemberUser{}, err

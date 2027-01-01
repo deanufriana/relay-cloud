@@ -103,7 +103,7 @@ async function createStaff() {
       body: {
         fullName: form.fullName.trim(),
         username: form.username.trim(),
-        email: form.email.trim(),
+        email: form.email.trim() || undefined,
         password: form.password,
         phone: form.phone.trim() || undefined,
         role: form.role,
@@ -377,7 +377,6 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
               :id="id"
               v-model="form.email"
               type="email"
-              required
               :placeholder="t('owner.staff.add.emailPlaceholder')"
             />
           </Field>

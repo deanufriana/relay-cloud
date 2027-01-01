@@ -467,18 +467,19 @@ type Unit struct {
 }
 
 type User struct {
-	ID           pgtype.UUID
-	Username     string
-	Email        string
-	FullName     string
-	PasswordHash string
-	GoogleSub    pgtype.Text
-	Phone        string
-	AvatarUrl    string
-	IsSuperAdmin bool
-	Status       string
-	LastLoginAt  pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
+	ID              pgtype.UUID
+	Username        string
+	Email           string
+	FullName        string
+	PasswordHash    string
+	GoogleSub       pgtype.Text
+	Phone           string
+	AvatarUrl       string
+	IsSuperAdmin    bool
+	Status          string
+	LastLoginAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
+	EmailVerifiedAt pgtype.Timestamptz
 }

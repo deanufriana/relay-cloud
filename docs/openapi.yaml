@@ -409,15 +409,11 @@ paths:
       tags: [Auth]
       summary: Request a password reset.
       description: |
-        **Not implemented in v1.** There is no mail transport in the mandated stack (§3),
-        so a reset token has nowhere to go. This answers `501` rather than a cheerful `202`,
-        because telling a locked-out cashier that a mail is on its way is worse than saying
-        nothing is.
-
-        Recovery until SMTP exists: `POST /auth/dev/reset-link` outside production, or an
-        admin resetting a member's password.
+        Sends a localized (`id` or `en`) password reset link via Resend when `RESEND_API_KEY`
+        is configured. Always answers `202` for valid requests to prevent account enumeration.
+        Returns `501` when no mail transport is configured.
       security: []
-      x-implementation: not-implemented
+      x-implementation: done
       requestBody:
         required: true
         content:
@@ -425,6 +421,14 @@ paths:
             schema:
               $ref: "#/components/schemas/ForgotPasswordRequest"
       responses:
+        "202":
+          description: Reset link queued if the email is registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "501":
           description: No mail transport is configured.
           content:
@@ -456,6 +460,62 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify a user's email address.
+      description: Consumes a signed verification token sent via email.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "200":
+          description: Email verified.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Resend an email verification link.
+      description: |
+        Sends a localised (`id` or `en`) verification link via Resend when `RESEND_API_KEY`
+        is configured. Returns `202` silently for unknown, verified, or throttled emails.
+      security: []
+      x-implementation: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendVerificationRequest"
+      responses:
+        "202":
+          description: Verification link queued if applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: No mail transport is configured.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 
   /auth/change-password:
     post:
@@ -3864,6 +3924,7 @@ components:
       required: [email]
       properties:
         email: { type: string, format: email }
+        locale: { type: string, enum: [id, en], default: id }
 
     ResetPasswordRequest:
       type: object
@@ -3871,6 +3932,19 @@ components:
       properties:
         token: { type: string }
         newPassword: { type: string, minLength: 8, maxLength: 72 }
+
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string }
+        locale: { type: string, enum: [id, en], default: id }
 
     ChangePasswordRequest:
       type: object
@@ -3962,7 +4036,7 @@ components:
 
     CreateUserRequest:
       type: object
-      required: [username, email, fullName, password]
+      required: [username, fullName, password]
       properties:
         username: { type: string }
         email: { type: string, format: email }

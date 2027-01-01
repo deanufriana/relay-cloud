@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Building2, Loader2, Lock, Store, User } from "@lucide/vue";
+import { localizePath, type AppLocale } from "@/i18n";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton.vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
@@ -11,7 +12,7 @@ import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import { useAuthStore } from "@/stores/auth";
-import { ApiError, isMockMode } from "@/lib/api";
+import { ApiError, isMockMode, rawRequest } from "@/lib/api";
 
 const props = defineProps<{
   initialHandle?: string;
@@ -22,10 +23,12 @@ const emit = defineEmits<{
   "picker-change": [show: boolean];
 }>();
 
-const { t } = useI18n();
+const { locale, t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
+const activeLocale = computed<AppLocale>(() => (locale.value === "en" ? "en" : "id"));
+const forgotPath = computed(() => localizePath("/forgot-password", activeLocale.value));
 
 const handle = ref(props.initialHandle ?? "");
 const password = ref("");
@@ -33,6 +36,31 @@ const loading = ref(false);
 const error = ref("");
 const showPicker = ref(false);
 const capsLock = ref(false);
+const needsVerify = ref(false);
+const resendLoading = ref(false);
+const resendSuccess = ref("");
+const resendCooldown = ref(0);
+const mockVerifyLink = ref("");
+let resendTimer: number | null = null;
+
+function startResendCooldown(seconds = 60) {
+  resendCooldown.value = seconds;
+  if (resendTimer !== null) window.clearInterval(resendTimer);
+  resendTimer = window.setInterval(() => {
+    resendCooldown.value = Math.max(0, resendCooldown.value - 1);
+    if (resendCooldown.value <= 0 && resendTimer !== null) {
+      window.clearInterval(resendTimer);
+      resendTimer = null;
+    }
+  }, 1000);
+}
+
+onUnmounted(() => {
+  if (resendTimer !== null) {
+    window.clearInterval(resendTimer);
+    resendTimer = null;
+  }
+});
 
 watch(
   () => props.initialHandle,
@@ -87,18 +115,51 @@ async function finishLogin() {
 
 async function onSubmit() {
   error.value = "";
+  needsVerify.value = false;
+  resendSuccess.value = "";
+  mockVerifyLink.value = "";
   loading.value = true;
   try {
     await auth.login(handle.value.trim(), password.value);
     await finishLogin();
   } catch (err) {
     if (err instanceof ApiError) {
-      error.value = err.message;
+      if (err.code === "EMAIL_NOT_VERIFIED") {
+        needsVerify.value = true;
+        startResendCooldown();
+      } else {
+        error.value = err.message;
+      }
     } else {
       error.value = t("auth.login.errorGeneric");
     }
   } finally {
     loading.value = false;
+  }
+}
+
+async function onResendVerification() {
+  if (resendCooldown.value > 0 || resendLoading.value) return;
+  resendLoading.value = true;
+  resendSuccess.value = "";
+  mockVerifyLink.value = "";
+  try {
+    const res = await rawRequest<{ message?: string; verifyLink?: string }>(
+      "/auth/resend-verification",
+      {
+        method: "POST",
+        body: { email: handle.value.trim(), locale: activeLocale.value },
+      },
+    );
+    resendSuccess.value = res?.message || t("auth.verify.resendSent");
+    if (isMockMode && res?.verifyLink) {
+      mockVerifyLink.value = res.verifyLink;
+    }
+    startResendCooldown();
+  } catch (err) {
+    error.value = err instanceof ApiError ? err.message : t("auth.login.errorGeneric");
+  } finally {
+    resendLoading.value = false;
   }
 }
 
@@ -192,6 +253,42 @@ function fillMock(email: string) {
         {{ error }}
       </Alert>
 
+      <div v-if="needsVerify" class="flex flex-col gap-2">
+        <Alert variant="warning">
+          {{ t("auth.verify.notVerifiedNotice") }}
+        </Alert>
+        <Alert v-if="resendSuccess" variant="info">
+          {{ resendSuccess }}
+        </Alert>
+        <div
+          v-if="isMockMode && mockVerifyLink"
+          class="flex flex-col gap-1 rounded-sm border border-dashed border-border bg-muted/40 p-2.5 text-xs text-muted-foreground"
+        >
+          <p class="font-semibold text-foreground">{{ t("auth.verify.mockLinkTitle") }}</p>
+          <RouterLink
+            :to="mockVerifyLink"
+            class="break-all font-mono text-primary underline-offset-4 hover:underline"
+          >
+            {{ mockVerifyLink }}
+          </RouterLink>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          :disabled="resendLoading || resendCooldown > 0"
+          @click="onResendVerification"
+        >
+          <Loader2 v-if="resendLoading" class="size-3.5 animate-spin" aria-hidden="true" />
+          <template v-if="resendCooldown > 0">
+            {{ t("auth.verify.resendCooldown", { seconds: resendCooldown }) }}
+          </template>
+          <template v-else>
+            {{ t("auth.verify.resendCta") }}
+          </template>
+        </Button>
+      </div>
+
       <Field v-slot="{ id }" :label="t('auth.login.handleLabel')">
         <Input
           :id="id"
@@ -225,10 +322,19 @@ function fillMock(email: string) {
             </template>
           </PasswordInput>
         </template>
-        <template v-if="capsLock" #hint>
-          <p class="text-xs font-medium text-amber-600 dark:text-amber-400">
-            {{ t("auth.login.capsLockOn") }}
-          </p>
+        <template #hint>
+          <div class="flex items-center justify-between gap-2">
+            <p v-if="capsLock" class="text-xs font-medium text-amber-600 dark:text-amber-400">
+              {{ t("auth.login.capsLockOn") }}
+            </p>
+            <span v-else />
+            <RouterLink
+              :to="forgotPath"
+              class="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {{ t("auth.forgot.link") }}
+            </RouterLink>
+          </div>
         </template>
       </Field>
 

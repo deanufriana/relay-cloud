@@ -1,7 +1,7 @@
 -- name: CreateUser :one
 INSERT INTO users (
-  id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+  id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, email_verified_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: GetUserByID :one
@@ -12,7 +12,7 @@ WHERE id = $1 AND deleted_at IS NULL;
 -- dummy compare when the row is absent and avoid a timing leak (§9.1).
 -- name: GetUserByLogin :one
 SELECT * FROM users
-WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND deleted_at IS NULL;
+WHERE (lower(username) = lower($1) OR (email <> '' AND lower(email) = lower($1))) AND deleted_at IS NULL;
 
 -- name: GetUserByGoogleSub :one
 SELECT * FROM users
@@ -36,6 +36,11 @@ UPDATE users SET
   updated_at    = now()
 WHERE id = sqlc.arg('user_id') AND deleted_at IS NULL
 RETURNING *;
+
+-- name: MarkUserEmailVerified :exec
+UPDATE users
+SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: TouchLastLogin :exec
 UPDATE users SET last_login_at = now() WHERE id = $1;

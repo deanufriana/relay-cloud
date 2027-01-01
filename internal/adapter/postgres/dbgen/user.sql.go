@@ -63,21 +63,22 @@ func (q *Queries) CountUsersByStore(ctx context.Context, arg CountUsersByStorePa
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-  id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
+  id, username, email, full_name, password_hash, phone, avatar_url, is_super_admin, status, email_verified_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, email_verified_at
 `
 
 type CreateUserParams struct {
-	ID           pgtype.UUID
-	Username     string
-	Email        string
-	FullName     string
-	PasswordHash string
-	Phone        string
-	AvatarUrl    string
-	IsSuperAdmin bool
-	Status       string
+	ID              pgtype.UUID
+	Username        string
+	Email           string
+	FullName        string
+	PasswordHash    string
+	Phone           string
+	AvatarUrl       string
+	IsSuperAdmin    bool
+	Status          string
+	EmailVerifiedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -91,6 +92,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.AvatarUrl,
 		arg.IsSuperAdmin,
 		arg.Status,
+		arg.EmailVerifiedAt,
 	)
 	var i User
 	err := row.Scan(
@@ -108,12 +110,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getUserByGoogleSub = `-- name: GetUserByGoogleSub :one
-SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, email_verified_at FROM users
 WHERE google_sub = $1 AND deleted_at IS NULL
 `
 
@@ -135,12 +138,13 @@ func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub pgtype.Text)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, email_verified_at FROM users
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -162,13 +166,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at FROM users
-WHERE (lower(username) = lower($1) OR lower(email) = lower($1)) AND deleted_at IS NULL
+SELECT id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, email_verified_at FROM users
+WHERE (lower(username) = lower($1) OR (email <> '' AND lower(email) = lower($1))) AND deleted_at IS NULL
 `
 
 // Login accepts either handle (§5.4). Always returns the hash so the caller can run a
@@ -191,6 +196,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }
@@ -297,6 +303,17 @@ func (q *Queries) ListUsersByStore(ctx context.Context, arg ListUsersByStorePara
 	return items, nil
 }
 
+const markUserEmailVerified = `-- name: MarkUserEmailVerified :exec
+UPDATE users
+SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) MarkUserEmailVerified(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markUserEmailVerified, id)
+	return err
+}
+
 const setUserSuperAdmin = `-- name: SetUserSuperAdmin :exec
 UPDATE users SET is_super_admin = $1::boolean, updated_at = now()
 WHERE id = $2::uuid AND deleted_at IS NULL
@@ -344,7 +361,7 @@ UPDATE users SET
   password_hash = COALESCE($7, password_hash),
   updated_at    = now()
 WHERE id = $8 AND deleted_at IS NULL
-RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at
+RETURNING id, username, email, full_name, password_hash, google_sub, phone, avatar_url, is_super_admin, status, last_login_at, created_at, updated_at, deleted_at, email_verified_at
 `
 
 type UpdateUserParams struct {
@@ -385,6 +402,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.EmailVerifiedAt,
 	)
 	return i, err
 }

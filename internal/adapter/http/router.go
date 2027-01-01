@@ -91,6 +91,7 @@ func New(d Deps) *gin.Engine {
 	r.Use(httpx.MetricsMiddleware(d.MetricsR))
 
 	loginLimiter := httpx.NewRateLimiter(d.Config.Auth.LoginRateLimit, d.Config.Auth.LoginRateWindow)
+	forgotLimiter := httpx.NewRateLimiter(3, time.Minute)
 	refreshLimiter := httpx.NewRateLimiter(60, time.Minute)
 	userLimiter := httpx.NewRateLimiter(d.Config.Auth.CheckoutRateLimit, d.Config.Auth.RateWindow)
 
@@ -199,9 +200,14 @@ func New(d Deps) *gin.Engine {
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.GoogleLogin)
 	authGroup.POST("/refresh", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(refreshLimiter, middleware.IPKey), hs.auth.Refresh)
-	authGroup.POST("/forgot-password", maxBodyMiddleware(maxBody), hs.auth.ForgotPassword)
+	authGroup.POST("/forgot-password", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(forgotLimiter, middleware.IPKey), hs.auth.ForgotPassword)
 	authGroup.POST("/reset-password", maxBodyMiddleware(maxBody),
 		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.ResetPassword)
+	authGroup.POST("/verify-email", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(loginLimiter, middleware.IPKey), hs.auth.VerifyEmail)
+	authGroup.POST("/resend-verification", maxBodyMiddleware(maxBody),
+		middleware.RateLimit(forgotLimiter, middleware.IPKey), hs.auth.ResendVerification)
 
 	authed := v1.Group("", auth, middleware.RateLimit(userLimiter, middleware.UserKey))
 	authed.POST("/auth/logout", maxBodyMiddleware(maxBody), hs.auth.Logout)

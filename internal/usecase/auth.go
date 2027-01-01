@@ -14,6 +14,7 @@ import (
 	"tunaique-cloud/internal/pkg/invoice"
 	"tunaique-cloud/internal/pkg/money"
 	"tunaique-cloud/internal/pkg/validation"
+	"tunaique-cloud/internal/platform/httpx"
 	"tunaique-cloud/internal/repository"
 )
 
@@ -110,11 +111,20 @@ type MembershipDTO struct {
 	InvoiceFormat string      `json:"invoiceFormat"`
 }
 
+// Mailer sends transactional emails (implemented by internal/platform/email).
+type Mailer interface {
+	SendPasswordReset(ctx context.Context, to, fullName, resetURL, locale string, ttl time.Duration) error
+	SendEmailVerification(ctx context.Context, to, fullName, verifyURL, locale string, ttl time.Duration) error
+}
+
 type AuthConfig struct {
 	AllowRegistration     bool
 	AllowWhenNoStores     bool
 	RefreshTTL            time.Duration
+	ResetTTL              time.Duration
 	CredentialTTL         time.Duration
+	AppPublicURL          string
+	Mailer                Mailer
 	GoogleClientID        string
 	GoogleDesktopClientID string
 	GoogleAndroidClientID string
@@ -132,26 +142,32 @@ type AuthUsecase interface {
 	Refresh(ctx context.Context, refreshToken string, auth AuthInput) (*AuthResult, error)
 	Logout(ctx context.Context, refreshToken string, auth AuthInput) error
 	Me(ctx context.Context, userID uuid.UUID) (*MeResult, error)
-	ForgotPassword(ctx context.Context, email string, auth AuthInput) error
+	ForgotPassword(ctx context.Context, email, locale string, auth AuthInput) error
 	ResetPassword(ctx context.Context, token, newPassword string, auth AuthInput) error
+	VerifyEmail(ctx context.Context, token string, auth AuthInput) error
+	ResendVerification(ctx context.Context, email, locale string, auth AuthInput) error
 	ChangePassword(ctx context.Context, userID uuid.UUID, current, next string, auth AuthInput) error
 	Authenticate(ctx context.Context, accessToken string) (*Claims, error)
 	IssueResetLink(ctx context.Context, email string) (string, error)
 }
 
 type authService struct {
-	repos  repository.Repository
-	txm    repository.TxManager
-	tokens *TokenIssuer
-	cfg    AuthConfig
+	repos         repository.Repository
+	txm           repository.TxManager
+	tokens        *TokenIssuer
+	cfg           AuthConfig
+	forgotLimiter *httpx.RateLimiter
+	verifyLimiter *httpx.RateLimiter
 }
 
 func NewAuthService(repos repository.Repository, txm repository.TxManager, tokens *TokenIssuer, cfg AuthConfig) *authService {
 	return &authService{
-		repos:  repos,
-		txm:    txm,
-		tokens: tokens,
-		cfg:    cfg,
+		repos:         repos,
+		txm:           txm,
+		tokens:        tokens,
+		cfg:           cfg,
+		forgotLimiter: httpx.NewRateLimiter(1, time.Minute),
+		verifyLimiter: httpx.NewRateLimiter(1, time.Minute),
 	}
 }
 
@@ -218,8 +234,23 @@ func (s *authService) Register(ctx context.Context, in RegisterInput, auth AuthI
 		PasswordHash: hash,
 		Status:       "active",
 	}
+	if s.cfg.Mailer == nil {
+		now := time.Now().UTC()
+		owner.EmailVerifiedAt = &now
+	}
 	if err := s.provisionStoreAndOwner(ctx, store, owner, auth); err != nil {
 		return nil, err
+	}
+	if s.cfg.Mailer != nil {
+		s.sendVerificationEmail(ctx, owner, "id", auth)
+		return &AuthResult{
+			User: authUserFrom(owner),
+			Stores: []AuthStore{{
+				ID: store.ID, Name: store.Name, Role: domain.RoleOwner,
+				Timezone: store.Timezone, Currency: store.Currency,
+			}},
+			NextStep: NextStepOpenConsole,
+		}, nil
 	}
 
 	return s.issue(ctx, userID, auth)
@@ -286,6 +317,9 @@ func (s *authService) provisionStoreAndOwner(ctx context.Context, store domain.S
 
 func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) (*AuthResult, error) {
 	handle := normaliseHandle(in.Handle)
+	if handle == "" {
+		return nil, domain.ErrInvalidCredentials
+	}
 	user, err := s.repos.User.GetByLogin(ctx, handle)
 	if err != nil {
 		if !errors.Is(err, domain.ErrNotFound) {
@@ -308,6 +342,10 @@ func (s *authService) Login(ctx context.Context, in LoginInput, auth AuthInput) 
 	}
 	if !user.Active() {
 		return nil, domain.ErrInvalidCredentials
+	}
+	if s.cfg.Mailer != nil && strings.TrimSpace(user.Email) != "" && !user.EmailVerified() {
+		s.sendVerificationEmail(ctx, user, "id", auth)
+		return nil, domain.ErrEmailNotVerified
 	}
 
 	if in.DeviceID != nil {
@@ -345,6 +383,9 @@ func (s *authService) Refresh(ctx context.Context, refreshToken string, auth Aut
 		}
 		if !user.Active() {
 			return domain.ErrUnauthenticated
+		}
+		if s.cfg.Mailer != nil && strings.TrimSpace(user.Email) != "" && !user.EmailVerified() {
+			return domain.ErrEmailNotVerified
 		}
 		if err := repos.Token.RevokeRefreshToken(ctx, stored.ID); err != nil {
 			if errors.Is(err, domain.ErrNotFound) {

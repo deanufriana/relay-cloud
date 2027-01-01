@@ -32,6 +32,14 @@ type Config struct {
 	Licence  Licence
 	Midtrans Midtrans
 	Billing  Billing
+	Email    Email
+}
+
+// Email configures transactional email delivery via Resend.
+type Email struct {
+	ResendAPIKey string `env:"RESEND_API_KEY"`
+	From         string `env:"EMAIL_FROM" envDefault:"Tunaique <onboarding@resend.dev>"`
+	AppPublicURL string `env:"APP_PUBLIC_URL" envDefault:"http://localhost:5173"`
 }
 
 // Billing configures server-side IDR progressive subscription pricing and global payment toggle.
@@ -229,6 +237,9 @@ func (c *Config) Validate() error {
 		problems = append(problems, "STORAGE_DRIVER must be local")
 	}
 	c.Storage.MediaSigningKey = cmp.Or(c.Storage.MediaSigningKey, c.Auth.JWTSecret)
+	c.Email.ResendAPIKey = strings.TrimSpace(c.Email.ResendAPIKey)
+	c.Email.From = strings.TrimSpace(c.Email.From)
+	c.Email.AppPublicURL = strings.TrimRight(strings.TrimSpace(c.Email.AppPublicURL), "/")
 	c.Midtrans.SignatureKey = cmp.Or(strings.TrimSpace(c.Midtrans.SignatureKey), strings.TrimSpace(c.Midtrans.ServerKey))
 	if c.Billing.BaseMonthlyIDR <= 0 ||
 		c.Billing.Tier2SeatIDR <= 0 ||

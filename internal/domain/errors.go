@@ -11,6 +11,7 @@ import (
 var (
 	ErrUnauthenticated        = errors.New("unauthenticated")
 	ErrInvalidCredentials     = errors.New("invalid credentials") // vague to avoid user enumeration
+	ErrEmailNotVerified       = errors.New("email not verified")
 	ErrForbidden              = errors.New("forbidden")
 	ErrStoreAccessDenied      = errors.New("store access denied")
 	ErrNotFound               = errors.New("not found") // also used for cross-tenant (§8.3)

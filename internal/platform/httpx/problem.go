@@ -95,6 +95,8 @@ func statusFor(err error) (status int, code, title string) {
 		return http.StatusUnauthorized, CodeUnauthenticated, "Unauthenticated"
 	case errors.Is(err, domain.ErrStoreAccessDenied):
 		return http.StatusForbidden, CodeStoreAccessDenied, "Store access denied"
+	case errors.Is(err, domain.ErrEmailNotVerified):
+		return http.StatusForbidden, "EMAIL_NOT_VERIFIED", "Email not verified"
 	case errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden, CodeForbidden, "Forbidden"
 	case errors.Is(err, domain.ErrSyncBlocked):

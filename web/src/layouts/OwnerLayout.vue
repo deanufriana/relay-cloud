@@ -304,7 +304,7 @@ async function onLogout() {
       class="hidden lg:flex sticky top-0 h-screen w-60 shrink-0 flex-col border-r border-border bg-card"
     >
       <div class="flex h-14 items-center px-5 border-b border-border">
-        <RouterLink to="/app/overview">
+        <RouterLink to="/app/overview" class="inline-flex items-center">
           <BrandLogo />
         </RouterLink>
       </div>

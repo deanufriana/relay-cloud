@@ -74,22 +74,24 @@ func (a Actor) Audit() (userID *uuid.UUID, storeID *uuid.UUID) {
 
 // User is a global identity (§5.4). Never copy PasswordHash into DTOs.
 type User struct {
-	ID           uuid.UUID
-	Username     string
-	Email        string
-	FullName     string
-	PasswordHash string
-	GoogleSub    string
-	Phone        string
-	AvatarURL    string
-	IsSuperAdmin bool
-	Status       string
-	LastLoginAt  *time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              uuid.UUID
+	Username        string
+	Email           string
+	FullName        string
+	PasswordHash    string
+	GoogleSub       string
+	Phone           string
+	AvatarURL       string
+	IsSuperAdmin    bool
+	Status          string
+	EmailVerifiedAt *time.Time
+	LastLoginAt     *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
-func (u User) Active() bool { return u.Status == "active" }
+func (u User) Active() bool        { return u.Status == "active" }
+func (u User) EmailVerified() bool { return u.EmailVerifiedAt != nil }
 
 // Store is the tenant root (§5.4). Tax, rounding, and invoice formatting live here for checkout.
 type Store struct {

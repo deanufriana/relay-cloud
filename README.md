@@ -194,7 +194,7 @@ Agreed before implementation, and each one is visible in the code:
 | 18 | §9.7 offers `format=json\|html\|pdf` on the receipt | json and html served; pdf returns `501 NOT_IMPLEMENTED` | §3 defers server-side PDF to v1.1; returning a 200 with a broken file would be worse than saying so |
 | 19 | §6.1 step 8 rounds the total and re-derives tax from it | tax is exact; the round-down is an explicit `rounding_discount` line | re-deriving tax means the tax figure is fitted to the total, which distorts it (a 60-rupiah sale charged 100 turned 7 rupiah of tax into 40). Modelling rounding as a discount leaves the tax exact and the receipt identity trivial |
 | 20 | §5.4 has `tax_enabled` and `tax_rate` | `tax_rate` only; `0` means no tax | two knobs for one decision is how a store ends up believing tax is off while charging it. Dropped the column in migration `0002` |
-| 21 | §9.1 specifies a forgot-password flow | `501 NOT_IMPLEMENTED` | §3's stack has no SMTP. A cheerful 202 that silently discards the token tells a locked-out cashier a mail is on its way. `auth/dev/reset-link` remains outside production |
+| 21 | §9.1 specifies a forgot-password flow | `202` via Resend (`501` when `RESEND_API_KEY` is unset) | Supports optional `locale` (`id`/`en`). Still answers `501` when no mail transport is configured instead of faking a `202`. `dev/reset-link` remains outside production |
 | 22 | §9.5 requires `note` on `POST /products/:id/stock-adjust` | `note` is optional | keeps quick stock counts and adjustments low-friction; the movement ledger still records who, when, `type`, and `qty_delta` |
 
 Two more PRD gaps worth naming, resolved rather than ignored:

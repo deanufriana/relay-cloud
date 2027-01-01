@@ -75,6 +75,10 @@ services:
       BILLING_TIER2_SEAT_IDR: ${BILLING_TIER2_SEAT_IDR:-59000}
       BILLING_TIER3_SEAT_IDR: ${BILLING_TIER3_SEAT_IDR:-39000}
       BILLING_ANNUAL_MONTHS: ${BILLING_ANNUAL_MONTHS:-10}
+      # Transactional email via Resend (empty RESEND_API_KEY keeps /auth/forgot-password at 501).
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Tunaique <no-reply@example.com>}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://tunaique.app}
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /app/data/media
       # Static desktop-updater tree. Artifacts are published on the host first; the

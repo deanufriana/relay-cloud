@@ -114,6 +114,9 @@ func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth
 				return nil, err
 			}
 			user.GoogleSub = ident.Sub
+			if !user.EmailVerified() {
+				_ = s.repos.User.MarkEmailVerified(ctx, user.ID)
+			}
 			// Populate avatar only if user has none set.
 			if user.AvatarURL == "" && ident.AvatarURL != "" {
 				_, _ = s.repos.User.Update(ctx, user.ID, repository.UserPatch{AvatarURL: &ident.AvatarURL})
@@ -222,15 +225,17 @@ func (s *authService) provisionGoogleUser(ctx context.Context, ident GoogleIdent
 		InvoiceSeqWidth: invoice.DefaultSeqWidth,
 		IsActive:        true,
 	}
+	now := time.Now().UTC()
 	owner := domain.User{
-		ID:           uuid.NewV7(),
-		Username:     username,
-		Email:        email,
-		FullName:     fullName,
-		PasswordHash: hash,
-		AvatarURL:    strings.TrimSpace(ident.AvatarURL),
-		GoogleSub:    ident.Sub,
-		Status:       "active",
+		ID:              uuid.NewV7(),
+		Username:        username,
+		Email:           email,
+		FullName:        fullName,
+		PasswordHash:    hash,
+		AvatarURL:       strings.TrimSpace(ident.AvatarURL),
+		GoogleSub:       ident.Sub,
+		Status:          "active",
+		EmailVerifiedAt: &now,
 	}
 	if err := s.provisionStoreAndOwner(ctx, store, owner, auth); err != nil {
 		return domain.User{}, err

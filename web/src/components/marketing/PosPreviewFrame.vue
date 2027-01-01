@@ -52,6 +52,7 @@ onBeforeUnmount(() => {
 });
 
 function acceptSampleQrOrder() {
+  if (qrAlertAdded.value) return;
   addItem("3");
   addItem("4");
   qrAlertAdded.value = true;
@@ -112,6 +113,7 @@ function decItem(id: string) {
 function clearCart() {
   cart.value = {};
   showReceipt.value = false;
+  qrAlertAdded.value = false;
 }
 
 function simulatePay() {
@@ -166,12 +168,13 @@ function onKeydown(event: KeyboardEvent) {
         <button
           v-if="mode === 'online'"
           type="button"
+          :disabled="qrAlertAdded"
           :aria-label="t('marketing.posPreview.qrAlertAria')"
           :class="[
             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
             qrPulse && 'ring-2 ring-primary/40 animate-pulse',
             qrAlertAdded
-              ? 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              ? 'cursor-default border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
               : 'border-primary/30 bg-primary-soft text-primary hover:bg-primary/15',
           ]"
           @click="acceptSampleQrOrder"

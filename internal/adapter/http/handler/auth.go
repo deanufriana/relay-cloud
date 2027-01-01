@@ -150,7 +150,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 	if outcome.Replayed {
 		c.Header(httpx.HeaderIdemReplayed, "true")
-	} else {
+	} else if createdRefresh != "" {
 		h.setAuthCookies(c, createdRefresh)
 	}
 	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
@@ -296,7 +296,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	httpx.OK(c, res)
 }
 
-// ForgotPassword returns 501 because v1 has no mail transport.
+// ForgotPassword sends a password reset email when Resend is configured, or returns 501 otherwise.
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -305,13 +305,15 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		httpx.Fail(c, bindError(err))
 		return
 	}
-	if err := h.auth.ForgotPassword(ctx, in.Email, authInput(c)); err != nil {
+	if err := h.auth.ForgotPassword(ctx, in.Email, in.Locale, authInput(c)); err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	c.JSON(202, gin.H{
-		"message": "Jika email terdaftar, tautan reset telah dikirim.",
-	})
+	msg := "Jika email terdaftar, tautan reset telah dikirim."
+	if strings.EqualFold(strings.TrimSpace(in.Locale), "en") {
+		msg = "If the email is registered, a reset link has been sent."
+	}
+	c.JSON(http.StatusAccepted, gin.H{"message": msg})
 }
 
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
@@ -327,6 +329,40 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, gin.H{"message": "Password berhasil diperbarui."})
+}
+
+func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var in dto.VerifyEmailRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	if err := h.auth.VerifyEmail(ctx, in.Token, authInput(c)); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, gin.H{"message": "Email berhasil diverifikasi."})
+}
+
+func (h *AuthHandler) ResendVerification(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	var in dto.ResendVerificationRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		httpx.Fail(c, bindError(err))
+		return
+	}
+	if err := h.auth.ResendVerification(ctx, in.Email, in.Locale, authInput(c)); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	msg := "Jika email terdaftar dan belum diverifikasi, tautan verifikasi telah dikirim."
+	if strings.EqualFold(strings.TrimSpace(in.Locale), "en") {
+		msg = "If the email is registered and unverified, a verification link has been sent."
+	}
+	c.JSON(http.StatusAccepted, gin.H{"message": msg})
 }
 
 func (h *AuthHandler) ChangePassword(c *gin.Context) {

@@ -78,6 +78,10 @@ func newStubGoogleUserRepo() *stubGoogleUserRepo {
 	}
 }
 
+func (r *stubGoogleUserRepo) MarkEmailVerified(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
 func (r *stubGoogleUserRepo) Create(_ context.Context, u domain.User) (domain.User, error) {
 	// Mirror Postgres CreateUser: google_sub is NOT inserted by Create; it requires LinkGoogleSub.
 	stored := u

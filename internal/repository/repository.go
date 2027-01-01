@@ -85,6 +85,7 @@ type UserRepo interface {
 	Update(ctx context.Context, id uuid.UUID, p UserPatch) (domain.User, error)
 	// SetSuperAdmin is separate from UserPatch so tenant updates cannot grant vendor-wide access.
 	SetSuperAdmin(ctx context.Context, id uuid.UUID, isSuperAdmin bool) error
+	MarkEmailVerified(ctx context.Context, id uuid.UUID) error
 	TouchLastLogin(ctx context.Context, id uuid.UUID) error
 	SoftDelete(ctx context.Context, id uuid.UUID) error
 }
