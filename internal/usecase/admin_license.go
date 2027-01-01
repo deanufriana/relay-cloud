@@ -161,6 +161,9 @@ func (s *adminService) ReleaseSeat(
 		if err := repos.Token.RevokeOfflineCredentialsForDevice(ctx, deviceID); err != nil {
 			return err
 		}
+		if err := repos.Token.RevokeRefreshTokensForDevice(ctx, deviceID); err != nil {
+			return err
+		}
 		return s.auditAdminWith(ctx, repos, auth, storeID, "license.seat.release", "device", &deviceID,
 			map[string]any{"device": device.Name, "heldSeat": true},
 			map[string]any{"device": device.Name, "heldSeat": false, "credentialRevoked": true},

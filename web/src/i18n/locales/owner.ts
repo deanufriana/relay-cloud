@@ -718,6 +718,17 @@ export const ownerId = {
       success: "Lisensi telah dicabut.",
       error: "Gagal mencabut lisensi.",
     },
+    releaseSeat: {
+      button: "Lepas",
+      title: "Lepas Terminal",
+      description:
+        'Lepas slot terminal "{name}"? Perangkat ini tidak akan bisa sinkronisasi lagi dan slot lisensi akan langsung tersedia untuk perangkat baru.',
+      cancel: "Batal",
+      processing: "Melepas...",
+      confirm: "Lepas Terminal",
+      success: 'Terminal "{name}" berhasil dilepas.',
+      error: "Gagal melepas terminal.",
+    },
   },
   account: {
     title: "Akun Saya",
@@ -1482,6 +1493,17 @@ export const ownerEn: typeof ownerId = {
       confirm: "Revoke License",
       success: "License has been revoked.",
       error: "Failed to revoke license.",
+    },
+    releaseSeat: {
+      button: "Remove",
+      title: "Remove Terminal",
+      description:
+        'Release the seat for "{name}"? This device will no longer be able to sync, and the license seat will immediately become available for a new device.',
+      cancel: "Cancel",
+      processing: "Removing...",
+      confirm: "Remove Terminal",
+      success: 'Terminal "{name}" has been removed.',
+      error: "Failed to remove terminal.",
     },
   },
   account: {

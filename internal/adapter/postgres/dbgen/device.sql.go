@@ -109,9 +109,13 @@ func (q *Queries) GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams
 }
 
 const listDevices = `-- name: ListDevices :many
-SELECT id, store_id, name, platform, app_version, last_sync_at, sync_blocked, blocked_reason, created_at, updated_at, deleted_at FROM devices
-WHERE store_id = $1 AND deleted_at IS NULL
-ORDER BY name
+SELECT d.id, d.store_id, d.name, d.platform, d.app_version, d.last_sync_at, d.sync_blocked, d.blocked_reason, d.created_at, d.updated_at, d.deleted_at FROM devices d
+WHERE d.store_id = $1 AND d.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM license_seats ls
+    WHERE ls.store_id = d.store_id AND ls.device_id = d.id AND ls.revoked_at IS NOT NULL
+  )
+ORDER BY d.name
 `
 
 func (q *Queries) ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error) {

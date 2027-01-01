@@ -2483,6 +2483,23 @@ export async function handleMockRequest<T>(
     const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
     return { data: tenantDevices[key] ?? [] } as T;
   }
+  const syncReleaseMatch = pathOnly.match(/^\/sync\/devices\/([^/]+)\/release-seat$/);
+  if (method === "POST" && syncReleaseMatch) {
+    const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
+    const [, devId] = syncReleaseMatch;
+    tenantDevices[key] = (tenantDevices[key] ?? []).filter((d) => d.id !== devId);
+    const tenant = tenants.find((t) => t.id === key);
+    if (tenant) {
+      tenant.license.activeSeats = Math.max(0, tenant.license.activeSeats - 1);
+      tenant.license.remainingSeats = Math.max(
+        0,
+        tenant.license.deviceSeats - tenant.license.activeSeats,
+      );
+      tenant.devices.active = tenantDevices[key].length;
+      tenant.devices.registered = tenantDevices[key].length;
+    }
+    return undefined as T;
+  }
   if (method === "GET" && (pathOnly === "/license/status" || pathOnly === "/license/summary")) {
     const key = options.storeId && options.storeId !== "all" ? options.storeId : ownerStores[0].id;
     const tenant = tenants.find((t) => t.id === key) ?? tenants[0];

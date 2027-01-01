@@ -55,6 +55,10 @@ func (r *tokenRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error 
 	return nil
 }
 
+func (r *tokenRepo) RevokeRefreshTokensForDevice(ctx context.Context, deviceID uuid.UUID) error {
+	return toDBErr(r.q.RevokeRefreshTokensForDevice(ctx, toUUID(deviceID)))
+}
+
 func (r *tokenRepo) RevokeOtherRefreshTokens(ctx context.Context, userID uuid.UUID, keep *uuid.UUID) error {
 	return toDBErr(r.q.RevokeOtherRefreshTokens(ctx, dbgen.RevokeOtherRefreshTokensParams{
 		UserID: toUUID(userID),

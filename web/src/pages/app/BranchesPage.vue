@@ -2,7 +2,15 @@
 import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ArrowRight, CreditCard, Laptop, Loader2, Plus, Store as StoreIcon } from "@lucide/vue";
+import {
+  ArrowRight,
+  CreditCard,
+  Laptop,
+  Loader2,
+  Plus,
+  Store as StoreIcon,
+  Trash2,
+} from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
@@ -37,6 +45,10 @@ const billingConfig = ref<BillingConfig | null>(null);
 const loading = ref(false);
 
 const isOwner = computed(() => auth.hasMinRole("owner"));
+const canManageDevices = computed(() => auth.hasMinRole("admin"));
+const releaseTarget = ref<DeviceDTO | null>(null);
+const releaseBusy = ref(false);
+const releaseError = ref("");
 const addOpen = ref(false);
 const addBusy = ref(false);
 const addError = ref("");
@@ -218,6 +230,25 @@ async function submitRenewAll() {
   }
 }
 
+async function confirmReleaseSeat() {
+  const target = releaseTarget.value;
+  if (!target) return;
+  releaseBusy.value = true;
+  releaseError.value = "";
+  const label = target.name || target.deviceName || target.id.slice(0, 8);
+  try {
+    await auth.api(`/sync/devices/${target.id}/release-seat`, { method: "POST" });
+    releaseTarget.value = null;
+    toast.success(t("owner.branches.releaseSeat.success", { name: label }));
+    await loadBranches();
+  } catch (err) {
+    releaseError.value =
+      err instanceof ApiError ? err.message : t("owner.branches.releaseSeat.error");
+  } finally {
+    releaseBusy.value = false;
+  }
+}
+
 async function loadBranches() {
   loading.value = true;
   try {
@@ -372,9 +403,24 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
                     <Laptop class="h-3.5 w-3.5 text-muted-foreground" />
                     {{ d.name || d.deviceName || d.id.slice(0, 8) }}
                   </span>
-                  <span class="font-mono text-muted-foreground">
-                    {{ formatDateTime(d.lastSeenAt ?? d.registeredAt) }}
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-muted-foreground">
+                      {{ formatDateTime(d.lastSeenAt ?? d.registeredAt) }}
+                    </span>
+                    <Button
+                      v-if="canManageDevices"
+                      variant="ghost"
+                      size="sm"
+                      class="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      @click="
+                        releaseError = '';
+                        releaseTarget = d;
+                      "
+                    >
+                      <Trash2 class="h-3.5 w-3.5" />
+                      {{ t("owner.branches.releaseSeat.button") }}
+                    </Button>
+                  </div>
                 </li>
               </ul>
             </div>
@@ -519,6 +565,45 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
             <Loader2 v-if="renewAllBusy" class="size-4 animate-spin" />
             <CreditCard v-else class="size-4" />
             {{ t("owner.branches.renewAll.confirm") }}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+
+    <Dialog
+      :open="releaseTarget !== null"
+      :title="t('owner.branches.releaseSeat.title')"
+      :description="
+        t('owner.branches.releaseSeat.description', {
+          name:
+            releaseTarget?.name || releaseTarget?.deviceName || releaseTarget?.id.slice(0, 8) || '',
+        })
+      "
+      @update:open="
+        (open) => {
+          if (!open && !releaseBusy) releaseTarget = null;
+        }
+      "
+    >
+      <div class="space-y-4">
+        <Alert v-if="releaseError" variant="destructive">{{ releaseError }}</Alert>
+        <div class="flex justify-end gap-2 pt-1">
+          <Button variant="outline" :disabled="releaseBusy" @click="releaseTarget = null">
+            {{ t("owner.branches.releaseSeat.cancel") }}
+          </Button>
+          <Button
+            variant="destructive"
+            :disabled="releaseBusy"
+            class="gap-1.5"
+            @click="confirmReleaseSeat"
+          >
+            <Loader2 v-if="releaseBusy" class="size-4 animate-spin" />
+            <Trash2 v-else class="size-4" />
+            {{
+              releaseBusy
+                ? t("owner.branches.releaseSeat.processing")
+                : t("owner.branches.releaseSeat.confirm")
+            }}
           </Button>
         </div>
       </div>

@@ -3147,6 +3147,21 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DeviceListResponse" }
 
+  /sync/devices/{deviceId}/release-seat:
+    parameters:
+      - name: deviceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Sync]
+      summary: Release a terminal's license seat and revoke its offline and refresh tokens.
+      responses:
+        "204": { description: Seat released. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /sync/devices/{id}/block:
     parameters:
       - name: id

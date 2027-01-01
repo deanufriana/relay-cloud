@@ -67,3 +67,18 @@ func (h *DeviceHandler) List(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, httpx.Envelope[dto.DeviceResponse]{Data: out})
 }
+
+func (h *DeviceHandler) ReleaseSeat(c *gin.Context) {
+	deviceID, err := uuid.Parse(c.Param("deviceId"))
+	if err != nil {
+		httpx.Fail(c, domain.NewValidation("invalid deviceId",
+			domain.FieldError{Field: "deviceId", Message: "must be a uuid"}))
+		return
+	}
+	actor := middleware.MustActor(c)
+	if err := h.devices.ReleaseSeat(c.Request.Context(), actor, deviceID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

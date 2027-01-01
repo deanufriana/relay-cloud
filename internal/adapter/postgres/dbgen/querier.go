@@ -137,6 +137,7 @@ type Querier interface {
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
 	InsertStockMovement(ctx context.Context, arg InsertStockMovementParams) (StockMovement, error)
 	InsertStockMovementsBatch(ctx context.Context, arg InsertStockMovementsBatchParams) error
+	IsSeatRevoked(ctx context.Context, arg IsSeatRevokedParams) (bool, error)
 	// Link a Google subject only if unbound or already bound to the same subject.
 	LinkUserGoogleSub(ctx context.Context, arg LinkUserGoogleSubParams) (int64, error)
 	// Super Admin tenant directory (BR-002). Lateral joins avoid per-row scans; staleness is 7 days.
@@ -234,6 +235,7 @@ type Querier interface {
 	// §9.1 change-password: revoke every other session of the user.
 	RevokeOtherRefreshTokens(ctx context.Context, arg RevokeOtherRefreshTokensParams) error
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (int64, error)
+	RevokeRefreshTokensForDevice(ctx context.Context, deviceID pgtype.UUID) error
 	// §6.6 guard 2 needs a sample of already-issued numbers so a template change can be
 	// checked for shape compatibility before it can produce a duplicate invoice_no.
 	SampleInvoiceNos(ctx context.Context, arg SampleInvoiceNosParams) ([]string, error)

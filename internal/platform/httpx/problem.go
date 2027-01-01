@@ -67,6 +67,7 @@ const (
 	CodeInvalidCredentials    = "INVALID_CREDENTIALS"
 	CodeForbidden             = "FORBIDDEN"
 	CodeStoreAccessDenied     = "STORE_ACCESS_DENIED"
+	CodeSeatExhausted         = "SEAT_EXHAUSTED"
 	CodeNotFound              = "NOT_FOUND"
 	CodeDuplicate             = "DUPLICATE"
 	CodeInsufficientStock     = "INSUFFICIENT_STOCK"
@@ -95,6 +96,8 @@ func statusFor(err error) (status int, code, title string) {
 		return http.StatusUnauthorized, CodeUnauthenticated, "Unauthenticated"
 	case errors.Is(err, domain.ErrStoreAccessDenied):
 		return http.StatusForbidden, CodeStoreAccessDenied, "Store access denied"
+	case errors.Is(err, domain.ErrSeatExhausted):
+		return http.StatusForbidden, CodeSeatExhausted, "Terminal seats full"
 	case errors.Is(err, domain.ErrEmailNotVerified):
 		return http.StatusForbidden, "EMAIL_NOT_VERIFIED", "Email not verified"
 	case errors.Is(err, domain.ErrForbidden):

@@ -33,6 +33,7 @@ type DeviceRegistration struct {
 type DeviceUsecase interface {
 	Register(ctx context.Context, actor domain.Actor, in RegisterDeviceInput) (DeviceRegistration, error)
 	List(ctx context.Context, actor domain.Actor) ([]domain.Device, error)
+	ReleaseSeat(ctx context.Context, actor domain.Actor, deviceID uuid.UUID) error
 }
 
 type DeviceService struct {
@@ -170,4 +171,60 @@ func (s *DeviceService) Register(ctx context.Context, actor domain.Actor, in Reg
 
 func (s *DeviceService) List(ctx context.Context, actor domain.Actor) ([]domain.Device, error) {
 	return s.repos.Device.List(ctx, actor.StoreID)
+}
+
+// ReleaseSeat frees a terminal's license seat and revokes its offline credentials without deleting sales.
+func (s *DeviceService) ReleaseSeat(ctx context.Context, actor domain.Actor, deviceID uuid.UUID) error {
+	var device domain.Device
+	apply := func(ctx context.Context, r repository.Repository) error {
+		var err error
+		device, err = r.Device.Get(ctx, actor.StoreID, deviceID)
+		if err != nil {
+			return err
+		}
+		if r.License != nil {
+			if err := r.License.ReleaseSeat(ctx, actor.StoreID, deviceID); err != nil && !errors.Is(err, domain.ErrNotFound) {
+				return err
+			}
+		}
+		if r.Token != nil {
+			if err := r.Token.RevokeOfflineCredentialsForDevice(ctx, deviceID); err != nil {
+				return err
+			}
+			if err := r.Token.RevokeRefreshTokensForDevice(ctx, deviceID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if s.tx != nil {
+		if err := s.tx.InTx(ctx, apply); err != nil {
+			return err
+		}
+	} else if err := apply(ctx, s.repos); err != nil {
+		return err
+	}
+
+	if s.repos.Audit != nil {
+		after, err := json.Marshal(map[string]any{
+			"device":            device.Name,
+			"heldSeat":          false,
+			"credentialRevoked": true,
+		})
+		if err == nil {
+			storeID := actor.StoreID
+			actorID := actor.UserID
+			entityID := deviceID
+			_ = s.repos.Audit.Create(ctx, repository.AuditEntry{
+				ID:         uuid.NewV7(),
+				StoreID:    &storeID,
+				ActorID:    &actorID,
+				Action:     "license.seat.release",
+				EntityType: "device",
+				EntityID:   &entityID,
+				After:      after,
+			})
+		}
+	}
+	return nil
 }

@@ -140,6 +140,7 @@ var storeScopeDecl = map[string]struct {
 	"NumberBlockRepo.Commit":       {scopeParam, 1, "params are (storeID, id)"},
 	"NumberBlockRepo.ReclaimTail":  {scopeParam, 1, "parameter is the store id"},
 	"LicenseRepo.GetSeat":          {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
+	"LicenseRepo.IsSeatRevoked":    {scopeNone, 0, "a licence belongs to exactly one store; the caller already scoped it"},
 	"LicenseRepo.UpsertSeat":       {scopeParam, 2, "params are (licenseID, storeID, deviceID): store is the tenant"},
 	"LicenseRepo.CreateKey":        {scopeNone, 0, "a key is global; it is not owned by a store until it is redeemed"},
 	"LicenseRepo.GetKeyByHash":     {scopeNone, 0, "a key is global; the hash identifies it, not a store"},

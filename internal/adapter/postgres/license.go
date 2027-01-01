@@ -90,6 +90,16 @@ func (r *licenseRepo) GetSeat(
 	return licenseSeatFrom(row), nil
 }
 
+func (r *licenseRepo) IsSeatRevoked(
+	ctx context.Context, licenseID, deviceID uuid.UUID,
+) (bool, error) {
+	revoked, err := r.q.IsSeatRevoked(ctx, dbgen.IsSeatRevokedParams{
+		LicenseID: toUUID(licenseID),
+		DeviceID:  toUUID(deviceID),
+	})
+	return revoked, toDBErr(err)
+}
+
 // UpsertSeat is what makes a licence check idempotent. A terminal that boots fifty times a
 // day still holds exactly one seat, so the allowance is not spent by checking it.
 func (r *licenseRepo) UpsertSeat(

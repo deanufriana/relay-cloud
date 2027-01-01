@@ -235,6 +235,13 @@ func (s *licenseService) resolve(
 			seat = domain.SeatHeld
 			return nil
 		} else if errors.Is(err, domain.ErrNotFound) {
+			// A revoked seat must stay exhausted on status checks so the terminal auto-logs out
+			// immediately; only a fresh login re-claims the seat via UpsertSeat.
+			if revoked, rErr := repos.License.IsSeatRevoked(ctx, lockedLic.ID, deviceID); rErr != nil {
+				return rErr
+			} else if revoked {
+				return nil
+			}
 			if !lockedLic.DeviceSeatsExhausted(activeSeats, deviceID, false) {
 				if _, err := repos.License.UpsertSeat(ctx, lockedLic.ID, lockedLic.StoreID, deviceID); err != nil {
 					return err

@@ -11,6 +11,10 @@ WHERE token_hash = $1;
 UPDATE refresh_tokens SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL;
 
+-- name: RevokeRefreshTokensForDevice :exec
+UPDATE refresh_tokens SET revoked_at = now()
+WHERE device_id = $1 AND revoked_at IS NULL;
+
 -- §9.1 change-password: revoke every other session of the user.
 -- name: RevokeOtherRefreshTokens :exec
 UPDATE refresh_tokens SET revoked_at = now()

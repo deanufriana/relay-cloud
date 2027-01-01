@@ -36,10 +36,16 @@ WHERE license_id = $1 AND revoked_at IS NULL;
 SELECT * FROM license_seats
 WHERE license_id = $1 AND device_id = $2 AND revoked_at IS NULL;
 
+-- name: IsSeatRevoked :one
+SELECT EXISTS(
+  SELECT 1 FROM license_seats
+  WHERE license_id = $1 AND device_id = $2 AND revoked_at IS NOT NULL
+);
+
 -- name: UpsertSeat :one
 INSERT INTO license_seats (id, license_id, store_id, device_id)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now()
+ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now(), revoked_at = NULL
 RETURNING *;
 
 -- name: CreateLicenseKey :one

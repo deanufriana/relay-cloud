@@ -37,6 +37,10 @@ UPDATE devices SET last_sync_at = now(), updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: ListDevices :many
-SELECT * FROM devices
-WHERE store_id = $1 AND deleted_at IS NULL
-ORDER BY name;
+SELECT d.* FROM devices d
+WHERE d.store_id = $1 AND d.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM license_seats ls
+    WHERE ls.store_id = d.store_id AND ls.device_id = d.id AND ls.revoked_at IS NOT NULL
+  )
+ORDER BY d.name;

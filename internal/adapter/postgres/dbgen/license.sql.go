@@ -207,6 +207,25 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, 
 	return i, err
 }
 
+const isSeatRevoked = `-- name: IsSeatRevoked :one
+SELECT EXISTS(
+  SELECT 1 FROM license_seats
+  WHERE license_id = $1 AND device_id = $2 AND revoked_at IS NOT NULL
+)
+`
+
+type IsSeatRevokedParams struct {
+	LicenseID pgtype.UUID
+	DeviceID  pgtype.UUID
+}
+
+func (q *Queries) IsSeatRevoked(ctx context.Context, arg IsSeatRevokedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isSeatRevoked, arg.LicenseID, arg.DeviceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const redeemLicenseKey = `-- name: RedeemLicenseKey :one
 UPDATE license_keys SET used_at = now(), used_store_id = $2
 WHERE key_hash = $1 AND used_at IS NULL
@@ -294,7 +313,7 @@ func (q *Queries) RevokeLicense(ctx context.Context, storeID pgtype.UUID) error 
 const upsertSeat = `-- name: UpsertSeat :one
 INSERT INTO license_seats (id, license_id, store_id, device_id)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now()
+ON CONFLICT (license_id, device_id) DO UPDATE SET last_seen_at = now(), updated_at = now(), revoked_at = NULL
 RETURNING id, license_id, store_id, device_id, first_seen_at, last_seen_at, revoked_at, created_at, updated_at
 `
 

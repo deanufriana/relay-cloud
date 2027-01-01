@@ -358,6 +358,7 @@ func New(d Deps) *gin.Engine {
 	syncGroup := authed.Group("/sync", requireStore)
 	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
 	syncGroup.GET("/devices", adminOnly, hs.device.List)
+	syncGroup.POST("/devices/:deviceId/release-seat", adminOnly, hs.device.ReleaseSeat)
 	syncGroup.POST("/invoice-blocks", kasirOrAbove, maxBodyMiddleware(maxBody), hs.invoiceBlock.Allocate)
 	syncGroup.POST("/invoice-blocks/:id/commit", kasirOrAbove, maxBodyMiddleware(maxBody), hs.invoiceBlock.Commit)
 

@@ -38,6 +38,7 @@ func TestDomainErrorToStatusMapping(t *testing.T) {
 		{domain.ErrUnauthenticated, 401, CodeUnauthenticated},
 		{domain.ErrForbidden, 403, CodeForbidden},
 		{domain.ErrStoreAccessDenied, 403, CodeStoreAccessDenied},
+		{domain.ErrSeatExhausted, 403, CodeSeatExhausted},
 		{domain.ErrNotFound, 404, CodeNotFound},
 		{domain.ErrInsufficientStock, 409, CodeInsufficientStock},
 		{domain.ErrPriceChanged, 409, CodePriceChanged},

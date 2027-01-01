@@ -185,6 +185,16 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (int64
 	return result.RowsAffected(), nil
 }
 
+const revokeRefreshTokensForDevice = `-- name: RevokeRefreshTokensForDevice :exec
+UPDATE refresh_tokens SET revoked_at = now()
+WHERE device_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeRefreshTokensForDevice(ctx context.Context, deviceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeRefreshTokensForDevice, deviceID)
+	return err
+}
+
 const touchOfflineCredential = `-- name: TouchOfflineCredential :exec
 UPDATE offline_sync_credentials SET last_used_at = now() WHERE id = $1
 `

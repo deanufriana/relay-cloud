@@ -116,6 +116,11 @@ func (f *fakeDeviceTokenRepo) RevokeRefreshToken(context.Context, uuid.UUID) err
 	return nil
 }
 
+func (f *fakeDeviceTokenRepo) RevokeRefreshTokensForDevice(_ context.Context, deviceID uuid.UUID) error {
+	f.revoked = append(f.revoked, deviceID)
+	return nil
+}
+
 func (f *fakeDeviceTokenRepo) RevokeOtherRefreshTokens(context.Context, uuid.UUID, *uuid.UUID) error {
 	return nil
 }
@@ -306,5 +311,24 @@ func TestDeviceServiceRegisterWithDeviceID(t *testing.T) {
 	}
 	if regMinted.DeviceID == uuid.Nil() || regMinted.DeviceID == loginID || regMinted.DeviceID == newID {
 		t.Errorf("expected freshly minted DeviceID, got %s", regMinted.DeviceID)
+	}
+}
+
+func TestDeviceService_ReleaseSeatRevokesOfflineAndRefreshTokens(t *testing.T) {
+	storeID := uuid.NewV7()
+	deviceID := uuid.NewV7()
+	devices := &fakeDeviceRepo{
+		byKey: map[string]domain.Device{
+			storeID.String() + ":counter 1": {ID: deviceID, StoreID: storeID, Name: "Counter 1"},
+		},
+	}
+	tokens := &fakeDeviceTokenRepo{}
+	svc := NewDeviceService(repository.Repository{Device: devices, Token: tokens}, nil, 0)
+
+	if err := svc.ReleaseSeat(t.Context(), domain.Actor{StoreID: storeID, UserID: uuid.NewV7()}, deviceID); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(tokens.revoked) != 2 || tokens.revoked[0] != deviceID || tokens.revoked[1] != deviceID {
+		t.Fatalf("revoked = %v, want offline + refresh token revocation for %s", tokens.revoked, deviceID)
 	}
 }

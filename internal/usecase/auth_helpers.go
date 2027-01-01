@@ -94,34 +94,52 @@ func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID 
 	if err != nil {
 		return err
 	}
-	var defaultStoreID uuid.UUID
+	var activeStoreIDs []uuid.UUID
 	for _, m := range memberships {
 		if m.Status != "active" {
 			continue
 		}
-		if defaultStoreID == uuid.Nil() {
-			defaultStoreID = m.StoreID
-		}
+		activeStoreIDs = append(activeStoreIDs, m.StoreID)
 		if _, err := s.repos.Device.Get(ctx, m.StoreID, deviceID); err == nil {
-			return nil
+			// Single-store users claim the seat immediately to avoid login races; multi-store checks without claiming.
+			claimSeat := len(activeStoreIDs) == 1 && !hasMoreActiveMemberships(memberships, m.StoreID)
+			return s.checkOrClaimDeviceSeat(ctx, m.StoreID, deviceID, claimSeat)
 		} else if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
 	}
-	if defaultStoreID == uuid.Nil() {
+	if len(activeStoreIDs) == 0 {
 		return domain.ErrStoreAccessDenied
+	}
+
+	// Pick the first active store with a free seat so a full branch never blocks access to an open one.
+	claimSeat := len(activeStoreIDs) == 1
+	var targetStoreID uuid.UUID
+	for _, storeID := range activeStoreIDs {
+		err := s.checkOrClaimDeviceSeat(ctx, storeID, deviceID, claimSeat)
+		if err == nil {
+			targetStoreID = storeID
+			break
+		}
+		if errors.Is(err, domain.ErrSeatExhausted) {
+			continue
+		}
+		return err
+	}
+	if targetStoreID == uuid.Nil() {
+		return domain.ErrSeatExhausted
 	}
 
 	dev := domain.Device{
 		ID:       deviceID,
-		StoreID:  defaultStoreID,
+		StoreID:  targetStoreID,
 		Name:     "Device " + deviceID.String()[:8],
 		Platform: "web",
 	}
 	if _, err := s.repos.Device.Create(ctx, dev); err != nil {
 		if errors.Is(err, domain.ErrDuplicate) {
 			// Concurrent login race on the same store: re-check before denying.
-			if _, getErr := s.repos.Device.Get(ctx, defaultStoreID, deviceID); getErr == nil {
+			if _, getErr := s.repos.Device.Get(ctx, targetStoreID, deviceID); getErr == nil {
 				return nil
 			}
 			// Device ID belongs to another store or was soft-deleted.
@@ -132,7 +150,7 @@ func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID 
 	if s.repos.Audit != nil {
 		_ = audit(ctx, s.repos, auth, repository.AuditEntry{
 			ID:         uuid.NewV7(),
-			StoreID:    &defaultStoreID,
+			StoreID:    &targetStoreID,
 			ActorID:    &userID,
 			Action:     "device.register",
 			EntityType: "device",
@@ -141,6 +159,71 @@ func (s *authService) ensureDeviceForUser(ctx context.Context, userID, deviceID 
 		})
 	}
 	return nil
+}
+
+func hasMoreActiveMemberships(memberships []domain.Membership, currentStoreID uuid.UUID) bool {
+	seenCurrent := false
+	for _, m := range memberships {
+		if m.Status != "active" {
+			continue
+		}
+		if m.StoreID == currentStoreID && !seenCurrent {
+			seenCurrent = true
+			continue
+		}
+		if seenCurrent {
+			return true
+		}
+	}
+	return false
+}
+
+// checkOrClaimDeviceSeat blocks login on a new or unseated terminal once the store's license seats are full.
+// When claim is true (single-store login), it locks the license row and claims the seat atomically to prevent races.
+// Web console logins omit deviceId and bypass this check so owners can still manage seats and billing.
+func (s *authService) checkOrClaimDeviceSeat(ctx context.Context, storeID, deviceID uuid.UUID, claim bool) error {
+	if s.repos.License == nil {
+		return nil
+	}
+	run := func(ctx context.Context, repos repository.Repository) error {
+		var (
+			lic domain.License
+			err error
+		)
+		if claim && s.txm != nil {
+			lic, err = repos.License.GetLiveForUpdate(ctx, storeID)
+		} else {
+			lic, err = repos.License.GetLive(ctx, storeID)
+		}
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return nil
+			}
+			return err
+		}
+		if _, err := repos.License.GetSeat(ctx, lic.ID, deviceID); err == nil {
+			return nil
+		} else if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		activeSeats, err := repos.License.CountSeats(ctx, lic.ID)
+		if err != nil {
+			return err
+		}
+		if lic.DeviceSeatsExhausted(activeSeats, deviceID, false) {
+			return domain.ErrSeatExhausted
+		}
+		if claim {
+			if _, err := repos.License.UpsertSeat(ctx, lic.ID, storeID, deviceID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if claim && s.txm != nil {
+		return s.txm.InTx(ctx, run)
+	}
+	return run(ctx, s.repos)
 }
 
 func authUserFrom(u domain.User) AuthUser {

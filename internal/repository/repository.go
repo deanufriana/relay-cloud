@@ -161,6 +161,7 @@ type LicenseRepo interface {
 	Revoke(ctx context.Context, storeID uuid.UUID) error
 	CountSeats(ctx context.Context, licenseID uuid.UUID) (int, error)
 	GetSeat(ctx context.Context, licenseID, deviceID uuid.UUID) (domain.LicenseSeat, error)
+	IsSeatRevoked(ctx context.Context, licenseID, deviceID uuid.UUID) (bool, error)
 	// UpsertSeat is idempotent on (license_id, device_id).
 	UpsertSeat(ctx context.Context, licenseID, storeID, deviceID uuid.UUID) (domain.LicenseSeat, error)
 	// Set upserts the store's live licence (BR-005).
@@ -179,6 +180,7 @@ type TokenRepo interface {
 	CreateRefreshToken(ctx context.Context, t RefreshToken) error
 	GetRefreshTokenByHash(ctx context.Context, hash string) (RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
+	RevokeRefreshTokensForDevice(ctx context.Context, deviceID uuid.UUID) error
 	RevokeOtherRefreshTokens(ctx context.Context, userID uuid.UUID, keep *uuid.UUID) error
 	DeleteExpiredRefreshTokens(ctx context.Context) (int64, error)
 

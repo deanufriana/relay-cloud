@@ -14,6 +14,7 @@ var (
 	ErrEmailNotVerified       = errors.New("email not verified")
 	ErrForbidden              = errors.New("forbidden")
 	ErrStoreAccessDenied      = errors.New("store access denied")
+	ErrSeatExhausted          = errors.New("license terminal seats exhausted")
 	ErrNotFound               = errors.New("not found") // also used for cross-tenant (§8.3)
 	ErrValidation             = errors.New("validation failed")
 	ErrDuplicate              = errors.New("duplicate")
