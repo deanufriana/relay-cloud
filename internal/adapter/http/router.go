@@ -29,22 +29,23 @@ const APIv1BasePath = "/api/v1"
 type Deps struct {
 	Config config.Config
 
-	Auth         usecase.AuthUsecase
-	Store        usecase.StoreUsecase
-	User         usecase.UserUsecase
-	Catalogue    usecase.CatalogueUsecase
-	Product      usecase.ProductUsecase
-	Stock        usecase.StockUsecase
-	Txn          usecase.TxnUsecase
-	Settings     usecase.SettingsUsecase
-	License      usecase.LicenseUsecase
-	Billing      usecase.BillingUsecase
-	Report       usecase.ReportUsecase
-	Device       usecase.DeviceUsecase
-	InvoiceBlock usecase.InvoiceBlockUsecase
-	TableOrder   usecase.TableOrderUsecase
-	Admin        usecase.AdminUsecase // cross-tenant; never scope from caller's store
-	Idem         *usecase.IdempotencyGuard
+	Auth             usecase.AuthUsecase
+	Store            usecase.StoreUsecase
+	User             usecase.UserUsecase
+	Catalogue        usecase.CatalogueUsecase
+	Product          usecase.ProductUsecase
+	Stock            usecase.StockUsecase
+	Txn              usecase.TxnUsecase
+	Settings         usecase.SettingsUsecase
+	License          usecase.LicenseUsecase
+	Billing          usecase.BillingUsecase
+	Report           usecase.ReportUsecase
+	Device           usecase.DeviceUsecase
+	InvoiceBlock     usecase.InvoiceBlockUsecase
+	TableOrder       usecase.TableOrderUsecase
+	TableOrderBroker usecase.TableOrderEventBroker
+	Admin            usecase.AdminUsecase // cross-tenant; never scope from caller's store
+	Idem             *usecase.IdempotencyGuard
 
 	Member MemberLookup
 
@@ -350,6 +351,7 @@ func New(d Deps) *gin.Engine {
 
 	tableOrdersGroup := authed.Group("/table-orders", requireStore)
 	tableOrdersGroup.GET("", kasirOrAbove, hs.tableOrder.ListOrders)
+	tableOrdersGroup.GET("/stream", kasirOrAbove, hs.tableOrder.StreamOrders)
 	tableOrdersGroup.PATCH("/:id/status", kasirOrAbove, maxBodyMiddleware(maxBody), hs.tableOrder.UpdateOrderStatus)
 
 	// sync (§9.11): terminal registration, listing & offline invoice blocks

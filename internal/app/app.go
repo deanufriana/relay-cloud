@@ -82,6 +82,8 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 		clientKey = ""
 	}
 
+	tableOrderBroker := usecase.NewTableOrderEventBroker()
+
 	return httpapi.Deps{
 		Config: cfg,
 		Auth: usecase.NewAuthService(repos, dbx, tokens, usecase.AuthConfig{
@@ -116,19 +118,20 @@ func Build(cfg config.Config, pool *pgxpool.Pool, started time.Time) (httpapi.De
 			},
 			nil,
 		),
-		Admin:        usecase.NewAdminService(repos, dbx, tokens),
-		Report:       usecase.NewReportService(repos),
-		Device:       usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),
-		InvoiceBlock: usecase.NewInvoiceBlockService(repos, dbx),
-		TableOrder:   usecase.NewTableOrderService(repos, dbx),
-		Idem:         usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
-		Member:       dbx.MemberRoleLookup(),
-		Health:       handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),
-		Metrics:      handler.NewMetricsHandler(metrics.Render),
-		Media:        handler.NewMediaHandler(disk),
-		Images:       handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
-		MediaURLFor:  disk.URLFor,
-		MetricsR:     metrics,
-		OpenAPISpec:  httpapi.LocalSpecFile(specFile),
+		Admin:            usecase.NewAdminService(repos, dbx, tokens),
+		Report:           usecase.NewReportService(repos),
+		Device:           usecase.NewDeviceService(repos, dbx, cfg.Sync.CredentialTTL),
+		InvoiceBlock:     usecase.NewInvoiceBlockService(repos, dbx),
+		TableOrder:       usecase.NewTableOrderService(repos, dbx, usecase.WithTableOrderBroker(tableOrderBroker)),
+		TableOrderBroker: tableOrderBroker,
+		Idem:             usecase.NewIdempotencyGuard(repos, cfg.Jobs.IdempotencyTTL),
+		Member:           dbx.MemberRoleLookup(),
+		Health:           handler.NewHealthHandler(cfg.Version, cfg.Env, started, pool),
+		Metrics:          handler.NewMetricsHandler(metrics.Render),
+		Media:            handler.NewMediaHandler(disk),
+		Images:           handler.NewImageHandler(disk, productSvc, cfg.Limits.MaxImageBytes, "products"),
+		MediaURLFor:      disk.URLFor,
+		MetricsR:         metrics,
+		OpenAPISpec:      httpapi.LocalSpecFile(specFile),
 	}, dbx, nil
 }

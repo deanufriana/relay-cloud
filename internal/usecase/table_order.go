@@ -24,6 +24,7 @@ type TableOrderUsecase interface {
 
 	ListOrders(ctx context.Context, actor domain.Actor, statuses []string, limit int) ([]domain.TableOrder, error)
 	UpdateOrderStatus(ctx context.Context, actor domain.Actor, id uuid.UUID, status string, transactionID *uuid.UUID) (domain.TableOrder, error)
+	SubscribeOrders(ctx context.Context, actor domain.Actor) (<-chan TableOrderEvent, func(), error)
 
 	PublicMenu(ctx context.Context, token string) (PublicMenuView, error)
 	PublicMenuBySlug(ctx context.Context, slug string) (PublicMenuView, error)
@@ -57,18 +58,35 @@ type PublicMenuView struct {
 	Products   []domain.Product
 }
 
-type tableOrderService struct {
-	repos repository.Repository
-	tx    repository.TxManager
-	now   func() time.Time
+type TableOrderOption func(*tableOrderService)
+
+// WithTableOrderBroker injects a custom event broker (defaults to an in-memory broker).
+func WithTableOrderBroker(broker TableOrderEventBroker) TableOrderOption {
+	return func(s *tableOrderService) {
+		if broker != nil {
+			s.broker = broker
+		}
+	}
 }
 
-func NewTableOrderService(repos repository.Repository, tx repository.TxManager) TableOrderUsecase {
-	return &tableOrderService{
-		repos: repos,
-		tx:    tx,
-		now:   time.Now,
+type tableOrderService struct {
+	repos  repository.Repository
+	tx     repository.TxManager
+	broker TableOrderEventBroker
+	now    func() time.Time
+}
+
+func NewTableOrderService(repos repository.Repository, tx repository.TxManager, opts ...TableOrderOption) TableOrderUsecase {
+	s := &tableOrderService{
+		repos:  repos,
+		tx:     tx,
+		broker: NewTableOrderEventBroker(),
+		now:    time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // requireOnlineMode blocks QR table ordering for offline-only licenses.
@@ -225,7 +243,20 @@ func (s *tableOrderService) UpdateOrderStatus(ctx context.Context, actor domain.
 	}
 	updated.TableLabel = current.TableLabel
 	updated.Items = current.Items
+	s.broker.Publish(actor.StoreID, TableOrderEvent{
+		Type:   TableOrderEventUpdated,
+		ID:     updated.ID,
+		Status: updated.Status,
+	})
 	return updated, nil
+}
+
+func (s *tableOrderService) SubscribeOrders(ctx context.Context, actor domain.Actor) (<-chan TableOrderEvent, func(), error) {
+	if err := s.requireOnlineMode(ctx, actor.StoreID); err != nil {
+		return nil, nil, err
+	}
+	ch, unsubscribe := s.broker.Subscribe(actor.StoreID)
+	return ch, unsubscribe, nil
 }
 
 func (s *tableOrderService) PublicMenu(ctx context.Context, token string) (PublicMenuView, error) {
@@ -317,6 +348,9 @@ func (s *tableOrderService) CreatePublicOrder(ctx context.Context, token string,
 	err = s.tx.InTx(ctx, func(ctx context.Context, repos repository.Repository) error {
 		orderID := uuid.NewV7()
 		items := make([]domain.TableOrderItem, 0, len(in.Items))
+		requestedByProduct := make(map[uuid.UUID]int, len(in.Items))
+		shortfallIdx := make(map[uuid.UUID]int)
+		var shortfalls []domain.StockShortfall
 		var subtotal int64
 
 		for _, line := range in.Items {
@@ -334,6 +368,20 @@ func (s *tableOrderService) CreatePublicOrder(ctx context.Context, token string,
 					ProductName: prod.Name,
 				}
 			}
+			requestedByProduct[prod.ID] += line.Qty
+			if requestedByProduct[prod.ID] > prod.Stock {
+				if idx, exists := shortfallIdx[prod.ID]; exists {
+					shortfalls[idx].Requested = requestedByProduct[prod.ID]
+				} else {
+					shortfallIdx[prod.ID] = len(shortfalls)
+					shortfalls = append(shortfalls, domain.StockShortfall{
+						ProductID: prod.ID.String(),
+						Name:      prod.Name,
+						Requested: requestedByProduct[prod.ID],
+						Available: prod.Stock,
+					})
+				}
+			}
 			note := truncateRunes(strings.TrimSpace(line.Note), 200)
 			pid := prod.ID
 			items = append(items, domain.TableOrderItem{
@@ -348,6 +396,9 @@ func (s *tableOrderService) CreatePublicOrder(ctx context.Context, token string,
 				Note:        note,
 			})
 			subtotal += prod.SellPrice * int64(line.Qty)
+		}
+		if len(shortfalls) > 0 {
+			return &domain.StockError{Items: shortfalls}
 		}
 
 		store, err := repos.Store.Get(ctx, table.StoreID)
@@ -385,6 +436,11 @@ func (s *tableOrderService) CreatePublicOrder(ctx context.Context, token string,
 	if err != nil {
 		return domain.TableOrder{}, err
 	}
+	s.broker.Publish(table.StoreID, TableOrderEvent{
+		Type:   TableOrderEventCreated,
+		ID:     created.ID,
+		Status: created.Status,
+	})
 	return created, nil
 }
 

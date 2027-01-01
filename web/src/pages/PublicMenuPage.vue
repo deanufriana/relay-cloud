@@ -1,8 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { CheckCircle2, Loader2, Minus, Plus, Search, ShoppingBag, X } from "@lucide/vue";
-import { ApiError, rawRequest } from "@/lib/api";
+import { useI18n } from "vue-i18n";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  UtensilsCrossed,
+} from "@lucide/vue";
+import Alert from "@/components/ui/Alert.vue";
+import Badge from "@/components/ui/Badge.vue";
+import Button from "@/components/ui/Button.vue";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import Dialog from "@/components/ui/Dialog.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
+import Field from "@/components/ui/Field.vue";
+import Input from "@/components/ui/Input.vue";
+import LocaleToggle from "@/components/ui/LocaleToggle.vue";
+import { Skeleton } from "@/components/ui/skeleton";
+import ThemeToggle from "@/components/ui/ThemeToggle.vue";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { brand } from "@/config/brand";
+import { ApiError, rawRequest, resolveMediaUrl } from "@/lib/api";
 
 interface MenuCategory {
   id: string;
@@ -37,7 +60,13 @@ interface SubmittedOrder {
   customerName: string;
   note: string;
   subtotal: number;
-  items: { id: string; productName: string; price: number; qty: number; note: string }[];
+  items: {
+    id: string;
+    productName: string;
+    price: number;
+    qty: number;
+    note: string;
+  }[];
 }
 
 interface CartItem {
@@ -47,6 +76,8 @@ interface CartItem {
 }
 
 const route = useRoute();
+const { t } = useI18n();
+
 const token = computed(() => String(route.params.token ?? ""));
 const storeSlug = computed(() => String(route.params.slug ?? ""));
 const isBrowseOnly = computed(() => !token.value && Boolean(storeSlug.value));
@@ -56,6 +87,9 @@ const error = ref("");
 const menu = ref<PublicMenu | null>(null);
 const selectedCategory = ref<string>("all");
 const searchQuery = ref("");
+
+const failedImageIds = ref<Set<string>>(new Set());
+const storeLogoFailed = ref(false);
 
 const cart = ref<CartItem[]>([]);
 const cartOpen = ref(false);
@@ -75,6 +109,34 @@ function formatPrice(amount: number): string {
   }).format(amount);
 }
 
+function getInitials(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "?";
+  return trimmed
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function markImageFailed(id: string) {
+  if (failedImageIds.value.has(id)) return;
+  const next = new Set(failedImageIds.value);
+  next.add(id);
+  failedImageIds.value = next;
+}
+
+function selectCategory(value: unknown) {
+  if (typeof value === "string" && value) {
+    selectedCategory.value = value;
+  }
+}
+
+function resetFilters() {
+  searchQuery.value = "";
+  selectedCategory.value = "all";
+}
+
 const filteredProducts = computed(() => {
   if (!menu.value) return [];
   const q = searchQuery.value.trim().toLowerCase();
@@ -86,18 +148,29 @@ const filteredProducts = computed(() => {
   });
 });
 
+const hasActiveFilter = computed(
+  () => Boolean(searchQuery.value.trim()) || selectedCategory.value !== "all",
+);
+
 const cartCount = computed(() => cart.value.reduce((sum, item) => sum + item.qty, 0));
 const cartSubtotal = computed(() =>
   cart.value.reduce((sum, item) => sum + item.product.sellPrice * item.qty, 0),
 );
+
+const cartDialogTitle = computed(() => {
+  const base = t("publicMenu.cart.title");
+  return menu.value?.tableLabel ? `${base} · ${menu.value.tableLabel}` : base;
+});
 
 function qtyOf(productId: string): number {
   return cart.value.find((item) => item.product.id === productId)?.qty ?? 0;
 }
 
 function addItem(product: MenuProduct) {
+  if (product.stock <= 0) return;
   const existing = cart.value.find((item) => item.product.id === product.id);
   if (existing) {
+    if (existing.qty >= product.stock) return;
     existing.qty += 1;
   } else {
     cart.value.push({ product, qty: 1, note: "" });
@@ -111,6 +184,9 @@ function decrementItem(productId: string) {
   if (!item) return;
   if (item.qty <= 1) {
     cart.value.splice(idx, 1);
+    if (cart.value.length === 0) {
+      cartOpen.value = false;
+    }
   } else {
     item.qty -= 1;
   }
@@ -118,17 +194,35 @@ function decrementItem(productId: string) {
 
 const statusLabel = computed(() => {
   const s = submitted.value?.status;
-  if (s === "pending") return "Menunggu konfirmasi kasir";
-  if (s === "confirmed") return "Pesanan dikonfirmasi & diproses";
-  if (s === "ready") return "Pesanan siap disajikan";
-  if (s === "paid") return "Selesai & sudah dibayar";
-  if (s === "cancelled") return "Pesanan dibatalkan";
+  if (s === "pending") return t("publicMenu.submitted.status.pending");
+  if (s === "confirmed") return t("publicMenu.submitted.status.confirmed");
+  if (s === "ready") return t("publicMenu.submitted.status.ready");
+  if (s === "paid") return t("publicMenu.submitted.status.paid");
+  if (s === "cancelled") return t("publicMenu.submitted.status.cancelled");
   return s ?? "";
 });
 
+const statusBadgeVariant = computed(() => {
+  const s = submitted.value?.status;
+  if (s === "pending") return "secondary" as const;
+  if (s === "confirmed") return "primary" as const;
+  if (s === "ready") return "success" as const;
+  if (s === "paid") return "default" as const;
+  return "outline" as const;
+});
+
+const isCancelledStatus = computed(() => submitted.value?.status === "cancelled");
+
 async function loadMenu() {
+  stopPolling();
+  cart.value = [];
+  cartOpen.value = false;
+  submitted.value = null;
+  submitError.value = "";
   loading.value = true;
   error.value = "";
+  failedImageIds.value = new Set();
+  storeLogoFailed.value = false;
   try {
     const endpoint = isBrowseOnly.value
       ? `/public/stores/by-slug/${encodeURIComponent(storeSlug.value)}/menu`
@@ -136,11 +230,13 @@ async function loadMenu() {
     menu.value = await rawRequest<PublicMenu>(endpoint, { skipAuth: true });
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
-      error.value = "QR meja tidak ditemukan atau sedang tidak aktif.";
+      error.value = isBrowseOnly.value
+        ? t("publicMenu.errors.storeNotFound")
+        : t("publicMenu.errors.tableNotFound");
     } else if (err instanceof ApiError) {
-      error.value = err.message || "Menu tidak tersedia saat ini.";
+      error.value = err.message || t("publicMenu.errors.unavailable");
     } else {
-      error.value = "Tidak dapat terhubung ke server. Coba lagi.";
+      error.value = t("publicMenu.errors.network");
     }
   } finally {
     loading.value = false;
@@ -201,7 +297,7 @@ async function submitOrder() {
     startPolling();
   } catch (err) {
     submitError.value =
-      err instanceof ApiError ? err.message : "Koneksi bermasalah. Pesanan belum terkirim.";
+      err instanceof ApiError ? err.message : t("publicMenu.errors.submitNetwork");
   } finally {
     submitting.value = false;
   }
@@ -210,334 +306,417 @@ async function submitOrder() {
 function orderAgain() {
   stopPolling();
   submitted.value = null;
+  void loadMenu();
 }
 
-onMounted(loadMenu);
+watch([token, storeSlug], loadMenu, { immediate: true });
 onUnmounted(stopPolling);
 </script>
 
 <template>
-  <div class="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-    <!-- Loading -->
-    <div v-if="loading" class="flex min-h-screen items-center justify-center p-6">
-      <Loader2 class="h-6 w-6 animate-spin text-emerald-600" />
+  <div class="min-h-screen bg-background text-foreground">
+    <!-- Loading Skeleton -->
+    <div v-if="loading" class="mx-auto flex min-h-screen max-w-md flex-col">
+      <div class="border-b border-border bg-background px-4 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <Skeleton class="size-9 shrink-0" />
+            <div class="flex flex-col gap-1.5">
+              <Skeleton class="h-4 w-36" />
+              <Skeleton class="h-3 w-20" />
+            </div>
+          </div>
+          <Skeleton class="h-6 w-24 rounded-full" />
+        </div>
+        <Skeleton class="mt-3 h-10 w-full" />
+        <div class="mt-2.5 flex gap-2">
+          <Skeleton class="h-8 w-16" />
+          <Skeleton class="h-8 w-20" />
+          <Skeleton class="h-8 w-24" />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-3 p-4">
+        <Card v-for="n in 5" :key="n">
+          <CardContent class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 flex-1 items-center gap-3">
+              <Skeleton class="size-16 shrink-0" />
+              <div class="flex flex-1 flex-col gap-2">
+                <Skeleton class="h-4 w-3/4" />
+                <Skeleton class="h-3 w-1/2" />
+                <Skeleton class="h-4 w-20" />
+              </div>
+            </div>
+            <Skeleton class="h-8 w-20 shrink-0" />
+          </CardContent>
+        </Card>
+      </div>
     </div>
 
     <!-- Error -->
-    <div v-else-if="error" class="flex min-h-screen items-center justify-center p-6">
-      <div
-        class="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+    <div
+      v-else-if="error"
+      class="mx-auto flex min-h-screen max-w-md items-center justify-center p-4"
+    >
+      <EmptyState
+        variant="canvas"
+        tone="destructive"
+        :icon="AlertCircle"
+        :title="t('publicMenu.errors.title')"
+        :description="error"
       >
-        <p class="text-base font-semibold">Menu Tidak Tersedia</p>
-        <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{{ error }}</p>
-      </div>
+        <Button variant="outline" size="sm" @click="loadMenu">
+          {{ t("publicMenu.errors.retry") }}
+        </Button>
+      </EmptyState>
     </div>
 
     <!-- Order Submitted Confirmation -->
-    <div v-else-if="submitted" class="mx-auto flex min-h-screen max-w-md flex-col p-5">
-      <div
-        class="mt-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <div class="flex flex-col items-center text-center">
-          <CheckCircle2 class="h-12 w-12 text-emerald-600" />
-          <h1 class="mt-3 text-xl font-bold">Pesanan Terkirim!</h1>
-          <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {{ submitted.tableLabel }} · {{ submitted.orderNo }}
-          </p>
-          <span
-            class="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-          >
-            {{ statusLabel }}
-          </span>
-        </div>
-
-        <div class="mt-6 space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-          <div
-            v-for="item in submitted.items"
-            :key="item.id"
-            class="flex items-start justify-between gap-3 text-sm"
-          >
-            <div>
-              <p class="font-medium">{{ item.qty }}× {{ item.productName }}</p>
-              <p v-if="item.note" class="text-xs text-zinc-500">{{ item.note }}</p>
-            </div>
-            <span class="shrink-0 tabular-nums">{{ formatPrice(item.price * item.qty) }}</span>
-          </div>
-        </div>
-
-        <div
-          class="mt-4 flex items-center justify-between border-t border-zinc-100 pt-4 font-semibold dark:border-zinc-800"
-        >
-          <span>Estimasi Total</span>
-          <span class="tabular-nums">{{ formatPrice(submitted.subtotal) }}</span>
-        </div>
-
-        <p class="mt-3 text-center text-xs text-zinc-500">
-          Pembayaran dilakukan di kasir setelah pesanan dikonfirmasi.
-        </p>
-
-        <button
-          type="button"
-          class="mt-6 w-full rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-          @click="orderAgain"
-        >
-          Pesan Lagi
-        </button>
+    <div v-else-if="submitted" class="mx-auto flex min-h-screen max-w-md flex-col gap-4 p-4">
+      <div class="flex items-center justify-end gap-1">
+        <LocaleToggle />
+        <ThemeToggle />
       </div>
+
+      <Card>
+        <CardHeader class="items-center text-center">
+          <div
+            class="mb-1 flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary"
+          >
+            <CheckCircle2 class="size-6" aria-hidden="true" />
+          </div>
+          <CardTitle class="text-lg">
+            {{ t("publicMenu.submitted.title") }}
+          </CardTitle>
+          <p class="font-mono text-xs text-muted-foreground tabular-nums">
+            {{ [submitted.tableLabel, submitted.orderNo].filter(Boolean).join(" · ") }}
+          </p>
+          <div class="pt-1">
+            <Badge
+              :variant="statusBadgeVariant"
+              :class="isCancelledStatus ? 'border-destructive/30 text-destructive' : undefined"
+            >
+              {{ statusLabel }}
+            </Badge>
+          </div>
+        </CardHeader>
+
+        <CardContent class="flex flex-col gap-4">
+          <div class="flex flex-col gap-2.5">
+            <div
+              v-for="item in submitted.items"
+              :key="item.id"
+              class="flex items-start justify-between gap-3 text-sm"
+            >
+              <div class="min-w-0">
+                <p class="font-medium text-foreground">
+                  <span class="font-mono tabular-nums">{{ item.qty }}×</span>
+                  {{ item.productName }}
+                </p>
+                <p v-if="item.note" class="text-xs text-muted-foreground">
+                  {{ item.note }}
+                </p>
+              </div>
+              <span class="shrink-0 font-mono text-sm text-foreground tabular-nums">
+                {{ formatPrice(item.price * item.qty) }}
+              </span>
+            </div>
+          </div>
+
+          <div
+            class="flex items-center justify-between border-t border-dashed border-border pt-3 text-sm font-semibold"
+          >
+            <span>{{ t("publicMenu.submitted.estimatedTotal") }}</span>
+            <span class="font-mono tabular-nums">{{ formatPrice(submitted.subtotal) }}</span>
+          </div>
+
+          <p class="text-center text-xs text-muted-foreground">
+            {{ t("publicMenu.submitted.payAtCashier") }}
+          </p>
+        </CardContent>
+
+        <CardFooter>
+          <Button class="w-full" @click="orderAgain">
+            {{ t("publicMenu.submitted.orderAgain") }}
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
 
     <!-- Menu View -->
-    <div v-else-if="menu" class="mx-auto min-h-screen max-w-md pb-28">
+    <div v-else-if="menu" class="mx-auto flex min-h-screen max-w-md flex-col pb-12">
       <header
-        class="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95"
+        class="sticky top-0 z-10 border-b border-border bg-background/90 px-4 py-3 backdrop-blur-md"
       >
         <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <h1 class="truncate text-base font-bold">{{ menu.storeName }}</h1>
-            <p class="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              {{ menu.tableLabel }}
-            </p>
+          <div class="flex min-w-0 items-center gap-3">
+            <div
+              class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-muted font-mono text-xs font-semibold text-foreground select-none"
+            >
+              <img
+                v-if="menu.storeLogo && !storeLogoFailed"
+                :src="resolveMediaUrl(menu.storeLogo)"
+                :alt="menu.storeName"
+                class="size-full object-cover"
+                @error="storeLogoFailed = true"
+              />
+              <span v-else aria-hidden="true">{{ getInitials(menu.storeName) }}</span>
+            </div>
+            <div class="min-w-0">
+              <h1 class="truncate text-base font-semibold tracking-tight text-foreground">
+                {{ menu.storeName }}
+              </h1>
+              <p v-if="menu.tableLabel" class="truncate text-xs font-medium text-primary">
+                {{ menu.tableLabel }}
+              </p>
+            </div>
           </div>
-          <span
-            class="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300"
-          >
-            Pesan dari Meja
-          </span>
+
+          <div class="flex shrink-0 items-center gap-1">
+            <Badge :variant="isBrowseOnly ? 'secondary' : 'primary'">
+              {{
+                isBrowseOnly ? t("publicMenu.badges.browseOnly") : t("publicMenu.badges.tableOrder")
+              }}
+            </Badge>
+            <LocaleToggle />
+            <ThemeToggle />
+          </div>
         </div>
 
-        <div class="relative mt-3">
-          <Search class="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-zinc-400" />
-          <input
+        <div class="mt-3">
+          <Input
             v-model="searchQuery"
             type="search"
-            placeholder="Cari menu..."
-            class="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2 pr-3 pl-9 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
-          />
+            :placeholder="t('publicMenu.searchPlaceholder')"
+            :aria-label="t('publicMenu.searchPlaceholder')"
+          >
+            <template #prefix>
+              <Search class="size-4" />
+            </template>
+          </Input>
         </div>
 
-        <div class="mt-2.5 flex gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            class="shrink-0 rounded-full px-3 py-1 text-xs font-medium transition"
-            :class="
-              selectedCategory === 'all'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-            "
-            @click="selectedCategory = 'all'"
+        <div v-if="menu.categories.length > 0" class="mt-2.5 overflow-x-auto pb-0.5">
+          <ToggleGroup
+            type="single"
+            :model-value="selectedCategory"
+            @update:model-value="selectCategory"
           >
-            Semua
-          </button>
-          <button
-            v-for="cat in menu.categories"
-            :key="cat.id"
-            type="button"
-            class="shrink-0 rounded-full px-3 py-1 text-xs font-medium transition"
-            :class="
-              selectedCategory === cat.id
-                ? 'bg-emerald-600 text-white'
-                : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-            "
-            @click="selectedCategory = cat.id"
-          >
-            {{ cat.name }}
-          </button>
+            <ToggleGroupItem value="all">
+              {{ t("publicMenu.allCategories") }}
+            </ToggleGroupItem>
+            <ToggleGroupItem v-for="cat in menu.categories" :key="cat.id" :value="cat.id">
+              {{ cat.name }}
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
       </header>
 
-      <main class="space-y-2.5 p-4">
-        <div
+      <main class="flex flex-1 flex-col gap-3 p-4">
+        <EmptyState
           v-if="filteredProducts.length === 0"
-          class="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700"
+          variant="canvas"
+          :icon="UtensilsCrossed"
+          :title="t('publicMenu.empty.title')"
+          :description="t('publicMenu.empty.description')"
         >
-          Menu tidak ditemukan.
-        </div>
+          <Button v-if="hasActiveFilter" variant="outline" size="sm" @click="resetFilters">
+            {{ t("publicMenu.empty.reset") }}
+          </Button>
+        </EmptyState>
 
-        <div
+        <Card
           v-for="prod in filteredProducts"
           :key="prod.id"
-          class="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+          :class="prod.stock <= 0 ? 'opacity-60' : undefined"
         >
-          <div class="flex min-w-0 items-center gap-3">
-            <img
-              v-if="prod.imageUrl"
-              :src="prod.imageUrl"
-              :alt="prod.name"
-              class="h-16 w-16 shrink-0 rounded-xl object-cover"
-            />
-            <div class="min-w-0">
-              <p class="truncate text-sm font-semibold">{{ prod.name }}</p>
-              <p v-if="prod.description" class="line-clamp-2 text-xs text-zinc-500">
-                {{ prod.description }}
-              </p>
-              <p class="mt-1 text-sm font-bold text-emerald-700 tabular-nums dark:text-emerald-400">
-                {{ formatPrice(prod.sellPrice) }}
-              </p>
-            </div>
-          </div>
+          <CardContent class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-3">
+              <div
+                class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-border bg-muted font-mono text-sm font-semibold text-foreground select-none"
+              >
+                <img
+                  v-if="prod.imageUrl && !failedImageIds.has(prod.id)"
+                  :src="resolveMediaUrl(prod.imageUrl)"
+                  :alt="prod.name"
+                  loading="lazy"
+                  class="size-full object-cover"
+                  @error="markImageFailed(prod.id)"
+                />
+                <span v-else aria-hidden="true">{{ getInitials(prod.name) }}</span>
+              </div>
 
-          <div class="shrink-0">
-            <span v-if="isBrowseOnly" class="text-xs text-zinc-400">Lihat Menu</span>
-            <button
-              v-else-if="qtyOf(prod.id) === 0"
-              type="button"
-              class="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
-              @click="addItem(prod)"
-            >
-              <Plus class="h-3.5 w-3.5" />
-              Tambah
-            </button>
-            <div v-else class="flex items-center gap-2">
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-300 dark:border-zinc-700"
-                @click="decrementItem(prod.id)"
-              >
-                <Minus class="h-3.5 w-3.5" />
-              </button>
-              <span class="w-5 text-center text-sm font-semibold tabular-nums">{{
-                qtyOf(prod.id)
-              }}</span>
-              <button
-                type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"
-                @click="addItem(prod)"
-              >
-                <Plus class="h-3.5 w-3.5" />
-              </button>
+              <div class="min-w-0">
+                <p class="truncate text-sm font-semibold text-foreground">
+                  {{ prod.name }}
+                </p>
+                <p v-if="prod.description" class="line-clamp-2 text-xs text-muted-foreground">
+                  {{ prod.description }}
+                </p>
+                <p class="mt-1 font-mono text-sm font-semibold text-primary tabular-nums">
+                  {{ formatPrice(prod.sellPrice) }}
+                </p>
+              </div>
             </div>
-          </div>
-        </div>
+
+            <div class="shrink-0">
+              <Badge v-if="isBrowseOnly" variant="muted">
+                {{ t("publicMenu.product.browseOnly") }}
+              </Badge>
+              <Badge
+                v-else-if="prod.stock <= 0"
+                variant="outline"
+                class="border-destructive/40 text-destructive"
+              >
+                {{ t("publicMenu.product.outOfStock") }}
+              </Badge>
+              <Button v-else-if="qtyOf(prod.id) === 0" size="sm" @click="addItem(prod)">
+                <Plus class="size-3.5" aria-hidden="true" />
+                {{ t("publicMenu.product.add") }}
+              </Button>
+              <div v-else class="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  class="size-9"
+                  :aria-label="t('publicMenu.product.decreaseQty')"
+                  @click="decrementItem(prod.id)"
+                >
+                  <Minus class="size-3.5" aria-hidden="true" />
+                </Button>
+                <span class="w-6 text-center font-mono text-sm font-semibold tabular-nums">
+                  {{ qtyOf(prod.id) }}
+                </span>
+                <Button
+                  size="icon"
+                  class="size-9"
+                  :disabled="qtyOf(prod.id) >= prod.stock"
+                  :aria-label="t('publicMenu.product.increaseQty')"
+                  @click="addItem(prod)"
+                >
+                  <Plus class="size-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </main>
 
-      <footer class="px-4 pt-2 pb-6 text-center text-xs text-zinc-400">
-        Powered by
+      <footer class="px-4 pt-2 pb-8 text-center text-xs text-muted-foreground">
+        {{ t("publicMenu.footer.poweredBy") }}
         <a
-          href="https://tunaique.app"
+          :href="`https://${brand.domain}`"
           target="_blank"
           rel="noopener noreferrer"
-          class="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+          class="font-semibold text-primary hover:underline"
         >
-          Tunaique
+          {{ brand.name }}
         </a>
       </footer>
 
       <!-- Floating Cart Bar -->
-      <div v-if="cartCount > 0 && !cartOpen" class="fixed inset-x-0 bottom-0 mx-auto max-w-md p-4">
-        <button
-          type="button"
-          class="flex w-full items-center justify-between rounded-2xl bg-emerald-600 px-5 py-3.5 text-white shadow-lg hover:bg-emerald-700"
-          @click="cartOpen = true"
-        >
-          <span class="flex items-center gap-2 text-sm font-semibold">
-            <ShoppingBag class="h-4 w-4" />
-            {{ cartCount }} item
-          </span>
-          <span class="text-sm font-bold tabular-nums">{{ formatPrice(cartSubtotal) }}</span>
-        </button>
-      </div>
-
-      <!-- Cart Drawer -->
       <div
-        v-if="cartOpen"
-        class="fixed inset-0 z-20 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+        v-if="cartCount > 0 && !cartOpen"
+        class="fixed inset-x-0 bottom-0 z-10 mx-auto max-w-md border-t border-border bg-background/90 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md"
       >
-        <div
-          class="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl dark:bg-zinc-900"
-        >
-          <div class="flex items-center justify-between">
-            <h2 class="text-base font-bold">Ringkasan Pesanan · {{ menu.tableLabel }}</h2>
-            <button
-              type="button"
-              class="rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              @click="cartOpen = false"
-            >
-              <X class="h-5 w-5" />
-            </button>
-          </div>
-
-          <div class="mt-4 space-y-3">
-            <div
-              v-for="item in cart"
-              :key="item.product.id"
-              class="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <p class="text-sm font-semibold">{{ item.product.name }}</p>
-                  <p class="text-xs text-zinc-500 tabular-nums">
-                    {{ formatPrice(item.product.sellPrice) }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    class="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-300 dark:border-zinc-700"
-                    @click="decrementItem(item.product.id)"
-                  >
-                    <Minus class="h-3.5 w-3.5" />
-                  </button>
-                  <span class="w-5 text-center text-sm font-semibold tabular-nums">{{
-                    item.qty
-                  }}</span>
-                  <button
-                    type="button"
-                    class="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white"
-                    @click="addItem(item.product)"
-                  >
-                    <Plus class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-              <input
-                v-model="item.note"
-                type="text"
-                placeholder="Catatan item (opsional, mis. less sugar)"
-                class="mt-2 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
-              />
-            </div>
-          </div>
-
-          <div class="mt-4 space-y-2.5">
-            <input
-              v-model="customerName"
-              type="text"
-              placeholder="Nama Anda (opsional)"
-              class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
-            />
-            <textarea
-              v-model="orderNote"
-              rows="2"
-              placeholder="Catatan pesanan (opsional)"
-              class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
-            />
-          </div>
-
-          <div
-            v-if="submitError"
-            class="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300"
-          >
-            {{ submitError }}
-          </div>
-
-          <div
-            class="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 text-sm font-bold dark:border-zinc-800"
-          >
-            <span>Estimasi Subtotal</span>
-            <span class="tabular-nums">{{ formatPrice(cartSubtotal) }}</span>
-          </div>
-
-          <button
-            type="button"
-            :disabled="submitting"
-            class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-            @click="submitOrder"
-          >
-            <Loader2 v-if="submitting" class="h-4 w-4 animate-spin" />
-            <span>{{ submitting ? "Mengirim..." : "Kirim Pesanan" }}</span>
-          </button>
-        </div>
+        <Button size="lg" class="w-full justify-between" @click="cartOpen = true">
+          <span class="flex items-center gap-2 font-semibold">
+            <ShoppingBag class="size-4" aria-hidden="true" />
+            {{ t("publicMenu.cart.itemCount", { count: cartCount }, cartCount) }}
+          </span>
+          <span class="font-mono font-bold tabular-nums">{{ formatPrice(cartSubtotal) }}</span>
+        </Button>
       </div>
+
+      <!-- Cart Dialog -->
+      <Dialog :open="cartOpen" :title="cartDialogTitle" @update:open="cartOpen = $event">
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-3">
+            <Card v-for="item in cart" :key="item.product.id">
+              <CardContent class="flex flex-col gap-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-foreground">
+                      {{ item.product.name }}
+                    </p>
+                    <p class="font-mono text-xs text-muted-foreground tabular-nums">
+                      {{ formatPrice(item.product.sellPrice) }}
+                    </p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      class="size-9"
+                      :aria-label="t('publicMenu.product.decreaseQty')"
+                      @click="decrementItem(item.product.id)"
+                    >
+                      <Minus class="size-3.5" aria-hidden="true" />
+                    </Button>
+                    <span class="w-6 text-center font-mono text-sm font-semibold tabular-nums">
+                      {{ item.qty }}
+                    </span>
+                    <Button
+                      size="icon"
+                      class="size-9"
+                      :disabled="item.qty >= item.product.stock"
+                      :aria-label="t('publicMenu.product.increaseQty')"
+                      @click="addItem(item.product)"
+                    >
+                      <Plus class="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+                <Input
+                  v-model="item.note"
+                  type="text"
+                  :aria-label="t('publicMenu.cart.itemNoteLabel')"
+                  :placeholder="t('publicMenu.cart.itemNotePlaceholder')"
+                  class="h-9 text-xs"
+                />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <Field v-slot="{ id }" :label="t('publicMenu.cart.customerNameLabel')">
+              <Input
+                :id="id"
+                v-model="customerName"
+                type="text"
+                :placeholder="t('publicMenu.cart.customerNamePlaceholder')"
+              />
+            </Field>
+            <Field v-slot="{ id }" :label="t('publicMenu.cart.orderNoteLabel')">
+              <textarea
+                :id="id"
+                v-model="orderNote"
+                rows="2"
+                :placeholder="t('publicMenu.cart.orderNotePlaceholder')"
+                class="flex w-full rounded-sm border-none bg-muted/40 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </Field>
+          </div>
+
+          <Alert v-if="submitError" variant="destructive">
+            {{ submitError }}
+          </Alert>
+
+          <div
+            class="flex items-center justify-between border-t border-dashed border-border pt-3 text-sm font-semibold"
+          >
+            <span>{{ t("publicMenu.cart.estimatedSubtotal") }}</span>
+            <span class="font-mono tabular-nums">{{ formatPrice(cartSubtotal) }}</span>
+          </div>
+
+          <Button size="lg" class="w-full" :disabled="submitting" @click="submitOrder">
+            <Loader2 v-if="submitting" class="size-4 animate-spin" aria-hidden="true" />
+            <span>
+              {{ submitting ? t("publicMenu.cart.submitting") : t("publicMenu.cart.submit") }}
+            </span>
+          </Button>
+        </div>
+      </Dialog>
     </div>
   </div>
 </template>

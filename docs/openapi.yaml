@@ -3559,6 +3559,16 @@ paths:
         "200":
           description: Table orders listed.
 
+  /table-orders/stream:
+    get:
+      tags: [TableOrdering]
+      summary: Stream live table order change notifications via Server-Sent Events (kasir+).
+      parameters:
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "200":
+          description: SSE stream emitting table_order.created and table_order.updated events.
+
   /table-orders/{id}/status:
     parameters:
       - $ref: "#/components/parameters/StoreId"

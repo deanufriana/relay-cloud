@@ -83,6 +83,13 @@ func run() error {
 	addr := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
 	log.Info("listening", slog.String("addr", addr), slog.String("base", "/api/v1"))
 
+	if deps.TableOrderBroker != nil {
+		go func() {
+			<-ctx.Done()
+			deps.TableOrderBroker.CloseAll()
+		}()
+	}
+
 	if err := http.Server(ctx, addr, engine, cfg.Server.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}

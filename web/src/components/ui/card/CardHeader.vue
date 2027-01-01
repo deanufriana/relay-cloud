@@ -8,7 +8,10 @@ const props = defineProps<{
 </script>
 
 <template>
-  <div data-slot="card-header" :class="cn('flex flex-col gap-1 px-5 py-4', props.class)">
+  <div
+    data-slot="card-header"
+    :class="cn('flex flex-col gap-1 px-3.5 py-3 sm:px-5 sm:py-4', props.class)"
+  >
     <slot />
   </div>
 </template>

@@ -410,14 +410,14 @@ watch(() => auth.activeStoreId, load, { immediate: true });
         :description="t('owner.tables.emptyDescription')"
       />
 
-      <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card
           v-for="table in tables"
           :key="table.id"
-          :class="!table.isActive ? 'opacity-60' : undefined"
+          :class="['min-w-0 overflow-hidden', !table.isActive ? 'opacity-60' : undefined]"
         >
-          <CardContent class="flex h-full flex-col justify-between">
-            <div>
+          <CardContent class="flex h-full min-w-0 flex-col justify-between">
+            <div class="min-w-0">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <Checkbox
@@ -436,12 +436,15 @@ watch(() => auth.activeStoreId, load, { immediate: true });
                   @update:model-value="toggleActive(table)"
                 />
               </div>
-              <p class="mt-2 truncate font-mono text-xs text-muted-foreground">
+              <p
+                class="mt-2 truncate font-mono text-xs text-muted-foreground"
+                :title="menuUrl(table.qrToken)"
+              >
                 {{ menuUrl(table.qrToken) }}
               </p>
             </div>
 
-            <div class="mt-4 flex items-center justify-between gap-2">
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
               <Button size="sm" class="gap-1.5" @click="downloadQrCard(table)">
                 <Download class="h-3.5 w-3.5" />
                 {{ t("owner.tables.downloadQr") }}
