@@ -6,6 +6,15 @@
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <title>Tunaique — Kasir Modern Tanpa Hambatan</title>
+    <script>
+      try {
+        var t = localStorage.getItem("tunaique.theme");
+        var d =
+          t === "dark" ||
+          ((!t || t === "auto") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (d) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

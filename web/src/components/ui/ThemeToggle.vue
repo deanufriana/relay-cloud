@@ -70,7 +70,7 @@ function onToggle(event: MouseEvent) {
     class="inline-flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     @click="onToggle"
   >
-    <Sun v-if="isDark" class="h-4 w-4" />
-    <Moon v-else class="h-4 w-4" />
+    <Sun class="hidden h-4 w-4 dark:block" />
+    <Moon class="h-4 w-4 dark:hidden" />
   </button>
 </template>

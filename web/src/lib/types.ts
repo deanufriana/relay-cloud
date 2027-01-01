@@ -340,19 +340,21 @@ export interface ReportPaymentBreakdownDTO {
 }
 
 export interface ReportCashierPerfDTO {
-  cashierId?: string;
-  cashierName: string;
+  userId?: string;
+  name: string;
   transactionCount: number;
-  totalRevenue: number;
-  voidCount?: number;
-  refundCount?: number;
+  revenue: number;
+  itemsSold?: number;
+  discountTotal?: number;
+  taxTotal?: number;
 }
 
 export interface ReportInventoryValueDTO {
-  totalSkus: number;
+  totalItems: number;
   totalUnits: number;
-  costValue: number;
-  retailValue: number;
+  totalValueAtCost: number;
+  totalValueAtRetail: number;
+  oversoldCount?: number;
 }
 
 export interface ReportInventoryAlertsDTO {

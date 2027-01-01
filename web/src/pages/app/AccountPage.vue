@@ -6,6 +6,7 @@ import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import PasswordInput from "@/components/ui/PasswordInput.vue";
 import {
   Card,
@@ -211,15 +212,8 @@ onMounted(loadMe);
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 max-w-4xl">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-        {{ t("owner.account.title") }}
-      </h1>
-      <p class="text-sm text-muted-foreground">
-        {{ t("owner.account.subtitle") }}
-      </p>
-    </div>
+  <div class="space-y-6 max-w-4xl">
+    <PageHeader :title="t('owner.account.title')" :subtitle="t('owner.account.subtitle')" />
 
     <!-- Profile Card -->
     <form @submit.prevent="saveProfile">

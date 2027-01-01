@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import Select from "@/components/ui/Select.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import {
@@ -266,28 +267,21 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 max-w-4xl">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.settings.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.settings.subtitle") }}
-        </p>
-      </div>
-      <Button
-        v-if="activeTab !== 'billing'"
-        type="submit"
-        form="store-settings-form"
-        class="gap-1.5 self-start sm:self-auto"
-        :disabled="saving || loading || isAllBranches"
-      >
-        <Save class="size-4" />
-        {{ saving ? t("owner.settings.saving") : t("owner.settings.save") }}
-      </Button>
-    </div>
+  <div class="space-y-6 max-w-4xl">
+    <PageHeader :title="t('owner.settings.title')" :subtitle="t('owner.settings.subtitle')">
+      <template #actions>
+        <Button
+          v-if="activeTab !== 'billing'"
+          type="submit"
+          form="store-settings-form"
+          class="gap-1.5"
+          :disabled="saving || loading || isAllBranches"
+        >
+          <Save class="size-4" />
+          {{ saving ? t("owner.settings.saving") : t("owner.settings.save") }}
+        </Button>
+      </template>
+    </PageHeader>
 
     <Alert v-if="isAllBranches" variant="default">
       {{ t("owner.settings.selectBranchAlert") }}

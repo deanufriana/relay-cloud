@@ -2,19 +2,19 @@
 
 This document defines the visual identity, layout architecture, component standards, and security-aware UX specification for the **Tunaique** web ecosystem: the public marketing website, the Owner Web Console, and the hidden Super Admin Console.
 
-It extends—without modifying—the desktop POS specification in `DESIGN.md` (in `casier-app`). Both products share one OKLCH brand palette, one typographic voice, and one semantic status vocabulary, while adapting density, elevation, and motion to their distinct jobs.
+It extends—without modifying—the desktop POS specification in [`tunaique-app/DESIGN.md`](../../../tunaique-app/DESIGN.md). Both products share one ledger/receipt aesthetic, one typographic discipline (`tabular-nums` on every monetary figure), and one semantic status vocabulary, while adapting density, elevation, and motion to their distinct jobs.
 
 ---
 
 ## 1. Product Ecosystem & Surface Architecture
 
-Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.tunaique.app` vs `tunaique.app`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for the 5 public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
+Grounded in [PRD-WEB-PORTAL-AND-LANDING-PAGE.md](../docs/PRD-WEB-PORTAL-AND-LANDING-PAGE.md) and [PRD-OFFLINE-VS-ONLINE-LICENSING.md](../docs/PRD-OFFLINE-VS-ONLINE-LICENSING.md), the web platform lives in `web/` inside this monorepo (for shared API contract visibility alongside the Go backend) with an independent build and deployment (`api.tunaique.app` vs `tunaique.app`). It uses **Vite + Vue 3 + TypeScript + Tailwind CSS v4 + `shadcn-vue` + Pinia + Vue Router 4 + `vite-ssg` + `@unhead/vue`** (static prerendering for public SEO routes, authenticated SPA routes for `/app/*` and `/internal/ops/*`).
 
 The platform splits into three surfaces with strict visibility boundaries:
 
 ```text
 +------------------------------------------------------------------------------+
-|                            RELAYPOS WEB ECOSYSTEM                            |
+|                            TUNAIQUE WEB ECOSYSTEM                            |
 +--------------------------+--------------------------+------------------------+
 | 1. MARKETING WEBSITE     | 2. OWNER WEB CONSOLE     | 3. SUPER ADMIN CONSOLE |
 | Public · SEO-indexed     | Authenticated · Tenant   | Hidden · Internal only |
@@ -50,55 +50,54 @@ The platform splits into three surfaces with strict visibility boundaries:
 
 The marketing site should feel **noticeably more modern and editorial** than the fixed-height cashier till while remaining unmistakably the same product. That balance comes from shifting the three liveliness dials per surface rather than inventing a second brand.
 
-| Surface                    | Dial (`ENERGY / RHYTHM / MOTION`)    | Visual Character                                                                                                                                                                        |
-| :------------------------- | :----------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop POS (`casier-app`) | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Flat, fixed 3-column workstation, instantaneous feedback, zero page scroll                                                                                                              |
-| **Marketing Website**      | **`ENERGY 2 / RHYTHM 2 / MOTION 2`** | **Clean Editorial SaaS** (Linear / Stripe restraint): generous whitespace, asymmetric bento grids, crisp hairline borders, layered product frames, subtle transform/opacity transitions |
-| Owner Web Console          | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Calm operational clarity, scannable KPIs, predictable sidebar + table rhythm                                                                                                            |
-| Super Admin Console        | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Dense-when-needed internal tool with persistent `INTERNAL · SUPER ADMIN` bar                                                                                                            |
+| Surface                      | Dial (`ENERGY / RHYTHM / MOTION`)    | Visual Character                                                                                                                                                                        |
+| :--------------------------- | :----------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop POS (`tunaique-app`) | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Flat, fixed 3-column workstation, instantaneous feedback, zero page scroll                                                                                                              |
+| **Marketing Website**        | **`ENERGY 2 / RHYTHM 2 / MOTION 2`** | **Clean Editorial SaaS** (Linear / Stripe restraint): generous whitespace, asymmetric bento grids, crisp hairline borders, layered product frames, subtle transform/opacity transitions |
+| Owner Web Console            | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Calm operational clarity, scannable KPIs, predictable sidebar + table rhythm                                                                                                            |
+| Super Admin Console          | `ENERGY 1 / RHYTHM 1 / MOTION 1`     | Dense-when-needed internal tool with persistent `INTERNAL · SUPER ADMIN` bar                                                                                                            |
 
 ### How the Web Feels "More Modern" Without Losing Brand Alignment
 
 - **Editorial Typography Contrast**: Large, tight-tracked display headlines (`-0.03em`) paired with calm `16px–18px` body copy and crisp `font-mono tabular-nums` figures.
 - **Layered Surfaces & Hairline Depth**: Alternate pure white (`--background`) and whisper-quiet tinted sections (`--surface-subtle`), separated by crisp `1px` borders (`--border`) and restrained soft shadows on product preview frames—never heavy blurred drop shadows.
 - **Authentic Embedded Previews**: Showcase the real 3-column Tunaique till (`Catalog / Cart / Tender`), thermal receipt preview, and four-state sync strip inside crisp desktop/browser frames instead of abstract vector illustrations.
-- **Strict Anti-Slop Discipline**: No neon mesh blobs, no pulsating `animate-ping` glow rings, no generic purple/indigo SaaS gradients, and no floating stock photography cards. One brand blue (`oklch(0.5 0.19 258)`), sharp geometry, real copy.
+- **Strict Anti-Slop Discipline**: No neon mesh blobs, no pulsating `animate-ping` glow rings, no generic purple/indigo SaaS gradients, and no floating stock photography cards. One primary accent (emerald on web; see §3 note vs `tunaique-app`), sharp geometry, real copy.
 
 ---
 
 ## 3. Shared Design Tokens & Extended Web Palette (OKLCH)
 
-### Core Brand & Surface Tokens (Inherited from `src/assets/main.css`)
+### Core Brand & Surface Tokens (`web/src/assets/main.css`)
 
-Keep every core token identical to `casier-app` so dark mode, brand blue, and WCAG AA contrast floors match across desktop and web.
+> [!NOTE]
+> The web portal uses a **warm paper + emerald ledger** palette (`--background: oklch(0.982 0.004 80)`, `--primary: oklch(0.46 0.11 165)`). The desktop POS (`tunaique-app/DESIGN.md`) uses **logo-sampled brand blue** (`oklch(0.5 0.19 258)`) for primary checkout CTAs and reserves emerald strictly for synced status. Keep that distinction intentional—or unify on one primary hue if desired.
 
-| Token                    | Light Theme                  | Dark Theme                   | Purpose                                                                    |
-| :----------------------- | :--------------------------- | :--------------------------- | :------------------------------------------------------------------------- |
-| `--background`           | `oklch(0.985 0 0)`           | `oklch(0.145 0 0)`           | Primary page canvas                                                        |
-| `--foreground`           | `oklch(0.145 0 0)`           | `oklch(0.985 0 0)`           | Display headings & primary text                                            |
-| `--card`                 | `oklch(1 0 0)`               | `oklch(0.205 0 0)`           | Bento cards, console panels, pricing cards                                 |
-| `--card-foreground`      | `oklch(0.145 0 0)`           | `oklch(0.985 0 0)`           | Text inside cards                                                          |
-| `--primary`              | `oklch(0.5 0.19 258)`        | `oklch(0.55 0.19 258)`       | Brand blue (sampled from `public/logo.png`; AA 5.78:1 light / 4.66:1 dark) |
-| `--primary-foreground`   | `oklch(0.979 0.021 258)`     | `oklch(0.979 0.021 258)`     | Label text on primary buttons                                              |
-| `--secondary`            | `oklch(0.967 0.001 286.375)` | `oklch(0.274 0.006 286.033)` | Secondary buttons & segmented toggles                                      |
-| `--secondary-foreground` | `oklch(0.21 0.006 285.885)`  | `oklch(0.985 0 0)`           | Text on secondary surfaces                                                 |
-| `--muted`                | `oklch(0.97 0 0)`            | `oklch(0.269 0 0)`           | Subdued pills, table headers, form backgrounds                             |
-| `--muted-foreground`     | `oklch(0.556 0 0)`           | `oklch(0.708 0 0)`           | Supporting copy & metadata (AA 4.74:1+ on light)                           |
-| `--destructive`          | `oklch(0.5 0.245 27.325)`    | `oklch(0.704 0.191 22.216)`  | Destructive actions, revoked terminals, offline errors                     |
-| `--border`               | `oklch(0.922 0 0)`           | `oklch(1 0 0 / 10%)`         | Dividers & card hairlines                                                  |
-| `--input`                | `oklch(0.64 0 0)`            | `oklch(1 0 0 / 40%)`         | Form control borders (3:1+ WCAG 1.4.11 floor)                              |
-| `--ring`                 | `oklch(0.58 0 0)`            | `oklch(0.556 0 0)`           | High-visibility focus indicators (3:1+ floor)                              |
+| Token                    | Light Theme               | Dark Theme                  | Purpose                                                      |
+| :----------------------- | :------------------------ | :-------------------------- | :----------------------------------------------------------- |
+| `--background`           | `oklch(0.982 0.004 80)`   | `oklch(0.16 0.004 80)`      | Primary warm-paper page canvas                               |
+| `--foreground`           | `oklch(0.19 0.01 160)`    | `oklch(0.975 0.004 80)`     | Display headings & primary text                              |
+| `--card`                 | `oklch(1 0 0)`            | `oklch(0.205 0.004 80)`     | Bento cards, console panels, pricing cards                   |
+| `--card-foreground`      | `oklch(0.19 0.01 160)`    | `oklch(0.975 0.004 80)`     | Text inside cards                                            |
+| `--primary`              | `oklch(0.46 0.11 165)`    | `oklch(0.52 0.11 165)`      | Web brand emerald (primary CTAs, active nav bar, highlights) |
+| `--primary-foreground`   | `oklch(0.985 0.008 165)`  | `oklch(0.985 0.008 165)`    | Label text on primary buttons                                |
+| `--secondary`            | `oklch(0.962 0.006 80)`   | `oklch(0.26 0.004 80)`      | Secondary buttons & segmented toggles                        |
+| `--secondary-foreground` | `oklch(0.22 0.01 160)`    | `oklch(0.975 0.004 80)`     | Text on secondary surfaces                                   |
+| `--muted`                | `oklch(0.96 0.005 80)`    | `oklch(0.25 0.004 80)`      | Subdued pills, table headers, form backgrounds               |
+| `--muted-foreground`     | `oklch(0.5 0.012 160)`    | `oklch(0.72 0.006 80)`      | Supporting copy & metadata (AA compliant)                    |
+| `--destructive`          | `oklch(0.5 0.245 27.325)` | `oklch(0.704 0.191 22.216)` | Destructive actions, revoked terminals, offline errors       |
+| `--border`               | `oklch(0.91 0.006 80)`    | `oklch(1 0 0 / 10%)`        | Dividers & card hairlines                                    |
+| `--input`                | `oklch(0.64 0.01 160)`    | `oklch(1 0 0 / 40%)`        | Form control borders (3:1+ WCAG 1.4.11 floor)                |
+| `--ring`                 | `oklch(0.46 0.11 165)`    | `oklch(0.58 0.11 165)`      | High-visibility focus indicators (3:1+ floor)                |
 
-### Extended Marketing-Only Editorial Tokens
+### Extended Surface & Sidebar Tokens
 
-Scoped strictly to the public marketing surface so editorial polish never bleeds into workstation controls:
-
-| Token                | Light Theme              | Dark Theme               | Purpose                                                      |
-| :------------------- | :----------------------- | :----------------------- | :----------------------------------------------------------- |
-| `--surface-subtle`   | `oklch(0.968 0.003 258)` | `oklch(0.175 0.004 258)` | Subtle alternating band tint (whisper of brand blue hue 258) |
-| `--surface-elevated` | `oklch(1 0 0)`           | `oklch(0.225 0 0)`       | Hero product frame & featured pricing card                   |
-| `--border-subtle`    | `oklch(0.90 0.004 258)`  | `oklch(1 0 0 / 14%)`     | Highlighted frame edge around interactive POS preview        |
-| `--primary-soft`     | `oklch(0.95 0.035 258)`  | `oklch(0.26 0.055 258)`  | Subtle callout backgrounds & active feature icon chips       |
+| Token                | Light Theme             | Dark Theme              | Purpose                                                   |
+| :------------------- | :---------------------- | :---------------------- | :-------------------------------------------------------- |
+| `--surface-subtle`   | `oklch(0.965 0.005 80)` | `oklch(0.18 0.004 80)`  | Two-tone console sidebar & alternating marketing bands    |
+| `--surface-elevated` | `oklch(1 0 0)`          | `oklch(0.225 0.004 80)` | Hero product frame & featured pricing card                |
+| `--border-subtle`    | `oklch(0.89 0.008 80)`  | `oklch(1 0 0 / 14%)`    | Highlighted frame edge around interactive POS preview     |
+| `--primary-soft`     | `oklch(0.945 0.02 165)` | `oklch(0.25 0.025 165)` | Subtle callout backgrounds & active sidebar nav item tint |
 
 ### Semantic Sync & License Status Tokens (Strictly Reserved)
 
@@ -113,15 +112,17 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 
 ### Corner Radii & Elevation Hierarchy
 
-| Element                                      | Radius                       | Elevation                                                           |
-| :------------------------------------------- | :--------------------------- | :------------------------------------------------------------------ |
-| Marketing hero frame & featured pricing card | `rounded-2xl`                | `shadow-lg ring-1 ring-border-subtle`                               |
-| Bento feature cards & onboarding card        | `rounded-xl`                 | `shadow-xs border border-border`                                    |
-| Embedded POS preview internals               | `rounded-sm`                 | Flat (faithful to desktop `DESIGN.md`)                              |
-| Console KPI cards & data table containers    | `rounded-lg`                 | `shadow-2xs border border-border`                                   |
-| Console inputs, selects & buttons            | `rounded-sm`                 | Flat muted style per `casier-app` `.agents/rules/ui-and-styling.md` |
-| Status badges, plan pills & tags             | `rounded-full`               | Flat                                                                |
-| Dialogs, drawers & modals                    | `rounded-xl` / `rounded-2xl` | `shadow-xl`                                                         |
+| Element                                      | Radius                       | Elevation                                                |
+| :------------------------------------------- | :--------------------------- | :------------------------------------------------------- |
+| Marketing hero frame & featured pricing card | `rounded-2xl`                | `shadow-lg ring-1 ring-border-subtle`                    |
+| Bento feature cards & onboarding card        | `rounded-xl`                 | `shadow-xs border border-border`                         |
+| Embedded POS preview internals               | `rounded-sm`                 | Flat (faithful to desktop `DESIGN.md`)                   |
+| Console KPI cards & data table containers    | `rounded-md`                 | Flat, `border border-border` (no resting shadow)         |
+| Console active sidebar item                  | `rounded-r-sm`               | `border-l-2 border-primary bg-primary-soft text-primary` |
+| Receipt / summary total dividers             | —                            | `border-t border-dashed border-border`                   |
+| Console inputs, selects & buttons            | `rounded-sm`                 | Flat muted style matching `tunaique-app`                 |
+| Status badges, plan pills & tags             | `rounded-full`               | Flat                                                     |
+| Dialogs, drawers & modals                    | `rounded-xl` / `rounded-2xl` | `shadow-xl`                                              |
 
 ---
 
@@ -129,10 +130,10 @@ Keep exact parity with `StatusStrip.tsx` in the desktop app. Never repurpose the
 
 ### Font Families
 
-- **Display & Interface**: `Inter Variable`, system sans-serif fallback.
-- **Numerical & Tabular Data**: `font-mono tabular-nums` for every Rupiah figure (`Rp 25.000`), KPI metric, seat quota, last-sync timestamp, invoice ID, and discount percentage.
+- **Display & Interface**: `Plus Jakarta Sans`, system sans-serif fallback.
+- **Numerical & Tabular Data**: `JetBrains Mono` (`font-mono tabular-nums`) for every Rupiah figure (`Rp 25.000`), KPI metric, seat quota, last-sync timestamp, invoice ID, and discount percentage.
 - **Thermal Receipt Demo**: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` with `line-height: 1.15`.
-- **Icons**: `lucide-vue-next` at default `2px` stroke (matches hairline borders and desktop POS chrome).
+- **Icons**: `@lucide/vue` at default `2px` stroke (matches hairline borders and desktop POS chrome).
 
 ### Typographic Scale
 

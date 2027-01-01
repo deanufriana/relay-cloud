@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/table";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -203,6 +204,9 @@ async function lookupBarcode(rawCode?: string) {
     if (!modalOpen.value || form.barcode.trim() !== code) return;
     if (err instanceof ApiError && err.status === 404) {
       barcodeHint.value = t("owner.products.form.barcodeNotFoundToast");
+    } else {
+      barcodeHint.value =
+        err instanceof ApiError ? err.message : t("owner.products.form.barcodeNotFoundToast");
     }
   } finally {
     barcodeLookingUp.value = false;
@@ -596,16 +600,8 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.products.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.products.subtitle") }}
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+    <PageHeader :title="t('owner.products.title')" :subtitle="t('owner.products.subtitle')">
+      <template #actions>
         <Button
           v-if="isAdmin"
           variant="outline"
@@ -626,8 +622,8 @@ watch(() => auth.activeStoreId, loadProducts, { immediate: true });
           <Plus class="h-4 w-4" />
           {{ t("owner.products.addProduct") }}
         </Button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap items-center gap-2 flex-1">

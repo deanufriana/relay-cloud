@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -12,6 +12,8 @@ import {
   HardDrive,
   Keyboard,
   Mail,
+  Minus,
+  Plus,
   Printer,
   QrCode,
   ShieldCheck,
@@ -22,6 +24,7 @@ import {
 } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import PosPreviewFrame from "@/components/marketing/PosPreviewFrame.vue";
+import QrMenuPreviewDialog from "@/components/marketing/QrMenuPreviewDialog.vue";
 import Button from "@/components/ui/Button.vue";
 import Badge from "@/components/ui/Badge.vue";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,14 +40,202 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
-import { usePublicPricing } from "@/composables/usePublicPricing";
+import { calcMonthlyTotal, usePublicPricing } from "@/composables/usePublicPricing";
 import { localizePath } from "@/i18n";
+import { formatIDR } from "@/lib/utils";
 
 const { locale, t } = useI18n();
-const { branchMonthlyLabel, branchAnnualLabel, branchAnnualSavingsLabel, extraSeatAddonLabel } =
-  usePublicPricing();
+const {
+  pricing,
+  branchMonthlyLabel,
+  branchAnnualLabel,
+  branchAnnualSavingsLabel,
+  extraSeatAddonLabel,
+} = usePublicPricing();
 const lp = (path: string) => localizePath(path, locale.value === "en" ? "en" : "id");
+const posDemoRef = useTemplateRef<InstanceType<typeof PosPreviewFrame>>("posDemo");
 const securityRole = ref<"cashier" | "owner">("cashier");
+const qrPreviewOpen = ref(false);
+const activeQrStep = ref<1 | 2 | 3>(1);
+
+// Receipt preview toggle (#1)
+const receiptSize = ref<"58" | "80">("58");
+const receiptSizeModel = computed<string>({
+  get: () => receiptSize.value,
+  set: (val) => {
+    if (val === "58" || val === "80") receiptSize.value = val;
+  },
+});
+const receiptMode = ref<"cloud" | "offline">("cloud");
+const receiptModeModel = computed<string>({
+  get: () => receiptMode.value,
+  set: (val) => {
+    if (val === "cloud" || val === "offline") receiptMode.value = val;
+  },
+});
+
+const receiptPreviewText = computed(() => {
+  const width = receiptSize.value === "80" ? 32 : 24;
+  const divider = "-".repeat(width);
+  const inv = receiptMode.value === "offline" ? "OFF-T01-20261226-0001" : "INV-T01-20261226-0042";
+  const line = (label: string, value: string) =>
+    `${label}${value.padStart(Math.max(1, width - label.length))}`;
+  const rows = [
+    "TUNAIQUE STORE",
+    inv,
+    divider,
+    line(t("marketing.home.features.receiptSampleItem1"), "50.000"),
+    line(t("marketing.home.features.receiptSampleItem2"), "35.000"),
+    divider,
+  ];
+  if (receiptMode.value === "offline") {
+    rows.push(line(t("marketing.home.features.receiptRoundingLabel"), "-300"));
+  }
+  rows.push(line("TOTAL", receiptMode.value === "offline" ? "84.700" : "85.000"));
+  return rows.join("\n");
+});
+
+// Keyboard shortcut preview (#2)
+const activeShortcut = ref<"f2" | "camera" | "f8" | "esc">("f2");
+const shortcutItems = computed(() => [
+  {
+    key: "f2" as const,
+    label: t("marketing.home.features.keySearch"),
+    hint: t("marketing.home.features.shortcutHintF2"),
+  },
+  {
+    key: "camera" as const,
+    label: t("marketing.home.features.keyCamera"),
+    hint: t("marketing.home.features.shortcutHintCamera"),
+  },
+  {
+    key: "f8" as const,
+    label: t("marketing.home.features.keyPay"),
+    hint: t("marketing.home.features.shortcutHintF8"),
+  },
+  {
+    key: "esc" as const,
+    label: t("marketing.home.features.keyClear"),
+    hint: t("marketing.home.features.shortcutHintEsc"),
+  },
+]);
+const activeShortcutHint = computed(
+  () => shortcutItems.value.find((s) => s.key === activeShortcut.value)?.hint ?? "",
+);
+
+// QR product label preview (#4)
+const qrProductItems = computed(() => [
+  {
+    id: "kopi",
+    label: t("marketing.home.features.qrSheetItem1"),
+    price: 25000,
+    sku: "KOP-001",
+  },
+  {
+    id: "croissant",
+    label: t("marketing.home.features.qrSheetItem2"),
+    price: 35000,
+    sku: "PST-004",
+  },
+  {
+    id: "matcha",
+    label: t("marketing.home.features.qrSheetItem3"),
+    price: 32000,
+    sku: "NCF-002",
+  },
+  {
+    id: "americano",
+    label: t("marketing.home.features.qrSheetItem4"),
+    price: 22000,
+    sku: "KOP-003",
+  },
+]);
+const selectedQrProductId = ref("kopi");
+const selectedQrProduct = computed(
+  () =>
+    qrProductItems.value.find((item) => item.id === selectedQrProductId.value) ??
+    qrProductItems.value[0],
+);
+
+// Multi-branch period switcher (#3)
+const branchPeriod = ref<"today" | "7d" | "all">("today");
+const branchPeriodModel = computed<string>({
+  get: () => branchPeriod.value,
+  set: (val) => {
+    if (val === "today" || val === "7d" || val === "all") branchPeriod.value = val;
+  },
+});
+const branchStats = computed(() => {
+  if (branchPeriod.value === "7d") {
+    return [
+      {
+        label: t("marketing.home.features.branch1"),
+        revenue: t("marketing.home.features.branch7d1"),
+        pct: 92,
+      },
+      {
+        label: t("marketing.home.features.branch2"),
+        revenue: t("marketing.home.features.branch7d2"),
+        pct: 79,
+      },
+    ];
+  }
+  if (branchPeriod.value === "all") {
+    return [
+      {
+        label: t("marketing.home.features.branch1"),
+        revenue: t("marketing.home.features.branchAll1"),
+        pct: 96,
+      },
+      {
+        label: t("marketing.home.features.branch2"),
+        revenue: t("marketing.home.features.branchAll2"),
+        pct: 81,
+      },
+    ];
+  }
+  return [
+    {
+      label: t("marketing.home.features.branch1"),
+      revenue: t("marketing.home.features.branchToday1"),
+      pct: 88,
+    },
+    {
+      label: t("marketing.home.features.branch2"),
+      revenue: t("marketing.home.features.branchToday2"),
+      pct: 76,
+    },
+  ];
+});
+
+// Comparison filter (#8)
+const selectedScenario = ref<string>("all");
+const selectedScenarioModel = computed<string>({
+  get: () => selectedScenario.value,
+  set: (val) => {
+    if (val) selectedScenario.value = val;
+  },
+});
+
+// Pricing estimator (#5)
+const estBranches = ref(1);
+const estTerminals = ref(2);
+const estMonthlyIdr = computed(() => {
+  const extraSeats = Math.max(0, estTerminals.value - 2);
+  return calcMonthlyTotal(pricing.value, extraSeats) * estBranches.value;
+});
+const estAnnualIdr = computed(() => estMonthlyIdr.value * pricing.value.annualMonths);
+const estAnnualMonthlyEqIdr = computed(() => Math.round(estAnnualIdr.value / 12));
+
+// Connect QR demo -> Hero POS (#6)
+function handleQrOrderSent(items: { posId: string; qty: number }[]) {
+  posDemoRef.value?.receiveQrOrder(items);
+}
+
+function scrollToPosDemo() {
+  if (typeof document === "undefined") return;
+  document.getElementById("pos-demo")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 const securityRoleModel = computed<string>({
   get: () => securityRole.value,
   set: (val) => {
@@ -84,6 +275,12 @@ const vsCloudRows = computed(() => [
     tunaique: t("marketing.home.comparison.rows.dataExport.tunaique"),
   },
 ]);
+
+const filteredVsCloudRows = computed(() =>
+  selectedScenario.value === "all"
+    ? vsCloudRows.value
+    : vsCloudRows.value.filter((row) => row.key === selectedScenario.value),
+);
 
 const offlinePreviewFeatures = computed(() => [
   t("marketing.pricing.plans.freeOffline.features.f1"),
@@ -190,8 +387,8 @@ const previewFaq = computed<FaqItem[]>(() => [
               {{ t("marketing.home.hero.demoHintAfter") }}
             </span>
           </p>
-          <div class="hero-demo-scroll">
-            <PosPreviewFrame />
+          <div id="pos-demo" class="hero-demo-scroll">
+            <PosPreviewFrame ref="posDemo" />
           </div>
         </div>
       </div>
@@ -268,11 +465,32 @@ const previewFaq = computed<FaqItem[]>(() => [
               {{ t("marketing.home.qrSpotlight.subtitle") }}
             </p>
           </div>
+          <Button
+            variant="outline"
+            class="shrink-0 self-start md:self-auto"
+            @click="qrPreviewOpen = true"
+          >
+            <Smartphone class="h-4 w-4" />
+            {{ t("marketing.home.qrSpotlight.previewCta") }}
+          </Button>
         </div>
 
         <div class="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
           <!-- Step 1 -->
-          <Card v-reveal>
+          <Card
+            v-reveal
+            role="button"
+            tabindex="0"
+            :aria-pressed="activeQrStep === 1"
+            :class="[
+              'cursor-pointer transition-all',
+              activeQrStep === 1
+                ? 'border-primary ring-2 ring-primary/20 bg-primary-soft/25'
+                : 'hover:border-primary/40',
+            ]"
+            @click="activeQrStep = 1"
+            @keydown.enter.space.prevent="activeQrStep = 1"
+          >
             <CardContent class="flex h-full flex-col justify-between gap-5">
               <div class="space-y-2.5">
                 <div class="flex items-center justify-between">
@@ -297,7 +515,20 @@ const previewFaq = computed<FaqItem[]>(() => [
           </Card>
 
           <!-- Step 2 -->
-          <Card v-reveal="100">
+          <Card
+            v-reveal="100"
+            role="button"
+            tabindex="0"
+            :aria-pressed="activeQrStep === 2"
+            :class="[
+              'cursor-pointer transition-all',
+              activeQrStep === 2
+                ? 'border-primary ring-2 ring-primary/20 bg-primary-soft/25'
+                : 'hover:border-primary/40',
+            ]"
+            @click="activeQrStep = 2"
+            @keydown.enter.space.prevent="activeQrStep = 2"
+          >
             <CardContent class="flex h-full flex-col justify-between gap-5">
               <div class="space-y-2.5">
                 <div class="flex items-center justify-between">
@@ -327,7 +558,20 @@ const previewFaq = computed<FaqItem[]>(() => [
           </Card>
 
           <!-- Step 3 -->
-          <Card v-reveal="200" class="border-primary/25 bg-primary-soft/40">
+          <Card
+            v-reveal="200"
+            role="button"
+            tabindex="0"
+            :aria-pressed="activeQrStep === 3"
+            :class="[
+              'cursor-pointer transition-all',
+              activeQrStep === 3
+                ? 'border-primary ring-2 ring-primary/20 bg-primary-soft/45'
+                : 'border-primary/25 bg-primary-soft/20 hover:border-primary/50',
+            ]"
+            @click="activeQrStep = 3"
+            @keydown.enter.space.prevent="activeQrStep = 3"
+          >
             <CardContent class="flex h-full flex-col justify-between gap-5">
               <div class="space-y-2.5">
                 <div class="flex items-center justify-between">
@@ -358,6 +602,13 @@ const previewFaq = computed<FaqItem[]>(() => [
               </div>
             </CardContent>
           </Card>
+        </div>
+
+        <div class="mt-4 h-1 w-full overflow-hidden rounded-full bg-border/60" aria-hidden="true">
+          <div
+            class="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+            :style="{ width: `${(activeQrStep / 3) * 100}%` }"
+          />
         </div>
 
         <p class="mt-4 text-xs text-muted-foreground">
@@ -491,7 +742,27 @@ const previewFaq = computed<FaqItem[]>(() => [
           <Card v-reveal="80" class="md:col-span-6 lg:col-span-5">
             <CardContent class="flex h-full flex-col justify-between gap-4">
               <div class="space-y-2">
-                <Printer class="h-5 w-5 text-primary" />
+                <div class="flex items-center justify-between gap-2">
+                  <Printer class="h-5 w-5 text-primary" />
+                  <div class="flex items-center gap-1.5">
+                    <ToggleGroup v-model="receiptSizeModel" type="single" class="bg-muted/60">
+                      <ToggleGroupItem value="58" class="px-2 py-0.5 text-[11px]">
+                        {{ t("marketing.home.features.receiptSize58") }}
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="80" class="px-2 py-0.5 text-[11px]">
+                        {{ t("marketing.home.features.receiptSize80") }}
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                    <ToggleGroup v-model="receiptModeModel" type="single" class="bg-muted/60">
+                      <ToggleGroupItem value="cloud" class="px-2 py-0.5 text-[11px]">
+                        {{ t("marketing.home.features.receiptModeCloud") }}
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="offline" class="px-2 py-0.5 text-[11px]">
+                        {{ t("marketing.home.features.receiptModeOffline") }}
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
+                </div>
                 <h3 class="text-lg font-semibold text-foreground">
                   {{ t("marketing.home.features.receiptTitle") }}
                 </h3>
@@ -500,21 +771,17 @@ const previewFaq = computed<FaqItem[]>(() => [
                 </p>
               </div>
               <pre
-                class="receipt-mono rounded-sm border border-border bg-muted/40 p-3 text-xs text-foreground overflow-x-auto"
-              >
-TUNAIQUE STORE
-INV-T01-20261226-0042
-----------------------
-{{ t("marketing.home.features.receiptSampleItem1").padEnd(16) }}50.000
-{{ t("marketing.home.features.receiptSampleItem2").padEnd(16) }}35.000
-----------------------
-TOTAL           85.000</pre>
+                :class="[
+                  'receipt-mono mx-auto w-full rounded-sm border border-border bg-muted/40 p-3 text-xs text-foreground overflow-x-auto transition-all duration-200',
+                  receiptSize === '58' ? 'max-w-[26ch]' : 'max-w-full',
+                ]"
+                >{{ receiptPreviewText }}</pre>
             </CardContent>
           </Card>
 
           <!-- Row 2, Card 3 (4 cols): Keyboard & Camera Barcode -->
           <Card v-reveal class="md:col-span-6 lg:col-span-4">
-            <CardContent class="flex h-full flex-col justify-between gap-5">
+            <CardContent class="flex h-full flex-col justify-between gap-4">
               <div class="space-y-2">
                 <Keyboard class="h-5 w-5 text-primary" />
                 <h3 class="text-base font-semibold text-foreground">
@@ -524,20 +791,30 @@ TOTAL           85.000</pre>
                   {{ t("marketing.home.features.keyboardDesc") }}
                 </p>
               </div>
-              <div class="flex flex-wrap gap-1.5 text-xs font-mono">
-                <span class="rounded-sm border border-border bg-muted/60 px-2 py-1">{{
-                  t("marketing.home.features.keySearch")
-                }}</span>
-                <span
-                  class="rounded-sm border border-primary/25 bg-primary-soft/60 px-2 py-1 font-sans font-medium text-primary"
-                  >{{ t("marketing.home.features.keyCamera") }}</span
+              <div class="space-y-2.5">
+                <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+                  <button
+                    v-for="item in shortcutItems"
+                    :key="item.key"
+                    type="button"
+                    :aria-pressed="activeShortcut === item.key"
+                    :class="[
+                      'rounded-sm border px-2 py-1 transition-colors',
+                      item.key === 'camera' && 'font-sans font-medium',
+                      activeShortcut === item.key
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-muted/60 text-foreground hover:border-primary/40',
+                    ]"
+                    @click="activeShortcut = item.key"
+                  >
+                    {{ item.label }}
+                  </button>
+                </div>
+                <p
+                  class="rounded-sm border border-border bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground"
                 >
-                <span class="rounded-sm border border-border bg-muted/60 px-2 py-1">{{
-                  t("marketing.home.features.keyPay")
-                }}</span>
-                <span class="rounded-sm border border-border bg-muted/60 px-2 py-1">{{
-                  t("marketing.home.features.keyClear")
-                }}</span>
+                  {{ activeShortcutHint }}
+                </p>
               </div>
             </CardContent>
           </Card>
@@ -554,19 +831,38 @@ TOTAL           85.000</pre>
                   {{ t("marketing.home.features.qrSheetDesc") }}
                 </p>
               </div>
-              <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="space-y-2.5">
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <button
+                    v-for="item in qrProductItems"
+                    :key="item.id"
+                    type="button"
+                    :aria-pressed="selectedQrProductId === item.id"
+                    :class="[
+                      'flex items-center gap-1.5 rounded-sm border px-2 py-1.5 text-left transition-colors',
+                      selectedQrProductId === item.id
+                        ? 'border-primary bg-primary-soft/50 text-foreground'
+                        : 'border-border bg-muted/30 text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                    ]"
+                    @click="selectedQrProductId = item.id"
+                  >
+                    <QrCode class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span class="truncate font-medium">{{ item.label }}</span>
+                  </button>
+                </div>
                 <div
-                  v-for="label in [
-                    t('marketing.home.features.qrSheetItem1'),
-                    t('marketing.home.features.qrSheetItem2'),
-                    t('marketing.home.features.qrSheetItem3'),
-                    t('marketing.home.features.qrSheetItem4'),
-                  ]"
-                  :key="label"
-                  class="flex items-center gap-1.5 rounded-sm border border-border bg-muted/30 px-2 py-1.5"
+                  class="flex items-center justify-between gap-3 rounded-sm border border-dashed border-primary/40 bg-background px-3 py-2"
                 >
-                  <QrCode class="h-3.5 w-3.5 shrink-0 text-foreground" aria-hidden="true" />
-                  <span class="truncate font-medium text-foreground">{{ label }}</span>
+                  <div class="min-w-0">
+                    <p class="truncate text-xs font-semibold text-foreground">
+                      {{ selectedQrProduct.label }}
+                    </p>
+                    <p class="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {{ t("marketing.home.features.qrLabelSku") }} {{ selectedQrProduct.sku }} ·
+                      {{ formatIDR(selectedQrProduct.price) }}
+                    </p>
+                  </div>
+                  <QrCode class="h-8 w-8 shrink-0 text-foreground" aria-hidden="true" />
                 </div>
               </div>
             </CardContent>
@@ -576,7 +872,20 @@ TOTAL           85.000</pre>
           <Card v-reveal="140" class="md:col-span-3 lg:col-span-4">
             <CardContent class="flex h-full flex-col justify-between gap-4">
               <div class="space-y-2">
-                <Store class="h-5 w-5 text-primary" />
+                <div class="flex items-center justify-between gap-2">
+                  <Store class="h-5 w-5 text-primary" />
+                  <ToggleGroup v-model="branchPeriodModel" type="single" class="bg-muted/60">
+                    <ToggleGroupItem value="today" class="px-2 py-0.5 text-[11px]">
+                      {{ t("marketing.home.features.branchPeriodToday") }}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="7d" class="px-2 py-0.5 text-[11px]">
+                      {{ t("marketing.home.features.branchPeriod7d") }}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="all" class="px-2 py-0.5 text-[11px]">
+                      {{ t("marketing.home.features.branchPeriodAll") }}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
                 <h3 class="text-base font-semibold text-foreground">
                   {{ t("marketing.home.features.multiBranchTitle") }}
                 </h3>
@@ -585,30 +894,21 @@ TOTAL           85.000</pre>
                 </p>
               </div>
               <div class="space-y-2.5 rounded-sm border border-border bg-muted/30 p-3 text-xs">
-                <div class="space-y-1">
+                <div v-for="(branch, idx) in branchStats" :key="branch.label" class="space-y-1">
                   <div class="flex items-center justify-between">
-                    <span class="text-muted-foreground">{{
-                      t("marketing.home.features.branch1")
-                    }}</span>
-                    <span class="font-mono font-medium tabular-nums text-foreground">{{
-                      t("marketing.home.features.branch1Revenue")
-                    }}</span>
+                    <span class="text-muted-foreground">{{ branch.label }}</span>
+                    <span class="font-mono font-medium tabular-nums text-foreground">
+                      {{ branch.revenue }}
+                    </span>
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-border/60 overflow-hidden">
-                    <div class="h-full w-[88%] rounded-full bg-primary" />
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <div class="flex items-center justify-between">
-                    <span class="text-muted-foreground">{{
-                      t("marketing.home.features.branch2")
-                    }}</span>
-                    <span class="font-mono font-medium tabular-nums text-foreground">{{
-                      t("marketing.home.features.branch2Revenue")
-                    }}</span>
-                  </div>
-                  <div class="h-1.5 w-full rounded-full bg-border/60 overflow-hidden">
-                    <div class="h-full w-[76%] rounded-full bg-primary/65" />
+                    <div
+                      :class="[
+                        'h-full rounded-full transition-all duration-300 ease-out',
+                        idx === 0 ? 'bg-primary' : 'bg-primary/65',
+                      ]"
+                      :style="{ width: `${branch.pct}%` }"
+                    />
                   </div>
                 </div>
               </div>
@@ -696,9 +996,26 @@ TOTAL           85.000</pre>
           </p>
         </div>
 
+        <!-- Scenario Filter Pills -->
+        <div class="overflow-x-auto pb-1">
+          <ToggleGroup v-model="selectedScenarioModel" type="single" class="w-fit bg-muted/60">
+            <ToggleGroupItem value="all" class="px-3 py-1 text-xs whitespace-nowrap">
+              {{ t("marketing.home.comparison.filterAll") }}
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              v-for="row in vsCloudRows"
+              :key="row.key"
+              :value="row.key"
+              class="px-3 py-1 text-xs whitespace-nowrap"
+            >
+              {{ row.situation }}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
         <!-- Mobile stacked cards -->
         <div class="space-y-3 sm:hidden">
-          <Card v-for="row in vsCloudRows" :key="row.key">
+          <Card v-for="row in filteredVsCloudRows" :key="row.key">
             <CardContent class="space-y-2.5 text-sm">
               <p class="font-semibold text-foreground">{{ row.situation }}</p>
               <div class="space-y-1.5 text-xs">
@@ -745,7 +1062,11 @@ TOTAL           85.000</pre>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="row in vsCloudRows" :key="row.key" class="hover:bg-transparent">
+              <TableRow
+                v-for="row in filteredVsCloudRows"
+                :key="row.key"
+                class="hover:bg-transparent"
+              >
                 <TableCell class="py-4 font-medium text-foreground">
                   {{ row.situation }}
                 </TableCell>
@@ -874,6 +1195,106 @@ TOTAL           85.000</pre>
             </CardContent>
           </Card>
         </div>
+
+        <!-- Interactive Branch & Terminal Cost Estimator -->
+        <Card v-reveal class="mt-6">
+          <CardContent class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div class="space-y-1">
+              <p class="text-sm font-semibold text-foreground">
+                {{ t("marketing.home.pricing.estimatorTitle") }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                {{ t("marketing.home.pricing.estimatorOfflineNote") }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">{{
+                  t("marketing.home.pricing.estimatorBranches")
+                }}</span>
+                <div class="inline-flex items-center rounded-sm border border-border bg-background">
+                  <button
+                    type="button"
+                    :aria-label="`${t('marketing.posPreview.decreaseAria')} ${t('marketing.home.pricing.estimatorBranches')}`"
+                    class="inline-flex h-7 w-7 items-center justify-center hover:bg-muted disabled:opacity-40"
+                    :disabled="estBranches <= 1"
+                    @click="estBranches = Math.max(1, estBranches - 1)"
+                  >
+                    <Minus class="h-3 w-3" />
+                  </button>
+                  <span class="w-7 text-center font-mono font-semibold tabular-nums">
+                    {{ estBranches }}
+                  </span>
+                  <button
+                    type="button"
+                    :aria-label="`${t('marketing.posPreview.increaseAria')} ${t('marketing.home.pricing.estimatorBranches')}`"
+                    class="inline-flex h-7 w-7 items-center justify-center hover:bg-muted disabled:opacity-40"
+                    :disabled="estBranches >= 10"
+                    @click="estBranches = Math.min(10, estBranches + 1)"
+                  >
+                    <Plus class="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">{{
+                  t("marketing.home.pricing.estimatorTerminals")
+                }}</span>
+                <div class="inline-flex items-center rounded-sm border border-border bg-background">
+                  <button
+                    type="button"
+                    :aria-label="`${t('marketing.posPreview.decreaseAria')} ${t('marketing.home.pricing.estimatorTerminals')}`"
+                    class="inline-flex h-7 w-7 items-center justify-center hover:bg-muted disabled:opacity-40"
+                    :disabled="estTerminals <= 1"
+                    @click="estTerminals = Math.max(1, estTerminals - 1)"
+                  >
+                    <Minus class="h-3 w-3" />
+                  </button>
+                  <span class="w-7 text-center font-mono font-semibold tabular-nums">
+                    {{ estTerminals }}
+                  </span>
+                  <button
+                    type="button"
+                    :aria-label="`${t('marketing.posPreview.increaseAria')} ${t('marketing.home.pricing.estimatorTerminals')}`"
+                    class="inline-flex h-7 w-7 items-center justify-center hover:bg-muted disabled:opacity-40"
+                    :disabled="estTerminals >= 10"
+                    @click="estTerminals = Math.min(10, estTerminals + 1)"
+                  >
+                    <Plus class="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
+              class="flex flex-wrap items-baseline gap-4 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0"
+            >
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-muted-foreground">
+                  {{ t("marketing.home.pricing.estimatorMonthly") }}
+                </p>
+                <p class="font-mono text-lg font-bold tabular-nums text-foreground">
+                  {{ formatIDR(estMonthlyIdr) }}
+                </p>
+              </div>
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-muted-foreground">
+                  {{ t("marketing.home.pricing.estimatorAnnual") }}
+                </p>
+                <p
+                  class="font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"
+                >
+                  {{ formatIDR(estAnnualIdr) }}
+                  <span class="font-sans text-[11px] font-normal text-muted-foreground">
+                    ({{ formatIDR(estAnnualMonthlyEqIdr) }}{{ locale === "en" ? "/mo" : "/bln" }})
+                  </span>
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </section>
 
@@ -928,5 +1349,11 @@ TOTAL           85.000</pre>
         </Card>
       </div>
     </section>
+
+    <QrMenuPreviewDialog
+      v-model:open="qrPreviewOpen"
+      @order-sent="handleQrOrderSent"
+      @view-in-pos="scrollToPosDemo"
+    />
   </MarketingLayout>
 </template>

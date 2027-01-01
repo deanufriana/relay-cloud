@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { BellRing, Cloud, HardDrive, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
+import { BellRing, Cloud, WifiOff, Plus, Minus, Trash2, Printer, X } from "@lucide/vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { formatIDR } from "@/lib/utils";
 
@@ -27,12 +27,55 @@ const cart = ref<Record<string, number>>({ "1": 2, "2": 1 });
 const tendered = ref(100000);
 const showReceipt = ref(false);
 const qrAlertAdded = ref(false);
+const qrPulse = ref(false);
+const offlineQueueCount = ref(0);
+const justSyncedCount = ref(0);
+let syncNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+let qrPulseTimer: ReturnType<typeof setTimeout> | undefined;
+
+function switchMode(next: "online" | "offline") {
+  if (next === mode.value) return;
+  if (next === "online" && offlineQueueCount.value > 0) {
+    justSyncedCount.value = offlineQueueCount.value;
+    offlineQueueCount.value = 0;
+    if (syncNoticeTimer) clearTimeout(syncNoticeTimer);
+    syncNoticeTimer = setTimeout(() => {
+      justSyncedCount.value = 0;
+    }, 4000);
+  }
+  mode.value = next;
+}
+
+onBeforeUnmount(() => {
+  if (syncNoticeTimer) clearTimeout(syncNoticeTimer);
+  if (qrPulseTimer) clearTimeout(qrPulseTimer);
+});
 
 function acceptSampleQrOrder() {
   addItem("3");
   addItem("4");
   qrAlertAdded.value = true;
 }
+
+function receiveQrOrder(items: { posId: string; qty: number }[]) {
+  if (items.length === 0) return;
+  switchMode("online");
+  for (const item of items) {
+    cart.value[item.posId] = (cart.value[item.posId] ?? 0) + item.qty;
+  }
+  if (tendered.value < total.value) {
+    tendered.value = total.value;
+  }
+  showReceipt.value = false;
+  qrAlertAdded.value = true;
+  qrPulse.value = true;
+  if (qrPulseTimer) clearTimeout(qrPulseTimer);
+  qrPulseTimer = setTimeout(() => {
+    qrPulse.value = false;
+  }, 2400);
+}
+
+defineExpose({ receiveQrOrder });
 
 const cartItems = computed(() =>
   catalog
@@ -75,6 +118,9 @@ function simulatePay() {
   if (total.value === 0) return;
   if (tendered.value < total.value) {
     tendered.value = total.value;
+  }
+  if (mode.value === "offline") {
+    offlineQueueCount.value += 1;
   }
   showReceipt.value = true;
 }
@@ -123,6 +169,7 @@ function onKeydown(event: KeyboardEvent) {
           :aria-label="t('marketing.posPreview.qrAlertAria')"
           :class="[
             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+            qrPulse && 'ring-2 ring-primary/40 animate-pulse',
             qrAlertAdded
               ? 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
               : 'border-primary/30 bg-primary-soft text-primary hover:bg-primary/15',
@@ -150,7 +197,7 @@ function onKeydown(event: KeyboardEvent) {
                 ? 'bg-emerald-700 text-white'
                 : 'text-muted-foreground hover:text-foreground',
             ]"
-            @click="mode = 'online'"
+            @click="switchMode('online')"
           >
             <Cloud class="h-3.5 w-3.5" />
             {{ t("marketing.posPreview.onlineSync") }}
@@ -164,9 +211,9 @@ function onKeydown(event: KeyboardEvent) {
                 ? 'bg-foreground text-background'
                 : 'text-muted-foreground hover:text-foreground',
             ]"
-            @click="mode = 'offline'"
+            @click="switchMode('offline')"
           >
-            <HardDrive class="h-3.5 w-3.5" />
+            <WifiOff class="h-3.5 w-3.5" />
             {{ t("marketing.posPreview.offlineMode") }}
           </button>
         </div>
@@ -453,11 +500,20 @@ function onKeydown(event: KeyboardEvent) {
           :class="mode === 'online' ? 'bg-white/20 text-white' : 'bg-background/20 text-background'"
         />
         <span>
-          {{
-            mode === "online"
-              ? t("marketing.posPreview.footerOnline")
-              : t("marketing.posPreview.footerOffline")
-          }}
+          <template v-if="mode === 'online'">
+            {{
+              justSyncedCount > 0
+                ? t("marketing.posPreview.footerJustSynced", { count: justSyncedCount })
+                : t("marketing.posPreview.footerOnline")
+            }}
+          </template>
+          <template v-else>
+            {{
+              offlineQueueCount > 0
+                ? t("marketing.posPreview.footerOfflineQueued", { count: offlineQueueCount })
+                : t("marketing.posPreview.footerOffline", { invoice: invoiceNo })
+            }}
+          </template>
         </span>
       </span>
       <span class="font-mono text-[11px] opacity-90">{{

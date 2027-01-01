@@ -1180,47 +1180,135 @@ export async function handleMockRequest<T>(
   // Owner Reports
   if (pathOnly === "/reports/multi-store/dashboard") {
     return {
-      totalRevenue: 48_650_000,
-      totalTransactions: 842,
-      grossProfit: 19_460_000,
-      activeTerminals: 3,
+      period: { from: "2026-12-20", to: "2026-12-26" },
+      total: 48_650_000,
+      storeCount: 2,
+      stores: [
+        {
+          storeId: "store-1",
+          storeName: "Kopi Tunaique Pusat",
+          revenue: 31_400_000,
+          taxTotal: 0,
+          transactionCount: 540,
+          itemsSold: 1_210,
+          cogs: 18_840_000,
+          grossProfit: 12_560_000,
+        },
+        {
+          storeId: "store-2",
+          storeName: "Kopi Tunaique Selatan",
+          revenue: 17_250_000,
+          taxTotal: 0,
+          transactionCount: 302,
+          itemsSold: 675,
+          cogs: 10_350_000,
+          grossProfit: 6_900_000,
+        },
+      ],
     } as T;
   }
 
   if (pathOnly === "/reports/multi-store/sales-trend") {
     return {
-      data: [
-        { date: "12-20", total: 5_200_000 },
-        { date: "12-21", total: 6_800_000 },
-        { date: "12-22", total: 6_100_000 },
-        { date: "12-23", total: 7_450_000 },
-        { date: "12-24", total: 8_200_000 },
-        { date: "12-25", total: 7_900_000 },
-        { date: "12-26", total: 7_000_000 },
+      period: { from: "2026-12-20", to: "2026-12-26" },
+      timeline: [
+        {
+          date: "2026-12-20",
+          revenue: 5_200_000,
+          expense: 0,
+          transactionCount: 92,
+          itemsSold: 204,
+        },
+        {
+          date: "2026-12-21",
+          revenue: 6_800_000,
+          expense: 0,
+          transactionCount: 118,
+          itemsSold: 263,
+        },
+        {
+          date: "2026-12-22",
+          revenue: 6_100_000,
+          expense: 0,
+          transactionCount: 105,
+          itemsSold: 231,
+        },
+        {
+          date: "2026-12-23",
+          revenue: 7_450_000,
+          expense: 0,
+          transactionCount: 129,
+          itemsSold: 288,
+        },
+        {
+          date: "2026-12-24",
+          revenue: 8_200_000,
+          expense: 0,
+          transactionCount: 141,
+          itemsSold: 315,
+        },
+        {
+          date: "2026-12-25",
+          revenue: 7_900_000,
+          expense: 0,
+          transactionCount: 136,
+          itemsSold: 304,
+        },
+        {
+          date: "2026-12-26",
+          revenue: 7_000_000,
+          expense: 0,
+          transactionCount: 121,
+          itemsSold: 280,
+        },
       ],
+      byStore: [],
     } as T;
   }
 
   if (pathOnly === "/reports/dashboard") {
     return {
-      today: {
-        totalRevenue: 14_250_000,
-        transactionCount: 312,
-        grossProfit: 5_700_000,
+      date: "2026-12-26",
+      period: { from: "2026-11-27", to: "2026-12-26" },
+      summaryCards: {
+        todaySales: 1_600_000,
+        todaySalesCount: 312,
+        todayItemsSold: 420,
+        avgTransaction: 45_673,
+        salesTrendPct: 8.4,
       },
+      revenue: 14_250_000,
+      cogs: 8_550_000,
+      grossProfit: 5_700_000,
+      opex: 1_450_000,
+      netProfit: 4_250_000,
+      itemsSold: 420,
+      expenses: 1_450_000,
     } as T;
   }
 
   if (pathOnly === "/reports/sales-trend") {
     return {
       data: [
-        { date: "2026-12-20", total: 1_850_000 },
-        { date: "2026-12-21", total: 2_300_000 },
-        { date: "2026-12-22", total: 1_920_000 },
-        { date: "2026-12-23", total: 2_140_000 },
-        { date: "2026-12-24", total: 2_480_000 },
-        { date: "2026-12-25", total: 1_960_000 },
-        { date: "2026-12-26", total: 1_600_000 },
+        { date: "2026-12-20", revenue: 1_850_000, expense: 0, transactionCount: 41, itemsSold: 85 },
+        {
+          date: "2026-12-21",
+          revenue: 2_300_000,
+          expense: 0,
+          transactionCount: 52,
+          itemsSold: 109,
+        },
+        { date: "2026-12-22", revenue: 1_920_000, expense: 0, transactionCount: 43, itemsSold: 91 },
+        { date: "2026-12-23", revenue: 2_140_000, expense: 0, transactionCount: 48, itemsSold: 99 },
+        {
+          date: "2026-12-24",
+          revenue: 2_480_000,
+          expense: 0,
+          transactionCount: 56,
+          itemsSold: 121,
+        },
+        { date: "2026-12-25", revenue: 1_960_000, expense: 0, transactionCount: 44, itemsSold: 93 },
+        { date: "2026-12-26", revenue: 1_600_000, expense: 0, transactionCount: 38, itemsSold: 78 },
       ],
     } as T;
   }
@@ -1228,8 +1316,8 @@ export async function handleMockRequest<T>(
   if (pathOnly === "/reports/device-performance") {
     return {
       data: [
-        { deviceName: "Terminal Kasir 01 (Depan)", transactionCount: 204, totalRevenue: 9_420_000 },
-        { deviceName: "Terminal Kasir 02 (Bar)", transactionCount: 108, totalRevenue: 4_830_000 },
+        { deviceName: "Terminal Kasir 01 (Depan)", transactionCount: 204, revenue: 9_420_000 },
+        { deviceName: "Terminal Kasir 02 (Bar)", transactionCount: 108, revenue: 4_830_000 },
       ],
     } as T;
   }
@@ -1237,10 +1325,42 @@ export async function handleMockRequest<T>(
   if (pathOnly === "/reports/top-products") {
     return {
       data: [
-        { productName: "Es Kopi Susu Gula Aren", qtySold: 148, revenue: 3_700_000 },
-        { productName: "Butter Croissant", qtySold: 62, revenue: 2_170_000 },
-        { productName: "Matcha Latte", qtySold: 54, revenue: 1_728_000 },
-        { productName: "Americano Iced", qtySold: 49, revenue: 1_078_000 },
+        {
+          code: "BRG-001",
+          name: "Es Kopi Susu Gula Aren",
+          qtySold: 148,
+          qtyRefunded: 0,
+          revenue: 3_700_000,
+          cogs: 1_628_000,
+          grossProfit: 2_072_000,
+        },
+        {
+          code: "BRG-002",
+          name: "Butter Croissant",
+          qtySold: 62,
+          qtyRefunded: 0,
+          revenue: 2_170_000,
+          cogs: 955_000,
+          grossProfit: 1_215_000,
+        },
+        {
+          code: "BRG-003",
+          name: "Matcha Latte",
+          qtySold: 54,
+          qtyRefunded: 0,
+          revenue: 1_728_000,
+          cogs: 760_000,
+          grossProfit: 968_000,
+        },
+        {
+          code: "BRG-004",
+          name: "Americano Iced",
+          qtySold: 49,
+          qtyRefunded: 0,
+          revenue: 1_078_000,
+          cogs: 474_000,
+          grossProfit: 604_000,
+        },
       ],
     } as T;
   }
@@ -1277,19 +1397,37 @@ export async function handleMockRequest<T>(
         .filter((t) => t.status === "completed" && t.paymentMethod === "qris")
         .reduce((acc, t) => acc + t.total, 0) + 5_850_000;
     return {
-      methods: [
-        { method: "cash", transactionCount: 194, total: cashTotal },
-        { method: "qris", transactionCount: 118, total: qrisTotal },
+      period: { from: "2026-12-20", to: "2026-12-26" },
+      total: cashTotal + qrisTotal,
+      data: [
+        {
+          method: "cash",
+          amount: cashTotal,
+          transactionCount: 194,
+          avgAmount: Math.round(cashTotal / 194),
+          discountTotal: 0,
+          taxTotal: 0,
+        },
+        {
+          method: "qris",
+          amount: qrisTotal,
+          transactionCount: 118,
+          avgAmount: Math.round(qrisTotal / 118),
+          discountTotal: 0,
+          taxTotal: 0,
+        },
       ],
     } as T;
   }
 
   if (pathOnly === "/reports/expense-breakdown") {
     return {
+      period: { from: "2026-12-20", to: "2026-12-26" },
+      total: 1_450_000,
       data: [
-        { category: "Bahan Baku", amount: 950_000 },
-        { category: "Listrik & Air", amount: 300_000 },
-        { category: "Operasional", amount: 200_000 },
+        { categoryName: "Bahan Baku", amount: 950_000, count: 6, percentage: 65.5 },
+        { categoryName: "Listrik & Air", amount: 300_000, count: 2, percentage: 20.7 },
+        { categoryName: "Operasional", amount: 200_000, count: 3, percentage: 13.8 },
       ],
     } as T;
   }
@@ -1298,20 +1436,22 @@ export async function handleMockRequest<T>(
     return {
       data: [
         {
-          cashierId: "01900000-0000-7000-8000-000000000003",
-          cashierName: "Andi Wijaya",
+          userId: "01900000-0000-7000-8000-000000000003",
+          name: "Andi Wijaya",
           transactionCount: 215,
-          totalRevenue: 9_850_000,
-          voidCount: 1,
-          refundCount: 1,
+          revenue: 9_850_000,
+          itemsSold: 412,
+          discountTotal: 150_000,
+          taxTotal: 0,
         },
         {
-          cashierId: "01900000-0000-7000-8000-000000000002",
-          cashierName: "Siti Rahma",
+          userId: "01900000-0000-7000-8000-000000000002",
+          name: "Siti Rahma",
           transactionCount: 97,
-          totalRevenue: 4_400_000,
-          voidCount: 1,
-          refundCount: 0,
+          revenue: 4_400_000,
+          itemsSold: 186,
+          discountTotal: 50_000,
+          taxTotal: 0,
         },
       ],
     } as T;
@@ -1319,13 +1459,15 @@ export async function handleMockRequest<T>(
 
   if (pathOnly === "/reports/inventory-value") {
     const totalUnits = products.reduce((acc, p) => acc + p.stock, 0);
-    const costValue = products.reduce((acc, p) => acc + p.stock * (p.buyPrice ?? 0), 0);
-    const retailValue = products.reduce((acc, p) => acc + p.stock * p.sellPrice, 0);
+    const totalValueAtCost = products.reduce((acc, p) => acc + p.stock * (p.buyPrice ?? 0), 0);
+    const totalValueAtRetail = products.reduce((acc, p) => acc + p.stock * p.sellPrice, 0);
     return {
-      totalSkus: products.length,
+      totalItems: products.length,
       totalUnits,
-      costValue,
-      retailValue,
+      totalValueAtCost,
+      totalValueAtRetail,
+      oversoldCount: 0,
+      byCategory: [],
     } as T;
   }
 

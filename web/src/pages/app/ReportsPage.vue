@@ -3,6 +3,7 @@ import { computed, inject, ref, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { BarChart3, CreditCard, Laptop, Package, TrendingUp, Users } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { Card, CardContent } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -139,29 +140,29 @@ async function loadReports() {
     }
 
     trendPoints.value = (trendRes.data ?? []).map((p) => ({
-      label: String(p.date ?? p.businessDate ?? "").slice(5),
-      total: Number(p.total ?? p.revenue ?? 0),
+      label: String(p.date ?? "").slice(5),
+      total: Number(p.revenue ?? 0),
     }));
 
-    const rawMethods = payRes.methods ?? payRes.data ?? [];
+    const rawMethods = payRes.data ?? [];
     paymentRows.value = rawMethods.map((m) => ({
-      method: String(m.method ?? (m as { paymentMethod?: string }).paymentMethod ?? "—"),
-      count: Number(m.transactionCount ?? (m as { count?: number }).count ?? 0),
-      total: Number(m.total ?? (m as { amount?: number }).amount ?? 0),
+      method: String(m.method ?? "—"),
+      count: Number(m.transactionCount ?? 0),
+      total: Number((m as { amount?: number }).amount ?? 0),
     }));
 
     topProducts.value = (topRes.data ?? []).map((p) => ({
-      name: String(p.productName ?? p.name ?? t("owner.reports.defaultProduct")),
-      qty: Number(p.qtySold ?? p.qty ?? 0),
-      revenue: Number(p.revenue ?? p.total ?? 0),
+      name: String(p.name ?? t("owner.reports.defaultProduct")),
+      qty: Number(p.qtySold ?? 0),
+      revenue: Number(p.revenue ?? 0),
     }));
 
     profit.value = profRes;
     cashiers.value = cashRes.data ?? [];
     devices.value = (devRes.data ?? []).map((d) => ({
-      name: String(d.deviceName ?? d.name ?? t("owner.reports.defaultTerminal")),
-      count: Number(d.transactionCount ?? d.count ?? 0),
-      total: Number(d.totalRevenue ?? d.total ?? 0),
+      name: String(d.deviceName ?? t("owner.reports.defaultTerminal")),
+      count: Number(d.transactionCount ?? 0),
+      total: Number(d.revenue ?? 0),
     }));
     invValue.value = valRes;
     invAlerts.value = alertRes;
@@ -175,21 +176,18 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.reports.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.reports.subtitle", { days: periodDays }) }}
-        </p>
-      </div>
-      <ToggleGroup v-model="periodModel" type="single" class="self-start sm:self-auto">
-        <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
-          {{ opt.label }}
-        </ToggleGroupItem>
-      </ToggleGroup>
-    </div>
+    <PageHeader
+      :title="t('owner.reports.title')"
+      :subtitle="t('owner.reports.subtitle', { days: periodDays })"
+    >
+      <template #actions>
+        <ToggleGroup v-model="periodModel" type="single">
+          <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
+            {{ opt.label }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </template>
+    </PageHeader>
 
     <Tabs v-model="tab">
       <TabsList>
@@ -420,13 +418,13 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="c in cashiers" :key="c.cashierName">
-                <TableCell class="font-medium text-foreground">{{ c.cashierName }}</TableCell>
+              <TableRow v-for="c in cashiers" :key="c.userId ?? c.name">
+                <TableCell class="font-medium text-foreground">{{ c.name }}</TableCell>
                 <TableCell class="text-right font-mono text-muted-foreground">
                   {{ formatNumber(c.transactionCount) }}
                 </TableCell>
                 <TableCell class="text-right font-mono font-semibold text-foreground">
-                  {{ formatIDR(c.totalRevenue) }}
+                  {{ formatIDR(c.revenue) }}
                 </TableCell>
               </TableRow>
             </TableBody>
@@ -477,7 +475,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
               {{ t("owner.reports.inventory.totalSkus") }}
             </p>
             <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-              {{ formatNumber(invValue.totalSkus) }}
+              {{ formatNumber(invValue.totalItems) }}
             </p>
           </CardContent>
         </Card>
@@ -497,7 +495,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
               {{ t("owner.reports.inventory.costValue") }}
             </p>
             <p class="mt-2 text-2xl font-bold font-mono text-foreground">
-              {{ formatIDR(invValue.costValue) }}
+              {{ formatIDR(invValue.totalValueAtCost) }}
             </p>
           </CardContent>
         </Card>
@@ -507,7 +505,7 @@ watch(() => [auth.activeStoreId, periodDays.value], loadReports, { immediate: tr
               {{ t("owner.reports.inventory.retailValue") }}
             </p>
             <p class="mt-2 text-2xl font-bold font-mono text-primary">
-              {{ formatIDR(invValue.retailValue) }}
+              {{ formatIDR(invValue.totalValueAtRetail) }}
             </p>
           </CardContent>
         </Card>

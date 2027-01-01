@@ -14,6 +14,7 @@ import {
 } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,6 +57,16 @@ const kpi = ref({
 const trendPoints = ref<Array<{ label: string; total: number }>>([]);
 const deviceRows = ref<Array<{ name: string; transactions: number; revenue: number }>>([]);
 const topProducts = ref<Array<{ name: string; qty: number; revenue: number }>>([]);
+const branchRows = ref<
+  Array<{
+    storeId: string;
+    storeName: string;
+    revenue: number;
+    transactionCount: number;
+    cogs: number;
+    grossProfit: number;
+  }>
+>([]);
 
 const isMultiStore = computed(
   () => auth.activeStoreId === "all" && auth.manageableStores.length > 1,
@@ -93,14 +104,6 @@ function dateRangeParams(days: number) {
   return `from=${fmt(from)}&to=${fmt(to)}`;
 }
 
-function asNumber(obj: Record<string, unknown>, keys: string[]): number {
-  for (const key of keys) {
-    const val = obj[key];
-    if (typeof val === "number" && Number.isFinite(val)) return val;
-  }
-  return 0;
-}
-
 async function loadData() {
   loading.value = true;
   error.value = "";
@@ -117,20 +120,27 @@ async function loadData() {
           .api<Record<string, unknown>>(`/reports/multi-store/sales-trend?${range}`)
           .catch((): Record<string, unknown> => ({})),
       ]);
+      const stores = Array.isArray(dashRes.stores)
+        ? (dashRes.stores as Array<Record<string, unknown>>)
+        : [];
+      branchRows.value = stores.map((s) => ({
+        storeId: String(s.storeId ?? ""),
+        storeName: String(s.storeName ?? "—"),
+        revenue: Number(s.revenue ?? 0),
+        transactionCount: Number(s.transactionCount ?? 0),
+        cogs: Number(s.cogs ?? 0),
+        grossProfit: Number(s.grossProfit ?? 0),
+      }));
       kpi.value = {
-        revenue: asNumber(dashRes, ["totalRevenue", "totalSales", "revenue", "grossSales"]),
-        transactions: asNumber(dashRes, ["totalTransactions", "transactionCount", "count"]),
-        grossProfit: asNumber(dashRes, ["grossProfit", "totalProfit", "profit"]),
-        activeTerminals: asNumber(dashRes, ["activeDevices", "activeTerminals", "storeCount"]),
+        revenue: Number(dashRes.total ?? 0),
+        transactions: stores.reduce((sum, s) => sum + Number(s.transactionCount ?? 0), 0),
+        grossProfit: stores.reduce((sum, s) => sum + Number(s.grossProfit ?? 0), 0),
+        activeTerminals: Number(dashRes.storeCount ?? 0),
       };
-      const rawPoints = Array.isArray(trendRes.data)
-        ? trendRes.data
-        : Array.isArray(trendRes.points)
-          ? trendRes.points
-          : [];
+      const rawPoints = Array.isArray(trendRes.timeline) ? trendRes.timeline : [];
       trendPoints.value = rawPoints.map((p: Record<string, unknown>) => ({
-        label: String(p.date ?? p.businessDate ?? p.label ?? ""),
-        total: asNumber(p, ["total", "revenue", "sales", "netSales"]),
+        label: String(p.date ?? "").slice(5),
+        total: Number(p.revenue ?? 0),
       }));
       deviceRows.value = [];
       topProducts.value = [];
@@ -164,30 +174,30 @@ async function loadData() {
           .catch(() => ({ data: [] })),
       ]);
 
-      const today = (dashRes.today ?? dashRes.summary ?? dashRes) as Record<string, unknown>;
+      const summaryCards = (dashRes.summaryCards ?? {}) as Record<string, unknown>;
       kpi.value = {
-        revenue: asNumber(today, ["totalRevenue", "netSales", "totalSales", "revenue"]),
-        transactions: asNumber(today, ["transactionCount", "totalTransactions", "count"]),
-        grossProfit: asNumber(today, ["grossProfit", "profit", "totalProfit"]),
+        revenue: Number(dashRes.revenue ?? 0),
+        transactions: Number(summaryCards.todaySalesCount ?? 0),
+        grossProfit: Number(dashRes.grossProfit ?? 0),
         activeTerminals: Array.isArray(devicesList.data) ? devicesList.data.length : 0,
       };
       lowStockProducts.value = lowRes.data ?? [];
 
       trendPoints.value = (trendRes.data ?? []).map((p) => ({
-        label: String(p.date ?? p.businessDate ?? "").slice(5),
-        total: asNumber(p, ["total", "revenue", "netSales", "sales"]),
+        label: String(p.date ?? "").slice(5),
+        total: Number(p.revenue ?? 0),
       }));
 
       deviceRows.value = (devRes.data ?? []).map((d) => ({
-        name: String(d.deviceName ?? d.name ?? d.deviceId ?? t("owner.overview.defaultTerminal")),
-        transactions: asNumber(d, ["transactionCount", "transactions", "count"]),
-        revenue: asNumber(d, ["totalRevenue", "netSales", "revenue", "total"]),
+        name: String(d.deviceName ?? t("owner.overview.defaultTerminal")),
+        transactions: Number(d.transactionCount ?? 0),
+        revenue: Number(d.revenue ?? 0),
       }));
 
       topProducts.value = (prodRes.data ?? []).map((p) => ({
-        name: String(p.productName ?? p.name ?? t("owner.overview.defaultProduct")),
-        qty: asNumber(p, ["qtySold", "quantity", "qty", "totalQty"]),
-        revenue: asNumber(p, ["revenue", "totalRevenue", "total"]),
+        name: String(p.name ?? t("owner.overview.defaultProduct")),
+        qty: Number(p.qtySold ?? 0),
+        revenue: Number(p.revenue ?? 0),
       }));
     }
   } catch (err) {
@@ -201,26 +211,23 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{
-            isMultiStore
-              ? t("owner.overview.titleAllBranches")
-              : (auth.activeStore?.name ?? t("owner.overview.titleFallback"))
-          }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.overview.subtitle") }}
-        </p>
-      </div>
-      <ToggleGroup v-model="periodModel" type="single" class="self-start sm:self-auto">
-        <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
-          {{ opt.label }}
-        </ToggleGroupItem>
-      </ToggleGroup>
-    </div>
+  <div class="space-y-6">
+    <PageHeader
+      :title="
+        isMultiStore
+          ? t('owner.overview.titleAllBranches')
+          : (auth.activeStore?.name ?? t('owner.overview.titleFallback'))
+      "
+      :subtitle="t('owner.overview.subtitle')"
+    >
+      <template #actions>
+        <ToggleGroup v-model="periodModel" type="single">
+          <ToggleGroupItem v-for="opt in periodOptions" :key="opt.days" :value="opt.days">
+            {{ opt.label }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </template>
+    </PageHeader>
 
     <Alert v-if="error" variant="destructive">
       {{ error }}
@@ -412,6 +419,38 @@ watch([() => auth.activeStoreId, periodDays], loadData, { immediate: true });
           </div>
         </div>
       </CardContent>
+    </Card>
+
+    <!-- Multi-store Branch Breakdown -->
+    <Card v-if="isMultiStore && branchRows.length > 0" class="overflow-hidden">
+      <CardHeader>
+        <CardTitle>{{ t("owner.branches.title") }}</CardTitle>
+      </CardHeader>
+      <Separator />
+      <Table>
+        <TableHeader>
+          <TableRow class="hover:bg-transparent">
+            <TableHead>{{ t("owner.staff.table.branch") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.overview.devices.colTrx") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.overview.devices.colRevenue") }}</TableHead>
+            <TableHead class="text-right">{{ t("owner.overview.kpi.grossProfit") }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="row in branchRows" :key="row.storeId || row.storeName">
+            <TableCell class="font-medium text-foreground">{{ row.storeName }}</TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-muted-foreground">
+              {{ formatNumber(row.transactionCount) }}
+            </TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-foreground">
+              {{ formatIDR(row.revenue) }}
+            </TableCell>
+            <TableCell class="text-right font-mono tabular-nums text-primary">
+              {{ formatIDR(row.grossProfit) }}
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </Card>
 
     <!-- Breakdown Tables -->

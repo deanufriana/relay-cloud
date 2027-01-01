@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import Dialog from "@/components/ui/Dialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import { Separator } from "@/components/ui/separator";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -238,16 +239,8 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.branches.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.branches.subtitle") }}
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+    <PageHeader :title="t('owner.branches.title')" :subtitle="t('owner.branches.subtitle')">
+      <template #actions>
         <Button
           v-if="isOwner && billingConfig?.enabled && ownedBranches.length > 1"
           variant="outline"
@@ -261,8 +254,8 @@ watch(() => auth.activeStoreId, loadBranches, { immediate: true });
           <Plus class="h-4 w-4" />
           {{ t("owner.branches.addBranchButton") }}
         </Button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Card

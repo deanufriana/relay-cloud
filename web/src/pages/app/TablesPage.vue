@@ -21,6 +21,7 @@ import Dialog from "@/components/ui/Dialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import Switch from "@/components/ui/Switch.vue";
 import { ApiError } from "@/lib/api";
 import { brand } from "@/config/brand";
@@ -53,6 +54,7 @@ const isOnlineMode = ref(true);
 const featureEnabled = ref(false);
 const storeSlug = ref("");
 const slugDraft = ref("");
+const slugError = ref("");
 const savingSlug = ref(false);
 const enablingFeature = ref(false);
 const tables = ref<DiningTable[]>([]);
@@ -129,7 +131,7 @@ async function load() {
 async function saveSlug() {
   const next = slugDraft.value.trim().toLowerCase();
   savingSlug.value = true;
-  error.value = "";
+  slugError.value = "";
   try {
     await auth.api("/settings", {
       method: "PATCH",
@@ -139,7 +141,7 @@ async function saveSlug() {
     slugDraft.value = next;
     toast.success(t("owner.tables.slugSaved"));
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : t("owner.tables.enableError");
+    slugError.value = err instanceof ApiError ? err.message : t("owner.tables.enableError");
   } finally {
     savingSlug.value = false;
   }
@@ -198,8 +200,11 @@ async function toggleActive(table: DiningTable) {
       body: { isActive: !table.isActive },
     });
     tables.value = tables.value.map((item) => (item.id === table.id ? updated : item));
+    toast.success(
+      `${updated.label} — ${updated.isActive ? t("owner.tables.active") : t("owner.tables.inactive")}`,
+    );
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : t("owner.tables.toggleError");
+    toast.error(err instanceof ApiError ? err.message : t("owner.tables.toggleError"));
   } finally {
     busyId.value = null;
   }
@@ -293,29 +298,21 @@ watch(() => auth.activeStoreId, load, { immediate: true });
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-3">
-          <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-            {{ t("owner.tables.title") }}
-          </h1>
-          <div v-if="!loading && isOnlineMode" class="flex items-center gap-2">
-            <Switch
-              :model-value="featureEnabled"
-              :disabled="enablingFeature"
-              :aria-label="t('owner.tables.title')"
-              @update:model-value="toggleFeature"
-            />
-            <span class="text-xs font-medium text-muted-foreground">
-              {{ featureEnabled ? t("owner.tables.active") : t("owner.tables.inactive") }}
-            </span>
-          </div>
+    <PageHeader :title="t('owner.tables.title')" :subtitle="t('owner.tables.subtitle')">
+      <template #title-extra>
+        <div v-if="!loading && isOnlineMode" class="flex items-center gap-2">
+          <Switch
+            :model-value="featureEnabled"
+            :disabled="enablingFeature"
+            :aria-label="t('owner.tables.title')"
+            @update:model-value="toggleFeature"
+          />
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ featureEnabled ? t("owner.tables.active") : t("owner.tables.inactive") }}
+          </span>
         </div>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.tables.subtitle") }}
-        </p>
-      </div>
-      <div v-if="!loading && isOnlineMode" class="flex flex-wrap items-center gap-2">
+      </template>
+      <template v-if="!loading && isOnlineMode" #actions>
         <Button
           v-if="tables.length > 0"
           variant="outline"
@@ -334,8 +331,8 @@ watch(() => auth.activeStoreId, load, { immediate: true });
           <Plus class="h-4 w-4" />
           {{ t("owner.tables.addTable") }}
         </Button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <Alert v-if="error" variant="destructive">{{ error }}</Alert>
 
@@ -374,32 +371,36 @@ watch(() => auth.activeStoreId, load, { immediate: true });
     </Alert>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2">
-        <div
-          class="flex h-10 w-full max-w-sm items-center overflow-hidden rounded-sm border border-input bg-background focus-within:ring-2 focus-within:ring-ring"
-        >
-          <input
-            v-model="slugDraft"
-            type="text"
-            maxlength="32"
-            :placeholder="t('owner.settings.tableOrderingSection.slugPlaceholder')"
-            :aria-label="t('owner.settings.tableOrderingSection.slugLabel')"
-            class="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground"
-            @keydown.enter.prevent="saveSlug"
-          />
-          <span
-            class="flex h-full shrink-0 items-center border-l border-border bg-muted px-3 font-mono text-xs text-muted-foreground"
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <div
+            class="flex h-10 w-full max-w-sm items-center overflow-hidden rounded-sm border border-input bg-background focus-within:ring-2 focus-within:ring-ring"
           >
-            .{{ brand.domain }}
-          </span>
+            <input
+              v-model="slugDraft"
+              type="text"
+              maxlength="32"
+              :placeholder="t('owner.settings.tableOrderingSection.slugPlaceholder')"
+              :aria-label="t('owner.settings.tableOrderingSection.slugLabel')"
+              class="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              @input="slugError = ''"
+              @keydown.enter.prevent="saveSlug"
+            />
+            <span
+              class="flex h-full shrink-0 items-center border-l border-border bg-muted px-3 font-mono text-xs text-muted-foreground"
+            >
+              .{{ brand.domain }}
+            </span>
+          </div>
+          <Button
+            variant="outline"
+            :disabled="savingSlug || slugDraft.trim().toLowerCase() === storeSlug"
+            @click="saveSlug"
+          >
+            {{ savingSlug ? t("owner.tables.form.saving") : t("owner.tables.form.save") }}
+          </Button>
         </div>
-        <Button
-          variant="outline"
-          :disabled="savingSlug || slugDraft.trim().toLowerCase() === storeSlug"
-          @click="saveSlug"
-        >
-          {{ savingSlug ? t("owner.tables.form.saving") : t("owner.tables.form.save") }}
-        </Button>
+        <p v-if="slugError" class="text-xs text-destructive">{{ slugError }}</p>
       </div>
 
       <EmptyState

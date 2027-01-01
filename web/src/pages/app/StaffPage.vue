@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
@@ -210,20 +211,14 @@ watch(() => auth.activeStoreId, loadUsers, { immediate: true });
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.staff.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.staff.subtitle") }}
-        </p>
-      </div>
-      <Button @click="addOpen = true">
-        <Plus class="h-4 w-4" />
-        {{ t("owner.staff.addStaff") }}
-      </Button>
-    </div>
+    <PageHeader :title="t('owner.staff.title')" :subtitle="t('owner.staff.subtitle')">
+      <template #actions>
+        <Button @click="addOpen = true">
+          <Plus class="h-4 w-4" />
+          {{ t("owner.staff.addStaff") }}
+        </Button>
+      </template>
+    </PageHeader>
 
     <div class="max-w-sm">
       <Input v-model="search" :placeholder="t('owner.staff.searchPlaceholder')" />

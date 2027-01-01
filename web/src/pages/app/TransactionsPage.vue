@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Download, Eye, Printer, ReceiptText, Search } from "@lucide/vue";
+import { Download, Eye, Loader2, Printer, ReceiptText, Search } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import EmptyState from "@/components/ui/EmptyState.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import Field from "@/components/ui/Field.vue";
 import Input from "@/components/ui/Input.vue";
+import PageHeader from "@/components/ui/PageHeader.vue";
 import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
@@ -74,7 +75,10 @@ async function openDetail(row: TransactionDTO) {
   try {
     const [detail, html] = await Promise.all([
       auth.api<TransactionDTO>(`/transactions/${row.id}`),
-      auth.api<string>(`/transactions/${row.id}/receipt?format=html`).catch(() => ""),
+      auth.api<string>(`/transactions/${row.id}/receipt?format=html`).catch((err) => {
+        toast.error(err instanceof ApiError ? err.message : t("owner.transactions.loadError"));
+        return "";
+      }),
     ]);
     selectedTxn.value = detail;
     receiptHtml.value = html;
@@ -85,7 +89,7 @@ async function openDetail(row: TransactionDTO) {
 
 function printReceipt() {
   if (!receiptHtml.value || typeof window === "undefined") return;
-  const win = window.open("", "_blank", "width=380,height=640");
+  const win = window.open("", "_blank", "width=900,height=700");
   if (!win) {
     toast.error(t("owner.transactions.popupBlockedError"));
     return;
@@ -93,7 +97,7 @@ function printReceipt() {
   win.document.write(receiptHtml.value);
   win.document.close();
   win.focus();
-  win.print();
+  setTimeout(() => win.print(), 150);
 }
 
 function openRefund() {
@@ -155,7 +159,11 @@ async function submitRefund() {
   }
 }
 
+const exporting = ref(false);
+
 async function exportExcel() {
+  if (exporting.value) return;
+  exporting.value = true;
   try {
     const blob = await auth.api<Blob>("/transactions/export", { responseType: "blob" });
     if (typeof window === "undefined") return;
@@ -168,6 +176,8 @@ async function exportExcel() {
     toast.success(t("owner.transactions.exportSuccess"));
   } catch (err) {
     toast.error(err instanceof ApiError ? err.message : t("owner.transactions.exportError"));
+  } finally {
+    exporting.value = false;
   }
 }
 
@@ -184,20 +194,21 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">
-          {{ t("owner.transactions.title") }}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {{ t("owner.transactions.subtitle") }}
-        </p>
-      </div>
-      <Button v-if="isAdmin" variant="outline" class="gap-1.5" @click="exportExcel">
-        <Download class="h-4 w-4" />
-        {{ t("owner.transactions.exportExcel") }}
-      </Button>
-    </div>
+    <PageHeader :title="t('owner.transactions.title')" :subtitle="t('owner.transactions.subtitle')">
+      <template #actions>
+        <Button
+          v-if="isAdmin"
+          variant="outline"
+          class="gap-1.5"
+          :disabled="exporting"
+          @click="exportExcel"
+        >
+          <Loader2 v-if="exporting" class="h-4 w-4 animate-spin" />
+          <Download v-else class="h-4 w-4" />
+          {{ t("owner.transactions.exportExcel") }}
+        </Button>
+      </template>
+    </PageHeader>
 
     <!-- Filters -->
     <div class="flex flex-col sm:flex-row gap-3">
@@ -372,7 +383,7 @@ watch(() => [auth.activeStoreId, statusFilter.value], loadTransactions, { immedi
             <span class="font-mono">-{{ formatIDR(selectedTxn.roundingDiscount) }}</span>
           </div>
           <div
-            class="flex justify-between text-sm font-bold text-foreground border-t border-border pt-1.5"
+            class="flex justify-between text-sm font-bold text-foreground border-t border-dashed border-border pt-1.5"
           >
             <span>{{ t("owner.transactions.detail.total") }}</span>
             <span class="font-mono">{{ formatIDR(selectedTxn.total) }}</span>
