@@ -208,15 +208,6 @@ const branchStats = computed(() => {
   ];
 });
 
-// Comparison filter (#8)
-const selectedScenario = ref<string>("all");
-const selectedScenarioModel = computed<string>({
-  get: () => selectedScenario.value,
-  set: (val) => {
-    if (val) selectedScenario.value = val;
-  },
-});
-
 // Pricing estimator (#5)
 const estBranches = ref(1);
 const estTerminals = ref(2);
@@ -275,12 +266,6 @@ const vsCloudRows = computed(() => [
     tunaique: t("marketing.home.comparison.rows.dataExport.tunaique"),
   },
 ]);
-
-const filteredVsCloudRows = computed(() =>
-  selectedScenario.value === "all"
-    ? vsCloudRows.value
-    : vsCloudRows.value.filter((row) => row.key === selectedScenario.value),
-);
 
 const offlinePreviewFeatures = computed(() => [
   t("marketing.pricing.plans.freeOffline.features.f1"),
@@ -996,26 +981,9 @@ const previewFaq = computed<FaqItem[]>(() => [
           </p>
         </div>
 
-        <!-- Scenario Filter Pills -->
-        <div class="overflow-x-auto pb-1">
-          <ToggleGroup v-model="selectedScenarioModel" type="single" class="w-fit bg-muted/60">
-            <ToggleGroupItem value="all" class="px-3 py-1 text-xs whitespace-nowrap">
-              {{ t("marketing.home.comparison.filterAll") }}
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              v-for="row in vsCloudRows"
-              :key="row.key"
-              :value="row.key"
-              class="px-3 py-1 text-xs whitespace-nowrap"
-            >
-              {{ row.situation }}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
         <!-- Mobile stacked cards -->
         <div class="space-y-3 sm:hidden">
-          <Card v-for="row in filteredVsCloudRows" :key="row.key">
+          <Card v-for="row in vsCloudRows" :key="row.key">
             <CardContent class="space-y-2.5 text-sm">
               <p class="font-semibold text-foreground">{{ row.situation }}</p>
               <div class="space-y-1.5 text-xs">
@@ -1062,11 +1030,7 @@ const previewFaq = computed<FaqItem[]>(() => [
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow
-                v-for="row in filteredVsCloudRows"
-                :key="row.key"
-                class="hover:bg-transparent"
-              >
+              <TableRow v-for="row in vsCloudRows" :key="row.key" class="hover:bg-transparent">
                 <TableCell class="py-4 font-medium text-foreground">
                   {{ row.situation }}
                 </TableCell>

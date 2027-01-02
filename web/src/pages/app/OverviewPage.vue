@@ -28,10 +28,12 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/utils";
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
 
 const periodModel = computed<string>({
@@ -105,7 +107,24 @@ function dateRangeParams(days: number) {
 }
 
 async function loadData() {
-  loading.value = true;
+  const storeKey = auth.activeStoreId ?? "none";
+  const cacheKey = `overview:${storeKey}:${periodDays.value}`;
+  type OverviewSnapshot = {
+    kpi: typeof kpi.value;
+    lowStockProducts: typeof lowStockProducts.value;
+    trendPoints: typeof trendPoints.value;
+    branchRows: typeof branchRows.value;
+    deviceRows: typeof deviceRows.value;
+    topProducts: typeof topProducts.value;
+  };
+  cache.apply<OverviewSnapshot>(cacheKey, loading, (snap) => {
+    kpi.value = snap.kpi;
+    lowStockProducts.value = snap.lowStockProducts;
+    trendPoints.value = snap.trendPoints;
+    branchRows.value = snap.branchRows;
+    deviceRows.value = snap.deviceRows;
+    topProducts.value = snap.topProducts;
+  });
   error.value = "";
   hoveredIndex.value = null;
   const range = dateRangeParams(periodDays.value);
@@ -200,6 +219,14 @@ async function loadData() {
         revenue: Number(p.revenue ?? 0),
       }));
     }
+    cache.set<OverviewSnapshot>(cacheKey, {
+      kpi: kpi.value,
+      lowStockProducts: lowStockProducts.value,
+      trendPoints: trendPoints.value,
+      branchRows: branchRows.value,
+      deviceRows: deviceRows.value,
+      topProducts: topProducts.value,
+    });
   } catch (err) {
     error.value = err instanceof Error ? err.message : t("owner.overview.loadError");
   } finally {

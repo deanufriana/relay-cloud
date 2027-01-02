@@ -56,6 +56,9 @@ type BillingConfigView struct {
 	AnnualMonths   int    `json:"annualMonths"`
 }
 
+// DefaultSnapExpiry matches the expiry sent to Midtrans Snap in client.go.
+const DefaultSnapExpiry = midtrans.SnapExpiry
+
 type BillingOrderView struct {
 	ID             uuid.UUID                 `json:"id"`
 	OrderCode      string                    `json:"orderCode"`
@@ -74,6 +77,7 @@ type BillingOrderView struct {
 	CreatedStoreID *uuid.UUID                `json:"createdStoreId,omitempty"`
 	IsSeatAddon    bool                      `json:"isSeatAddon,omitempty"`
 	PaidAt         *time.Time                `json:"paidAt,omitempty"`
+	ExpiresAt      time.Time                 `json:"expiresAt"`
 	CreatedAt      time.Time                 `json:"createdAt"`
 }
 
@@ -406,19 +410,34 @@ func (s *billingService) SyncOrderStatus(ctx context.Context, actor domain.Actor
 		return BillingOrderView{}, err
 	}
 
-	if current.Status == domain.BillingStatusPaid || s.snap == nil || !s.snap.Enabled() {
+	if current.Status == domain.BillingStatusPaid || current.Status == domain.BillingStatusExpired || s.snap == nil || !s.snap.Enabled() {
 		return toBillingOrderView(current), nil
 	}
 
 	st, err := s.snap.GetTransactionStatus(ctx, current.OrderCode)
+	notFound := false
 	if err != nil {
 		// Midtrans returns 404 before the buyer picks a payment method on the Snap page.
-		if strings.Contains(err.Error(), "returned 404") {
-			return toBillingOrderView(current), nil
+		if !strings.Contains(err.Error(), "returned 404") {
+			return BillingOrderView{}, err
 		}
-		return BillingOrderView{}, err
+		notFound = true
+	} else if st.StatusCode == "404" || st.TransactionStatus == "" {
+		notFound = true
 	}
-	if st.StatusCode == "404" || st.TransactionStatus == "" {
+	if notFound {
+		// Once past the Snap expiry window, transition abandoned pending orders to expired.
+		if current.Status == domain.BillingStatusPending && !s.now().Before(current.CreatedAt.Add(DefaultSnapExpiry)) {
+			updated, updErr := s.repos.Billing.UpdateStatus(ctx, current.OrderCode, domain.BillingStatusExpired, "", "")
+			if updErr != nil {
+				if errors.Is(updErr, domain.ErrNotFound) {
+					// Order was concurrently marked paid/modified (guard in UpdateBillingOrderStatus).
+					return toBillingOrderView(current), nil
+				}
+				return BillingOrderView{}, updErr
+			}
+			return toBillingOrderView(updated), nil
+		}
 		return toBillingOrderView(current), nil
 	}
 
@@ -771,6 +790,7 @@ func toBillingOrderView(o domain.BillingOrder) BillingOrderView {
 		CreatedStoreID: o.CreatedStoreID,
 		IsSeatAddon:    o.IsSeatAddon,
 		PaidAt:         o.PaidAt,
+		ExpiresAt:      o.CreatedAt.Add(DefaultSnapExpiry),
 		CreatedAt:      o.CreatedAt,
 	}
 }

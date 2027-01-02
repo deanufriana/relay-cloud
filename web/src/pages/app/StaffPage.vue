@@ -23,12 +23,14 @@ import Select from "@/components/ui/Select.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import type { Envelope, Role, UserDTO } from "@/lib/types";
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 const users = ref<UserDTO[]>([]);
 const search = ref("");
@@ -82,11 +84,15 @@ function hasMembership(user: UserDTO, storeId: string): boolean {
 }
 
 async function loadUsers() {
-  loading.value = true;
+  const cacheKey = `staff:${auth.activeStoreId ?? "none"}`;
+  cache.apply<UserDTO[]>(cacheKey, loading, (snap) => {
+    users.value = snap;
+  });
   error.value = "";
   try {
     const res = await auth.api<Envelope<UserDTO>>("/users?perPage=100");
     users.value = res.data ?? [];
+    cache.set(cacheKey, users.value);
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.staff.loadError");
   } finally {

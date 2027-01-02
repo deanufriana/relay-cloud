@@ -41,6 +41,7 @@ interface BillingOrder {
   paymentUrl?: string;
   isSeatAddon?: boolean;
   paidAt?: string;
+  expiresAt?: string;
   createdAt: string;
 }
 
@@ -195,8 +196,57 @@ function adjustAddSeats(delta: number) {
   addSeats.value = Math.max(1, Math.min(50, safeAddSeats.value + delta));
 }
 
-async function loadBilling() {
-  if (!auth.activeStoreId) return;
+function isOrderExpired(order: BillingOrder): boolean {
+  if (order.status === "expired") return true;
+  if (order.status !== "pending" || !order.expiresAt) return false;
+  return new Date(order.expiresAt).getTime() <= Date.now();
+}
+
+function displayOrderStatus(order: BillingOrder) {
+  if (order.status === "paid") return "active";
+  if (isOrderExpired(order)) return "expired";
+  return order.status;
+}
+
+const ORDER_SYNC_COOLDOWN_MS = 60_000;
+const lastOrderSyncAt = new Map<string, number>();
+
+async function syncPendingOrders(list: BillingOrder[], storeId: string, force = false) {
+  if (!config.value?.enabled) return;
+  const now = Date.now();
+  const pending = list.filter((o) => {
+    if (o.status !== "pending") return false;
+    if (force) return true;
+    const last = lastOrderSyncAt.get(o.orderCode) ?? 0;
+    return now - last >= ORDER_SYNC_COOLDOWN_MS;
+  });
+  if (pending.length === 0) return;
+  for (const o of pending) {
+    lastOrderSyncAt.set(o.orderCode, now);
+  }
+  const results = await Promise.allSettled(
+    pending.map((o) =>
+      auth.api<BillingOrder>(`/billing/orders/${encodeURIComponent(o.orderCode)}/sync`, {
+        method: "POST",
+      }),
+    ),
+  );
+  if (auth.activeStoreId !== storeId) return;
+  let changed = false;
+  for (const res of results) {
+    if (res.status !== "fulfilled" || !res.value) continue;
+    const idx = orders.value.findIndex((o) => o.orderCode === res.value.orderCode);
+    if (idx !== -1 && orders.value[idx].status !== res.value.status) {
+      orders.value[idx] = res.value;
+      if (res.value.status === "paid") changed = true;
+    }
+  }
+  if (changed) emit("paid");
+}
+
+async function loadBilling(syncPending = true, forceSync = false) {
+  const storeId = auth.activeStoreId;
+  if (!storeId) return;
   loading.value = true;
   errorMsg.value = "";
   try {
@@ -205,14 +255,20 @@ async function loadBilling() {
       auth.api<{ items: BillingOrder[] }>("/billing/orders?limit=10").catch(() => ({ items: [] })),
       auth.api<LicenseStatusDTO>("/license/summary").catch(() => null),
     ]);
+    if (auth.activeStoreId !== storeId) return;
     config.value = cfg;
     orders.value = list.items ?? [];
     license.value = lic;
     if (lic?.mode === "online" && (lic.deviceSeats ?? 0) > 2) {
       extraSeats.value = Math.max(0, Math.min(50, (lic.deviceSeats ?? 0) - 2));
     }
+    if (syncPending) {
+      void syncPendingOrders(orders.value, storeId, forceSync);
+    }
   } finally {
-    loading.value = false;
+    if (auth.activeStoreId === storeId) {
+      loading.value = false;
+    }
   }
 }
 
@@ -224,7 +280,7 @@ async function pollUntilPaid(orderCode: string) {
         method: "POST",
       })
       .catch(() => null);
-    await loadBilling();
+    await loadBilling(false);
     if (
       synced?.status === "paid" ||
       orders.value.some((o) => o.orderCode === orderCode && o.status === "paid")
@@ -295,7 +351,11 @@ async function startCheckout(action: "renew" | "addon") {
   }
 }
 
-watch(() => auth.activeStoreId, loadBilling, { immediate: true });
+watch(
+  () => auth.activeStoreId,
+  () => void loadBilling(),
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -310,7 +370,7 @@ watch(() => auth.activeStoreId, loadBilling, { immediate: true });
         size="sm"
         class="gap-1.5 self-start sm:self-center sm:-mr-2.5 text-muted-foreground hover:text-foreground shrink-0"
         :disabled="loading"
-        @click="loadBilling"
+        @click="loadBilling(true, true)"
       >
         <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
         {{ t("owner.settings.billing.refresh") }}
@@ -579,7 +639,7 @@ watch(() => auth.activeStoreId, loadBilling, { immediate: true });
               {{ formatIDR(order.amountIdr) }}
             </TableCell>
             <TableCell>
-              <StatusBadge :status="order.status === 'paid' ? 'active' : order.status" />
+              <StatusBadge :status="displayOrderStatus(order)" />
             </TableCell>
             <TableCell class="text-muted-foreground">
               {{ formatDateTime(order.createdAt) }}
@@ -589,6 +649,7 @@ watch(() => auth.activeStoreId, loadBilling, { immediate: true });
                 v-if="
                   config?.enabled &&
                   order.status === 'pending' &&
+                  !isOrderExpired(order) &&
                   (order.snapToken || order.paymentUrl)
                 "
                 size="sm"

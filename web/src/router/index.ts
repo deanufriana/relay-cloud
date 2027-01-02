@@ -188,7 +188,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-overview",
         component: () => import("@/pages/app/OverviewPage.vue"),
         meta: {
-          title: "Overview",
+          title: "Ringkasan",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -199,7 +199,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-products",
         component: () => import("@/pages/app/ProductsPage.vue"),
         meta: {
-          title: "Produk & Stok",
+          title: "Produk",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -210,7 +210,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-tables",
         component: () => import("@/pages/app/TablesPage.vue"),
         meta: {
-          title: "Meja & QR Menu",
+          title: "Meja",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -232,7 +232,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-staff",
         component: () => import("@/pages/app/StaffPage.vue"),
         meta: {
-          title: "Staff & Roles",
+          title: "Staf",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -243,7 +243,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-settings",
         component: () => import("@/pages/app/SettingsPage.vue"),
         meta: {
-          title: "Pengaturan Toko",
+          title: "Pengaturan",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -254,7 +254,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-branches",
         component: () => import("@/pages/app/BranchesPage.vue"),
         meta: {
-          title: "Cabang & Terminal",
+          title: "Cabang",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",
@@ -265,7 +265,7 @@ export const routes: RouteRecordRaw[] = [
         name: "app-account",
         component: () => import("@/pages/app/AccountPage.vue"),
         meta: {
-          title: "Akun Saya",
+          title: "Akun",
           requiresOwnerAuth: true,
           minRole: "admin",
           robots: "noindex, nofollow",

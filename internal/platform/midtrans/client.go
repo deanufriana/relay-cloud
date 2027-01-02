@@ -23,6 +23,7 @@ const (
 	ProductionSnapURL = "https://app.midtrans.com/snap/v1/transactions"
 	SandboxAPIURL     = "https://api.sandbox.midtrans.com/v2"
 	ProductionAPIURL  = "https://api.midtrans.com/v2"
+	SnapExpiry        = 24 * time.Hour
 )
 
 type Client struct {
@@ -156,6 +157,10 @@ func (c *Client) CreateSnapTransaction(ctx context.Context, req SnapRequest) (Sn
 			"first_name": truncate(req.CustomerName, 50),
 			"email":      req.CustomerEmail,
 			"phone":      req.CustomerPhone,
+		},
+		"expiry": map[string]any{
+			"unit":     "hour",
+			"duration": int(SnapExpiry / time.Hour),
 		},
 	}
 

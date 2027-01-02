@@ -26,6 +26,7 @@ import Switch from "@/components/ui/Switch.vue";
 import { ApiError } from "@/lib/api";
 import { brand } from "@/config/brand";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 
 interface DiningTable {
@@ -46,6 +47,7 @@ interface LicenseSummary {
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 
 const loading = ref(true);
@@ -101,7 +103,21 @@ function menuUrl(token: string): string {
 }
 
 async function load() {
-  loading.value = true;
+  const cacheKey = `tables:${auth.activeStoreId ?? "none"}`;
+  type TablesSnapshot = {
+    isOnlineMode: boolean;
+    featureEnabled: boolean;
+    storeSlug: string;
+    tables: DiningTable[];
+  };
+  const cached = cache.apply<TablesSnapshot>(cacheKey, loading, (snap) => {
+    isOnlineMode.value = snap.isOnlineMode;
+    featureEnabled.value = snap.featureEnabled;
+    storeSlug.value = snap.storeSlug;
+    slugDraft.value = snap.storeSlug;
+    tables.value = snap.tables;
+  });
+  const hydratedSlug = cached ? cached.storeSlug : null;
   error.value = "";
   try {
     const lic = await auth.api<LicenseSummary>("/license/summary");
@@ -109,6 +125,12 @@ async function load() {
     if (!allowed) {
       isOnlineMode.value = false;
       tables.value = [];
+      cache.set<TablesSnapshot>(cacheKey, {
+        isOnlineMode: false,
+        featureEnabled: false,
+        storeSlug: "",
+        tables: [],
+      });
       return;
     }
     isOnlineMode.value = true;
@@ -119,8 +141,16 @@ async function load() {
     ]);
     featureEnabled.value = settings.tableOrdering?.enabled ?? false;
     storeSlug.value = settings.tableOrdering?.slug ?? "";
-    slugDraft.value = storeSlug.value;
+    if (hydratedSlug === null || slugDraft.value === hydratedSlug) {
+      slugDraft.value = storeSlug.value;
+    }
     tables.value = rows ?? [];
+    cache.set<TablesSnapshot>(cacheKey, {
+      isOnlineMode: true,
+      featureEnabled: featureEnabled.value,
+      storeSlug: storeSlug.value,
+      tables: tables.value,
+    });
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.tables.loadError");
   } finally {

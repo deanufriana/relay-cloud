@@ -25,6 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiError } from "@/lib/api";
 import { type BillingConfig, loadSnapScript } from "@/lib/midtrans";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 import { formatDateTime, formatIDR } from "@/lib/utils";
 import type { DeviceDTO, Envelope, LicenseStatusDTO } from "@/lib/types";
@@ -38,6 +39,7 @@ interface BillingOrder {
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 const devices = ref<DeviceDTO[]>([]);
 const licenseStatus = ref<LicenseStatusDTO | null>(null);
@@ -250,16 +252,49 @@ async function confirmReleaseSeat() {
 }
 
 async function loadBranches() {
-  loading.value = true;
+  const cacheKey = `branches:${auth.activeStoreId ?? "none"}`;
+  type BranchesSnapshot = {
+    devices: DeviceDTO[];
+    licenseStatus: LicenseStatusDTO | null;
+    billingConfig: BillingConfig | null;
+  };
+  const cached = cache.apply<BranchesSnapshot>(cacheKey, loading, (snap) => {
+    devices.value = snap.devices;
+    licenseStatus.value = snap.licenseStatus;
+    billingConfig.value = snap.billingConfig;
+  });
   try {
-    const [devRes, lic, cfg] = await Promise.all([
-      auth.api<Envelope<DeviceDTO>>("/sync/devices").catch(() => ({ data: [] })),
-      auth.api<LicenseStatusDTO>("/license/summary").catch(() => null),
-      auth.api<BillingConfig>("/billing/config").catch(() => null),
+    const [devRes, licRes, cfgRes] = await Promise.allSettled([
+      auth.api<Envelope<DeviceDTO>>("/sync/devices"),
+      auth.api<LicenseStatusDTO>("/license/summary"),
+      auth.api<BillingConfig>("/billing/config"),
     ]);
-    devices.value = devRes.data ?? [];
-    licenseStatus.value = lic;
-    billingConfig.value = cfg;
+    let anyOk = false;
+    if (devRes.status === "fulfilled") {
+      devices.value = devRes.value.data ?? [];
+      anyOk = true;
+    } else if (!cached) {
+      devices.value = [];
+    }
+    if (licRes.status === "fulfilled") {
+      licenseStatus.value = licRes.value;
+      anyOk = true;
+    } else if (!cached) {
+      licenseStatus.value = null;
+    }
+    if (cfgRes.status === "fulfilled") {
+      billingConfig.value = cfgRes.value;
+      anyOk = true;
+    } else if (!cached) {
+      billingConfig.value = null;
+    }
+    if (anyOk) {
+      cache.set<BranchesSnapshot>(cacheKey, {
+        devices: devices.value,
+        licenseStatus: licenseStatus.value,
+        billingConfig: billingConfig.value,
+      });
+    }
   } finally {
     loading.value = false;
   }

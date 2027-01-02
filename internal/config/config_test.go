@@ -92,6 +92,7 @@ func TestValidateRejectsWeakJWTSecret(t *testing.T) {
 	cfg.Auth.JWTSecret = "too-short"
 	cfg.Auth.AccessTTL = 24 * time.Hour
 	cfg.Auth.RefreshTTL = 720 * time.Hour
+	cfg.Auth.ResetTTL = 30 * time.Minute
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
 
 	err := cfg.Validate()
@@ -111,6 +112,16 @@ func TestValidateEnforcesOfflineShiftToken(t *testing.T) {
 	err := cfg.Validate()
 	if err == nil || !strings.Contains(err.Error(), "ACCESS_TOKEN_TTL") {
 		t.Errorf("an access TTL below a shift must be rejected: %v", err)
+	}
+}
+
+func TestValidateRejectsNonPositiveResetTTL(t *testing.T) {
+	for _, ttl := range []time.Duration{0, -time.Minute} {
+		cfg := validConfig()
+		cfg.Auth.ResetTTL = ttl
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "RESET_TOKEN_TTL") {
+			t.Errorf("ResetTTL=%v must be rejected: %v", ttl, err)
+		}
 	}
 }
 
@@ -163,6 +174,7 @@ func validConfig() Config {
 	cfg.Auth.BcryptCost = 12
 	cfg.Auth.AccessTTL = 24 * time.Hour
 	cfg.Auth.RefreshTTL = 720 * time.Hour
+	cfg.Auth.ResetTTL = 30 * time.Minute
 	cfg.Sync.CredentialTTL = 8760 * time.Hour
 	cfg.Storage.Driver = "local"
 	cfg.Billing = Billing{

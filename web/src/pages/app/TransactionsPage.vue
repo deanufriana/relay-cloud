@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import { formatDateTime, formatIDR } from "@/lib/utils";
@@ -29,6 +30,7 @@ import type { Envelope, TransactionDTO } from "@/lib/types";
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 
 const transactions = ref<TransactionDTO[]>([]);
@@ -53,14 +55,18 @@ const refundReason = ref("");
 const refundQtyMap = reactive<Record<string, number>>({});
 
 async function loadTransactions() {
-  loading.value = true;
-  error.value = "";
   const qs = new URLSearchParams();
   if (search.value.trim()) qs.set("search", search.value.trim());
   if (statusFilter.value) qs.set("status", statusFilter.value);
+  const cacheKey = `transactions:${auth.activeStoreId ?? "none"}:${qs.toString()}`;
+  cache.apply<TransactionDTO[]>(cacheKey, loading, (snap) => {
+    transactions.value = snap;
+  });
+  error.value = "";
   try {
     const res = await auth.api<Envelope<TransactionDTO>>(`/transactions?${qs.toString()}`);
     transactions.value = res.data ?? [];
+    cache.set(cacheKey, transactions.value);
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.transactions.loadError");
   } finally {

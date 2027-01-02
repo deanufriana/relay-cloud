@@ -223,6 +223,9 @@ func (c *Config) Validate() error {
 	if c.Auth.RefreshTTL >= c.Sync.CredentialTTL {
 		problems = append(problems, "REFRESH_TOKEN_TTL must be shorter than OFFLINE_CREDENTIAL_TTL")
 	}
+	if c.Auth.ResetTTL <= 0 {
+		problems = append(problems, "RESET_TOKEN_TTL must be positive")
+	}
 	if c.Auth.registrationConfigured() {
 		c.Auth.AllowRegistrationWhenNoStores = false
 	} else {

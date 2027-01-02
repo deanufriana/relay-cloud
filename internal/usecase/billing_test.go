@@ -458,6 +458,7 @@ func TestSyncOrderStatusFlows(t *testing.T) {
 				DeviceSeats:     2,
 				AmountIDR:       99_000,
 				Status:          domain.BillingStatusPending,
+				CreatedAt:       now,
 			},
 		}}
 		lRepo := &fakeLicenseRepo{}
@@ -494,6 +495,52 @@ func TestSyncOrderStatusFlows(t *testing.T) {
 		}
 		if got.Status != domain.BillingStatusPending || lRepo.renewCnt != 0 {
 			t.Fatalf("expected pending order on 404, got status=%s renewCnt=%d", got.Status, lRepo.renewCnt)
+		}
+	})
+
+	t.Run("midtrans 404 after expiry marks order expired", func(t *testing.T) {
+		svc, bRepo, lRepo := newFixture(fakeSnap{enabled: true, statErr: errors.New("midtrans status returned 404: Transaction doesn't exist")})
+		ord := bRepo.orders[orderCode]
+		ord.CreatedAt = now.Add(-DefaultSnapExpiry - time.Minute)
+		bRepo.orders[orderCode] = ord
+
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusExpired || bRepo.orders[orderCode].Status != domain.BillingStatusExpired || lRepo.renewCnt != 0 {
+			t.Fatalf("expected expired order on stale 404, got view=%s stored=%s renewCnt=%d", got.Status, bRepo.orders[orderCode].Status, lRepo.renewCnt)
+		}
+	})
+
+	t.Run("midtrans 200 with status_code 404 after expiry marks order expired", func(t *testing.T) {
+		svc, bRepo, lRepo := newFixture(fakeSnap{enabled: true, status: midtrans.StatusResponse{StatusCode: "404"}})
+		ord := bRepo.orders[orderCode]
+		ord.CreatedAt = now.Add(-DefaultSnapExpiry - time.Minute)
+		bRepo.orders[orderCode] = ord
+
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusExpired || bRepo.orders[orderCode].Status != domain.BillingStatusExpired || lRepo.renewCnt != 0 {
+			t.Fatalf("expected expired order on stale JSON 404, got view=%s stored=%s renewCnt=%d", got.Status, bRepo.orders[orderCode].Status, lRepo.renewCnt)
+		}
+	})
+
+	t.Run("failed order is not overwritten to expired on stale 404", func(t *testing.T) {
+		svc, bRepo, _ := newFixture(fakeSnap{enabled: true, status: midtrans.StatusResponse{StatusCode: "404"}})
+		ord := bRepo.orders[orderCode]
+		ord.Status = domain.BillingStatusFailed
+		ord.CreatedAt = now.Add(-DefaultSnapExpiry - time.Minute)
+		bRepo.orders[orderCode] = ord
+
+		got, err := svc.SyncOrderStatus(t.Context(), owner, orderCode)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.Status != domain.BillingStatusFailed || bRepo.orders[orderCode].Status != domain.BillingStatusFailed {
+			t.Fatalf("expected failed order to stay failed, got view=%s stored=%s", got.Status, bRepo.orders[orderCode].Status)
 		}
 	})
 

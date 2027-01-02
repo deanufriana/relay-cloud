@@ -41,6 +41,7 @@ import Dialog from "@/components/ui/Dialog.vue";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 import { ApiError, isMockMode, resolveMediaUrl } from "@/lib/api";
 import { compressImageFile } from "@/lib/compressImage";
@@ -59,6 +60,7 @@ const ALL_CATEGORIES = "__all__";
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 const manageCatalogueOpen = ref(false);
 const manageCatalogueTab = ref<"categories" | "units">("categories");
@@ -502,7 +504,17 @@ async function submitImport() {
 }
 
 async function loadProducts() {
-  loading.value = true;
+  const cacheKey = `products:${auth.activeStoreId ?? "none"}`;
+  type ProductsSnapshot = {
+    products: ProductDTO[];
+    categories: CategoryDTO[];
+    units: UnitDTO[];
+  };
+  cache.apply<ProductsSnapshot>(cacheKey, loading, (snap) => {
+    products.value = snap.products;
+    categoriesList.value = snap.categories;
+    unitsList.value = snap.units;
+  });
   error.value = "";
   try {
     const [prodRes, catRes, unitRes] = await Promise.all([
@@ -513,6 +525,11 @@ async function loadProducts() {
     products.value = prodRes.data ?? [];
     categoriesList.value = catRes.data ?? [];
     unitsList.value = unitRes.data ?? [];
+    cache.set<ProductsSnapshot>(cacheKey, {
+      products: products.value,
+      categories: categoriesList.value,
+      units: unitsList.value,
+    });
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.products.loadError");
   } finally {

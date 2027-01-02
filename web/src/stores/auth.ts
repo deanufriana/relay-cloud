@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { createApiClient, rawRequest } from "@/lib/api";
 import { roleAtLeast, roleRank } from "@/lib/utils";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import type { AuthResult, AuthStore, AuthUser, Role } from "@/lib/types";
 
 const STORAGE_KEY = "tunaique.session";
@@ -104,6 +105,7 @@ export const useAuthStore = defineStore("auth", () => {
     user.value = null;
     stores.value = [];
     activeStoreId.value = null;
+    useSwrCacheStore().clear();
     writeStoredSession(null);
   }
 

@@ -76,32 +76,28 @@ export const commonId = {
   ownerNav: {
     avatarAlt: "Avatar",
     groups: {
-      dashboard: "Dashboard",
-      catalogue: "Katalog & Toko",
+      dashboard: "Utama",
+      catalogue: "Toko",
       management: "Manajemen",
     },
     items: {
       transactions: "Transaksi",
-      overview: "Overview",
-      products: "Produk & Stok",
-      tables: "Meja & QR Menu",
-      catalogue: "Kategori & Satuan",
+      overview: "Ringkasan",
+      products: "Produk",
+      tables: "Meja",
+      catalogue: "Kategori",
       reports: "Laporan",
-      staff: "Staff & Roles",
-      settings: "Pengaturan Toko",
-      branches: "Cabang & Terminal",
-      account: "Akun Saya",
+      staff: "Staf",
+      settings: "Pengaturan",
+      branches: "Cabang",
+      account: "Akun",
     },
     license: {
-      upgradeCta: "Perpanjang / Upgrade",
-      bannerExpiring:
-        "Lisensi cabang ini akan berakhir dalam {days} hari. Perpanjang sekarang agar sinkronisasi tetap berjalan.",
-      bannerGrace:
-        "Lisensi cabang ini sedang dalam masa tenggang. Perpanjang paket untuk menghindari pembatasan fitur.",
-      bannerExpired:
-        "Lisensi cabang ini telah berakhir. Perpanjang paket atau masukkan kode aktivasi untuk memulihkan akses penuh.",
-      bannerRevoked:
-        "Lisensi cabang ini telah dicabut. Aktifkan paket baru di Pengaturan untuk memulihkan akses manajemen.",
+      upgradeCta: "Perpanjang",
+      bannerExpiring: "Lisensi habis dalam {days} hari. Perpanjang agar sinkron tetap aktif.",
+      bannerGrace: "Masa tenggang aktif. Perpanjang agar fitur tidak dibatasi.",
+      bannerExpired: "Lisensi berakhir. Perpanjang untuk mengaktifkan sinkronisasi lagi.",
+      bannerRevoked: "Lisensi dicabut. Aktifkan paket baru di Pengaturan.",
     },
   },
   storeSetup: {
@@ -255,32 +251,28 @@ export const commonEn: typeof commonId = {
   ownerNav: {
     avatarAlt: "Avatar",
     groups: {
-      dashboard: "Dashboard",
-      catalogue: "Catalogue & Store",
+      dashboard: "Overview",
+      catalogue: "Store",
       management: "Management",
     },
     items: {
       transactions: "Transactions",
       overview: "Overview",
-      products: "Products & Stock",
-      tables: "Tables & QR Menu",
-      catalogue: "Categories & Units",
+      products: "Products",
+      tables: "Tables",
+      catalogue: "Categories",
       reports: "Reports",
-      staff: "Staff & Roles",
-      settings: "Store Settings",
-      branches: "Branches & Terminals",
-      account: "My Account",
+      staff: "Staff",
+      settings: "Settings",
+      branches: "Branches",
+      account: "Account",
     },
     license: {
-      upgradeCta: "Renew / Upgrade",
-      bannerExpiring:
-        "This branch license expires in {days} days. Renew now to keep cloud sync active.",
-      bannerGrace:
-        "This branch license is in a grace period. Renew your plan to avoid feature restrictions.",
-      bannerExpired:
-        "This branch license has expired. Renew your plan or redeem an activation key to restore full access.",
-      bannerRevoked:
-        "This branch license has been revoked. Activate a new plan in Settings to restore management access.",
+      upgradeCta: "Renew",
+      bannerExpiring: "License ends in {days} days. Renew to keep sync active.",
+      bannerGrace: "Grace period active. Renew to avoid limits.",
+      bannerExpired: "License expired. Renew to turn sync back on.",
+      bannerRevoked: "License revoked. Activate a new plan in Settings.",
     },
   },
   storeSetup: {

@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import BillingUpgradeCard from "@/components/app/BillingUpgradeCard.vue";
 import { brand } from "@/config/brand";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { useToastStore } from "@/stores/toast";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
@@ -38,6 +39,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const toast = useToastStore();
 const refreshShellLicense = inject<(() => Promise<void>) | undefined>(
   "refreshOwnerLicense",
@@ -137,11 +139,19 @@ function hydrate(s: SettingsView) {
 }
 
 async function loadSettings() {
-  loading.value = true;
+  const cacheKey = `settings:${auth.activeStoreId ?? "none"}`;
+  let hydratedSnapshot: string | null = null;
+  cache.apply<SettingsView>(cacheKey, loading, (snap) => {
+    hydrate(snap);
+    hydratedSnapshot = JSON.stringify(form);
+  });
   error.value = "";
   try {
     const res = await auth.api<SettingsView>("/settings");
-    hydrate(res);
+    if (hydratedSnapshot === null || JSON.stringify(form) === hydratedSnapshot) {
+      hydrate(res);
+    }
+    cache.set(cacheKey, res);
     await refreshPreview();
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : t("owner.settings.loadError");
@@ -151,9 +161,19 @@ async function loadSettings() {
 }
 
 async function loadLicense() {
-  licenseLoading.value = true;
+  const cacheKey = `license:${auth.activeStoreId ?? "none"}`;
+  const cached = cache.apply<LicenseStatusDTO>(cacheKey, licenseLoading, (snap) => {
+    licenseStatus.value = snap;
+  });
   try {
-    licenseStatus.value = await auth.api<LicenseStatusDTO>("/license/summary").catch(() => null);
+    const res = await auth.api<LicenseStatusDTO>("/license/summary");
+    licenseStatus.value = res;
+    cache.set(cacheKey, res);
+  } catch {
+    // Keep cached license (if any) on transient failure; do not cache null.
+    if (!cached) {
+      licenseStatus.value = null;
+    }
   } finally {
     licenseLoading.value = false;
   }

@@ -1,13 +1,13 @@
 export const marketingId = {
   home: {
     hero: {
-      badge: "Gratis 1 Terminal Offline & Cloud Multi-Cabang",
+      badge: "Gratis 1 terminal offline",
       title: "Kasir Modern yang Tetap Jalan Tanpa Internet.",
       subtitle:
-        "Wi-Fi mati atau langganan telat bayar, kasir tetap jalan. Mulai gratis selamanya untuk 1 terminal kasir, atau sinkronkan semua cabang saat bisnis berkembang.",
+        "Internet mati atau langganan telat? Kasir tetap jalan. Gratis untuk 1 terminal, upgrade ke Cloud saat buka cabang.",
       ctaPrimary: "Coba Gratis 30 Hari",
       ctaSecondary: "Lihat Paket Harga",
-      trustLine: "Tanpa kartu kredit · Masuk 1 klik dengan Google · Data 100% milik Anda",
+      trustLine: "Tanpa kartu kredit · Data 100% milik Anda",
       platformsLine:
         "Windows · macOS · Android (Segera Hadir) · Printer Thermal 58/80mm · Scanner USB & Kamera",
       demoBadge: "Demo Interaktif",
@@ -15,19 +15,18 @@ export const marketingId = {
       demoHintAfter: "untuk bayar, atau coba ganti mode Online/Offline",
     },
     split: {
-      title: "Gratis selamanya untuk toko pertama. Naik ke Cloud saat siap buka cabang.",
-      subtitle:
-        "Tidak ada kasir terhenti saat Wi-Fi toko mati, dan tidak ada biaya bulanan terpaksa di awal.",
+      title: "Mulai gratis. Naik ke Cloud saat siap.",
+      subtitle: "Tanpa risiko di awal, tanpa kasir macet.",
       offlineTitle: "Mode Offline · Gratis Selamanya",
       offlineDesc:
-        "Data toko tersimpan aman langsung di komputer kasir. Tidak butuh internet untuk transaksi, cetak struk tetap jalan, backup file kapan saja, dan kasir tidak pernah dikunci meski langganan berakhir.",
+        "Simpan data di komputer toko, cetak struk, dan backup kapan saja — tanpa internet.",
       cloudTitle: "Mode Cloud · Multi-Cabang",
       cloudDesc:
-        "Sinkronisasi otomatis saat internet kembali, pantau stok dan omzet seluruh cabang dari laptop atau HP, Pesan dari Meja via QR, plus backup cloud otomatis. Bisa aktifkan kapan saja tanpa instal ulang atau pindah data.",
+        "Sinkron otomatis, pantau semua cabang dari HP, dan aktifkan Pesan dari Meja via QR.",
     },
     qrSpotlight: {
-      badge: "Khusus Mode Cloud / Online",
-      title: "Pelanggan pesan sendiri dari meja, kasir langsung terima notifikasi.",
+      badge: "Mode Cloud",
+      title: "Pesan dari meja, masuk langsung ke kasir.",
       subtitle:
         "Kurangi antrean dan salah catat di jam ramai. Setiap toko mendapat subdomain menu sendiri, lengkap dengan notifikasi & suara pesanan masuk di kasir.",
       step1Label: "Langkah 1",
@@ -47,7 +46,7 @@ export const marketingId = {
       step3MockBadge: "+1 Pesanan Meja",
       step3MockAction: "Siap diproses kasir",
       previewCta: "Coba Demo Menu HP",
-      note: "Catatan: Pesan dari Meja via QR membutuhkan koneksi internet. Transaksi langsung di meja kasir tetap jalan offline.",
+      note: "Butuh internet untuk pesan QR. Transaksi kasir tetap jalan offline.",
     },
     qrPreview: {
       title: "Demo Menu Meja (Tampilan Pelanggan)",
@@ -87,7 +86,7 @@ export const marketingId = {
       key100k: "100rb",
       receiptTitle: "Struk Thermal 58mm & 80mm",
       receiptDesc:
-        "Tata letak monospace tajam dengan pembulatan ke bawah yang transparan dan nomor faktur yang selalu dapat dilacak.",
+        "Struk rapi 58mm & 80mm dengan pembulatan transparan dan nomor faktur yang mudah dilacak.",
       receiptSampleItem1: "Es Kopi x2",
       receiptSampleItem2: "Croissant x1",
       receiptModeCloud: "Cloud",
@@ -154,7 +153,6 @@ export const marketingId = {
       colOtherShort: "Cloud biasa:",
       colTunaique: "Tunaique",
       colTunaiqueShort: "Tunaique:",
-      filterAll: "Semua",
       rows: {
         internetDown: {
           situation: "Internet toko putus saat ramai",
@@ -223,7 +221,7 @@ export const marketingId = {
         hardware: {
           question: "Printer thermal dan scanner barcode apa yang didukung?",
           answer:
-            "Printer thermal 58mm dan 80mm melalui dialog cetak sistem operasi, USB barcode scanner (keyboard wedge), scan langsung pakai kamera laptop/HP, serta cetak lembar QR produk sendiri.",
+            "Printer thermal 58mm dan 80mm melalui dialog cetak sistem operasi, scanner barcode USB, scan langsung pakai kamera laptop/HP, serta cetak lembar QR produk sendiri.",
         },
       },
     },
@@ -270,7 +268,7 @@ export const marketingId = {
         seats: "1 terminal kasir",
         ctaLabel: "Mulai Gratis Sekarang",
         features: {
-          f1: "Jalan penuh tanpa internet (SQLite lokal)",
+          f1: "Jalan penuh tanpa internet",
           f2: "Printer thermal 58/80mm & barcode scanner",
           f3: "Backup & restore JSON satu klik",
           f4: "Data modal (HPP) tersimpan lokal",
@@ -292,11 +290,11 @@ export const marketingId = {
           f1: "Semua fitur Offline + sync cloud otomatis",
           f2: "Owner Web Console (HP & laptop)",
           f3: "Backup cloud otomatis",
-          f4: "Offline Floor jika langganan habis",
+          f4: "Turun ke Mode Offline gratis jika langganan habis",
         },
       },
       onlineBranch: {
-        name: "Cloud Multi-Terminal (5 Seat)",
+        name: "Cloud 5 Terminal",
         badge: "Populer",
         description: "Untuk cabang sibuk dengan banyak kasir. Makin banyak terminal makin hemat.",
         priceLabel: "Rp 236.000 / bln",
@@ -310,7 +308,7 @@ export const marketingId = {
           f1: "Semua fitur Cloud Starter, plus:",
           f2: "Ringkasan omzet semua cabang",
           f3: "Laporan per terminal & kasir",
-          f4: "Role owner, admin & kasir (RBAC)",
+          f4: "Atur akses owner, admin & kasir",
           f5: "Prioritas dukungan & aktivasi",
         },
       },
@@ -355,7 +353,7 @@ export const marketingId = {
       expiry: {
         aspect: "Saat Masa Aktif Habis",
         offline: "Tidak pernah kedaluwarsa",
-        online: "Otomatis turun ke Offline Floor (kasir tetap jalan)",
+        online: "Otomatis turun ke Mode Offline gratis (kasir tetap jalan)",
         benefit: "Operasional toko tidak pernah terkunci mati.",
       },
       costSecurity: {
@@ -541,13 +539,13 @@ export const marketingId = {
 export const marketingEn: typeof marketingId = {
   home: {
     hero: {
-      badge: "Free 1 Offline Terminal & Multi-Branch Cloud",
+      badge: "Free 1 offline terminal",
       title: "Modern POS That Keeps Running Without Internet.",
       subtitle:
-        "Wi-Fi down or subscription overdue, your register stays open. Start free forever for 1 cashier terminal, or sync every branch as your business grows.",
+        "Internet down or plan overdue? Your register stays open. Free for 1 terminal, upgrade to Cloud when you expand.",
       ctaPrimary: "Start 30-Day Free Trial",
       ctaSecondary: "View Pricing Plans",
-      trustLine: "No credit card · 1-click Google Sign-In · You own 100% of your data",
+      trustLine: "No credit card · You own 100% of your data",
       platformsLine:
         "Windows · macOS · Android (Coming Soon) · 58/80mm Thermal Printer · USB & Camera Scanner",
       demoBadge: "Interactive Demo",
@@ -555,19 +553,17 @@ export const marketingEn: typeof marketingId = {
       demoHintAfter: "to pay, or try switching Online/Offline mode",
     },
     split: {
-      title: "Free forever on your first store. Upgrade to Cloud when you open branches.",
-      subtitle:
-        "No halted checkouts when store Wi-Fi drops, and no forced monthly bills from day one.",
+      title: "Start free. Upgrade to Cloud when ready.",
+      subtitle: "No upfront risk, no stuck registers.",
       offlineTitle: "Offline Mode · Free Forever",
       offlineDesc:
-        "Store data stays safely on your cashier computer. No internet needed for sales, receipt printing always works, back up files anytime, and your register is never locked even if a plan expires.",
+        "Keep data on your store PC, print receipts, and back up anytime — no internet needed.",
       cloudTitle: "Cloud Mode · Multi-Branch",
-      cloudDesc:
-        "Auto-syncs when internet returns, monitor stock and revenue across all branches from laptop or phone, QR Table Ordering, plus automatic cloud backups. Activate anytime without reinstalling or migrating data.",
+      cloudDesc: "Auto-sync, monitor every branch from your phone, and enable QR Table Ordering.",
     },
     qrSpotlight: {
-      badge: "Cloud / Online Mode Only",
-      title: "Customers order from their table, cashiers get notified live.",
+      badge: "Cloud Mode",
+      title: "Order from the table, straight to the register.",
       subtitle:
         "Cut queues and order mistakes during rush hours. Every store gets its own menu subdomain with live cashier badge and sound alerts.",
       step1Label: "Step 1",
@@ -586,7 +582,7 @@ export const marketingEn: typeof marketingId = {
       step3MockBadge: "+1 Table Order",
       step3MockAction: "Ready at register",
       previewCta: "Try Mobile Menu Demo",
-      note: "Note: QR Table Ordering requires internet access. Walk-in sales at the register still work offline.",
+      note: "Internet required for QR orders. Walk-in sales still work offline.",
     },
     qrPreview: {
       title: "Table Menu Demo (Customer View)",
@@ -625,7 +621,7 @@ export const marketingEn: typeof marketingId = {
       key100k: "100k",
       receiptTitle: "58mm & 80mm Thermal Receipts",
       receiptDesc:
-        "Crisp monospace layout with transparent floor rounding and always-traceable invoice numbers.",
+        "Clean 58mm & 80mm receipts with transparent rounding and traceable invoice numbers.",
       receiptSampleItem1: "Iced Coffee x2",
       receiptSampleItem2: "Croissant x1",
       receiptModeCloud: "Cloud",
@@ -692,7 +688,6 @@ export const marketingEn: typeof marketingId = {
       colOtherShort: "Cloud POS:",
       colTunaique: "Tunaique",
       colTunaiqueShort: "Tunaique:",
-      filterAll: "All",
       rows: {
         internetDown: {
           situation: "Store internet drops during rush hour",
@@ -761,7 +756,7 @@ export const marketingEn: typeof marketingId = {
         hardware: {
           question: "Which thermal printers and barcode scanners are supported?",
           answer:
-            "58mm and 80mm thermal printers via your operating system's print dialog, USB barcode scanners (keyboard wedge), built-in laptop/phone camera scanning, and printable product QR label sheets.",
+            "58mm and 80mm thermal printers via your operating system's print dialog, USB barcode scanners, built-in laptop/phone camera scanning, and printable product QR label sheets.",
         },
       },
     },
@@ -808,7 +803,7 @@ export const marketingEn: typeof marketingId = {
         seats: "1 cashier terminal",
         ctaLabel: "Start Free Now",
         features: {
-          f1: "Works completely offline (local SQLite)",
+          f1: "Works completely offline",
           f2: "58/80mm thermal printers & barcode scanners",
           f3: "One-click JSON backup & restore",
           f4: "Cost price (COGS) stored locally",
@@ -830,11 +825,11 @@ export const marketingEn: typeof marketingId = {
           f1: "All Offline features + automatic cloud sync",
           f2: "Owner Web Console (phone & laptop)",
           f3: "Automatic cloud backup",
-          f4: "Offline Floor when subscription expires",
+          f4: "Drops to free Offline mode when plan expires",
         },
       },
       onlineBranch: {
-        name: "Cloud Multi-Terminal (5 Seats)",
+        name: "Cloud 5 Terminals",
         badge: "Popular",
         description: "Built for busy branches with more cashiers. More terminals cost less each.",
         priceLabel: "Rp 236.000 / mo",
@@ -848,7 +843,7 @@ export const marketingEn: typeof marketingId = {
           f1: "Everything in Cloud Starter, plus:",
           f2: "Consolidated revenue across all branches",
           f3: "Per-terminal & per-cashier reports",
-          f4: "Owner, admin & cashier roles (RBAC)",
+          f4: "Owner, admin & cashier access controls",
           f5: "Priority support & activation",
         },
       },
@@ -893,7 +888,7 @@ export const marketingEn: typeof marketingId = {
       expiry: {
         aspect: "When Plan Expires",
         offline: "Never expires",
-        online: "Automatically drops to Offline Floor (register keeps running)",
+        online: "Automatically drops to free Offline mode (register keeps running)",
         benefit: "Store operations are never locked out.",
       },
       costSecurity: {

@@ -1,8 +1,8 @@
 export const ownerId = {
   overview: {
     titleAllBranches: "Ringkasan Semua Cabang",
-    titleFallback: "Overview",
-    subtitle: "Pantau performa penjualan, kontribusi terminal, dan produk terlaris.",
+    titleFallback: "Ringkasan",
+    subtitle: "Penjualan, terminal, dan produk terlaris.",
     loadError: "Gagal memuat ringkasan.",
     defaultTerminal: "Terminal",
     defaultProduct: "Produk",
@@ -55,8 +55,8 @@ export const ownerId = {
     },
   },
   transactions: {
-    title: "Riwayat Transaksi",
-    subtitle: "Lihat detail penjualan, cetak ulang struk, atau kelola void dan refund.",
+    title: "Transaksi",
+    subtitle: "Detail penjualan, cetak ulang struk, void, dan refund.",
     exportExcel: "Export Excel",
     exportSuccess: "Data transaksi berhasil diekspor.",
     exportError: "Gagal mengekspor transaksi.",
@@ -135,8 +135,8 @@ export const ownerId = {
     },
   },
   products: {
-    title: "Produk & Stok",
-    subtitle: "Katalog terpusat, penyesuaian stok, riwayat pergerakan, dan gambar produk.",
+    title: "Produk",
+    subtitle: "Katalog, stok, dan gambar produk.",
     allCategories: "Semua",
     import: "Impor",
     export: "Ekspor",
@@ -333,7 +333,7 @@ export const ownerId = {
     },
   },
   reports: {
-    title: "Laporan & Analitik",
+    title: "Laporan",
     subtitle:
       "Ringkasan penjualan, laba rugi, kinerja tim, dan nilai inventaris ({days} hari terakhir).",
     tabs: {
@@ -391,8 +391,8 @@ export const ownerId = {
     },
   },
   staff: {
-    title: "Staff & Roles",
-    subtitle: "Kelola akun kasir, admin cabang, penugasan cabang, dan reset password staf.",
+    title: "Staf",
+    subtitle: "Akun kasir, admin, dan akses cabang.",
     addStaff: "Tambah Staf",
     searchPlaceholder: "Cari nama, username, atau email...",
     loadError: "Gagal memuat daftar staf.",
@@ -471,7 +471,7 @@ export const ownerId = {
     },
   },
   settings: {
-    title: "Pengaturan Toko",
+    title: "Pengaturan",
     subtitle:
       "Atur profil cabang, format invoice, pajak, pembulatan, serta konfigurasi struk dan printer.",
     saving: "Menyimpan...",
@@ -485,7 +485,7 @@ export const ownerId = {
       general: "Profil & Struk",
       tax: "Pajak & Diskon",
       ordering: "Meja & QR",
-      billing: "Lisensi & Paket",
+      billing: "Langganan",
     },
     licenseSection: {
       title: "Status Lisensi Cabang",
@@ -502,8 +502,8 @@ export const ownerId = {
         "Hanya akun dengan peran Owner yang dapat memperpanjang, upgrade, atau mencabut lisensi cabang ini.",
     },
     billing: {
-      title: "Perpanjang / Upgrade Online",
-      subtitle: "Bayar instan dengan QRIS, Virtual Account, atau e-wallet. Lisensi aktif otomatis.",
+      title: "Langganan Cloud",
+      subtitle: "Bayar via QRIS, VA, atau e-wallet. Aktif otomatis.",
       refresh: "Muat ulang",
       disabledNotice:
         "Pembayaran online belum diaktifkan oleh admin. Sementara gunakan transfer manual atau kode aktivasi.",
@@ -523,8 +523,7 @@ export const ownerId = {
       extraSeatsTierHint: "Ke-3: +{tier2} · Ke-4+: +{tier3} per terminal",
       modeRenew: "Perpanjang Paket",
       modeAddon: "Tambah Terminal Saja",
-      addonHint:
-        "Menambah kuota dari {current} terminal aktif tanpa membayar ulang paket dasar dan tanpa mengubah tanggal berakhir.",
+      addonHint: "Tambah kuota dari {current} terminal — cukup bayar selisihnya.",
       addonSeatsLabel: "Jumlah Terminal Tambahan",
       addonTotalLabel: "Total (+{add} → {seats} terminal):",
       addBranchNote: "Ingin menambah cabang toko baru?",
@@ -549,7 +548,7 @@ export const ownerId = {
       colAction: "Aksi",
       resumePayment: "Lanjutkan",
       monthsShort: "bln",
-      seatsShort: "seat",
+      seatsShort: "terminal",
       paymentSuccess: "Pembayaran diterima! Lisensi sedang diperbarui.",
       paymentPending: "Menunggu pembayaran selesai.",
       paymentError: "Pembayaran gagal atau dibatalkan.",
@@ -605,7 +604,7 @@ export const ownerId = {
     },
   },
   tables: {
-    title: "Meja & QR Menu",
+    title: "Meja",
     subtitle:
       "Buat QR code per meja agar pelanggan dapat scan menu dan memesan langsung ke kasir (Mode Online).",
     addTable: "Tambah Meja",
@@ -656,9 +655,9 @@ export const ownerId = {
     },
   },
   branches: {
-    title: "Cabang & Terminal",
-    subtitle: "Daftar cabang, status lisensi ringkas, dan terminal kasir terdaftar.",
-    manageBillingButton: "Kelola Lisensi & Upgrade",
+    title: "Cabang",
+    subtitle: "Kelola cabang dan terminal kasir.",
+    manageBillingButton: "Kelola Langganan",
     addBranchButton: "Tambah Cabang",
     switchToBranch: "Pilih Cabang",
     activeBranchBadge: "Aktif dipilih",
@@ -687,13 +686,13 @@ export const ownerId = {
       error: "Gagal membuat tagihan cabang baru.",
     },
     planAndMode: "Paket & Mode",
-    deviceQuota: "Kuota Perangkat",
+    deviceQuota: "Kuota Terminal",
     validUntil: "Berlaku Hingga",
-    perpetual: "Seumur hidup (Perpetual)",
+    perpetual: "Tanpa batas waktu",
     registeredTerminals: "Terminal Terdaftar ({count})",
     emptyTerminalsTitle: "Belum ada terminal terdaftar",
     emptyTerminalsDescription:
-      "Masuk melalui aplikasi desktop Tunaique untuk mendaftarkan terminal kasir cabang ini.",
+      "Masuk lewat aplikasi Tunaique (Desktop/Android) untuk mendaftarkan terminal.",
     redeem: {
       title: "Aktivasi Kode Lisensi",
       descriptionPrefix:
@@ -731,8 +730,8 @@ export const ownerId = {
     },
   },
   account: {
-    title: "Akun Saya",
-    subtitle: "Kelola informasi profil pribadi dan keamanan kata sandi Anda.",
+    title: "Akun",
+    subtitle: "Profil dan keamanan akun.",
     profile: {
       title: "Informasi Profil",
       activeRole: "Peran aktif:",
@@ -779,7 +778,7 @@ export const ownerEn: typeof ownerId = {
   overview: {
     titleAllBranches: "All Branches Summary",
     titleFallback: "Overview",
-    subtitle: "Monitor sales performance, terminal contribution, and top-selling products.",
+    subtitle: "Sales, terminals, and top products.",
     loadError: "Failed to load overview.",
     defaultTerminal: "Terminal",
     defaultProduct: "Product",
@@ -832,8 +831,8 @@ export const ownerEn: typeof ownerId = {
     },
   },
   transactions: {
-    title: "Transaction History",
-    subtitle: "View sales details, reprint receipts, or manage voids and refunds.",
+    title: "Transactions",
+    subtitle: "Sales history, reprints, voids, and refunds.",
     exportExcel: "Export Excel",
     exportSuccess: "Transactions exported successfully.",
     exportError: "Failed to export transactions.",
@@ -911,8 +910,8 @@ export const ownerEn: typeof ownerId = {
     },
   },
   products: {
-    title: "Products & Stock",
-    subtitle: "Centralized catalog, stock adjustments, movement history, and product images.",
+    title: "Products",
+    subtitle: "Catalog, stock, and product images.",
     allCategories: "All",
     import: "Import",
     export: "Export",
@@ -1109,7 +1108,7 @@ export const ownerEn: typeof ownerId = {
     },
   },
   reports: {
-    title: "Reports & Analytics",
+    title: "Reports",
     subtitle:
       "Summary of sales, profit & loss, team performance, and inventory value (last {days} days).",
     tabs: {
@@ -1166,8 +1165,8 @@ export const ownerEn: typeof ownerId = {
     },
   },
   staff: {
-    title: "Staff & Roles",
-    subtitle: "Manage cashier accounts, branch admins, branch assignments, and password resets.",
+    title: "Staff",
+    subtitle: "Cashier, admin, and branch access.",
     addStaff: "Add Staff",
     searchPlaceholder: "Search name, username, or email...",
     loadError: "Failed to load staff list.",
@@ -1247,7 +1246,7 @@ export const ownerEn: typeof ownerId = {
     },
   },
   settings: {
-    title: "Store Settings",
+    title: "Settings",
     subtitle:
       "Configure branch profile, invoice format, tax, rounding, receipt, and printer settings.",
     saving: "Saving...",
@@ -1261,7 +1260,7 @@ export const ownerEn: typeof ownerId = {
       general: "Profile & Receipt",
       tax: "Tax & Discount",
       ordering: "Tables & QR",
-      billing: "License & Plan",
+      billing: "Subscription",
     },
     licenseSection: {
       title: "Branch License Status",
@@ -1277,9 +1276,8 @@ export const ownerEn: typeof ownerId = {
       ownerOnlyNote: "Only Owner accounts can renew, upgrade, or revoke this branch's license.",
     },
     billing: {
-      title: "Online Renewal & Upgrade",
-      subtitle:
-        "Pay instantly with QRIS, Virtual Account, or e-wallet. Your license activates automatically.",
+      title: "Cloud Subscription",
+      subtitle: "Pay via QRIS, VA, or e-wallet. Activates automatically.",
       refresh: "Refresh",
       disabledNotice:
         "Online checkout is not enabled yet. Please use manual transfer or an activation code for now.",
@@ -1299,8 +1297,7 @@ export const ownerEn: typeof ownerId = {
       extraSeatsTierHint: "3rd: +{tier2} · 4th+: +{tier3} per terminal",
       modeRenew: "Renew Plan",
       modeAddon: "Add Terminals Only",
-      addonHint:
-        "Adds quota on top of your {current} active terminals without re-paying the base plan or changing your expiry date.",
+      addonHint: "Add quota to your {current} terminals — you only pay the difference.",
       addonSeatsLabel: "Terminals to Add",
       addonTotalLabel: "Total (+{add} → {seats} terminals):",
       addBranchNote: "Want to buy a new store branch?",
@@ -1380,7 +1377,7 @@ export const ownerEn: typeof ownerId = {
     },
   },
   tables: {
-    title: "Tables & QR Menu",
+    title: "Tables",
     subtitle:
       "Create QR codes per table so customers can scan the menu and order straight to the cashier (Online Mode).",
     addTable: "Add Table",
@@ -1431,9 +1428,9 @@ export const ownerEn: typeof ownerId = {
     },
   },
   branches: {
-    title: "Branches & Terminals",
-    subtitle: "Branch list, license summary, and registered POS terminals.",
-    manageBillingButton: "Manage License & Upgrade",
+    title: "Branches",
+    subtitle: "Manage branches and POS terminals.",
+    manageBillingButton: "Manage Plan",
     addBranchButton: "Add Branch",
     switchToBranch: "Switch to Branch",
     activeBranchBadge: "Selected",
@@ -1463,13 +1460,13 @@ export const ownerEn: typeof ownerId = {
       error: "Failed to create new branch checkout.",
     },
     planAndMode: "Plan & Mode",
-    deviceQuota: "Device Quota",
+    deviceQuota: "Terminal Quota",
     validUntil: "Valid Until",
-    perpetual: "Lifetime (Perpetual)",
+    perpetual: "No expiry",
     registeredTerminals: "Registered Terminals ({count})",
     emptyTerminalsTitle: "No registered terminals yet",
     emptyTerminalsDescription:
-      "Sign in via the Tunaique desktop app to register a POS terminal for this branch.",
+      "Sign in via the Tunaique app (Desktop/Android) to register a terminal.",
     redeem: {
       title: "Activate License Key",
       descriptionPrefix:
@@ -1507,8 +1504,8 @@ export const ownerEn: typeof ownerId = {
     },
   },
   account: {
-    title: "My Account",
-    subtitle: "Manage your personal profile information and password security.",
+    title: "Account",
+    subtitle: "Profile and account security.",
     profile: {
       title: "Profile Information",
       activeRole: "Active role:",

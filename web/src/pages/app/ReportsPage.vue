@@ -18,6 +18,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthStore } from "@/stores/auth";
+import { useSwrCacheStore } from "@/stores/swrCache";
 import { formatIDR, formatNumber } from "@/lib/utils";
 import type {
   Envelope,
@@ -30,6 +31,7 @@ import type {
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const periodDays = inject<Ref<1 | 7 | 30>>("ownerPeriodDays", ref(7));
 
 const periodOptions = computed(
@@ -91,7 +93,27 @@ function dateRangeParams(days: number) {
 }
 
 async function loadReports() {
-  loading.value = true;
+  const cacheKey = `reports:${auth.activeStoreId ?? "none"}:${periodDays.value}`;
+  type ReportsSnapshot = {
+    trendPoints: typeof trendPoints.value;
+    paymentRows: typeof paymentRows.value;
+    topProducts: typeof topProducts.value;
+    profit: typeof profit.value;
+    cashiers: typeof cashiers.value;
+    devices: typeof devices.value;
+    invValue: typeof invValue.value;
+    invAlerts: typeof invAlerts.value;
+  };
+  cache.apply<ReportsSnapshot>(cacheKey, loading, (snap) => {
+    trendPoints.value = snap.trendPoints;
+    paymentRows.value = snap.paymentRows;
+    topProducts.value = snap.topProducts;
+    profit.value = snap.profit;
+    cashiers.value = snap.cashiers;
+    devices.value = snap.devices;
+    invValue.value = snap.invValue;
+    invAlerts.value = snap.invAlerts;
+  });
   error.value = "";
   const range = dateRangeParams(periodDays.value);
   const trendDays = periodDays.value === 1 ? 7 : periodDays.value;
@@ -166,6 +188,18 @@ async function loadReports() {
     }));
     invValue.value = valRes;
     invAlerts.value = alertRes;
+    if (failedCount < 8) {
+      cache.set<ReportsSnapshot>(cacheKey, {
+        trendPoints: trendPoints.value,
+        paymentRows: paymentRows.value,
+        topProducts: topProducts.value,
+        profit: profit.value,
+        cashiers: cashiers.value,
+        devices: devices.value,
+        invValue: invValue.value,
+        invAlerts: invAlerts.value,
+      });
+    }
   } finally {
     loading.value = false;
   }
