@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import { BrowserMultiFormatReader, HTMLCanvasElementLuminanceSource } from "@zxing/browser";
-import {
-  BarcodeFormat,
-  BinaryBitmap,
-  DecodeHintType,
-  GlobalHistogramBinarizer,
-  HybridBinarizer,
-} from "@zxing/library";
+import type { BarcodeFormat } from "barcode-detector/ponyfill";
 import { Loader2, RefreshCw, TriangleAlert } from "@lucide/vue";
 import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -15,23 +8,8 @@ import Dialog from "@/components/ui/Dialog.vue";
 
 const STORAGE_KEY = "tunaique.camera.deviceId";
 const SCAN_INTERVAL_MS = 100;
-const MAX_DECODE_WIDTH = 640;
 
 const SUPPORTED_FORMATS: BarcodeFormat[] = [
-  BarcodeFormat.QR_CODE,
-  BarcodeFormat.EAN_13,
-  BarcodeFormat.EAN_8,
-  BarcodeFormat.UPC_A,
-  BarcodeFormat.UPC_E,
-  BarcodeFormat.CODE_128,
-  BarcodeFormat.CODE_39,
-  BarcodeFormat.CODE_93,
-  BarcodeFormat.ITF,
-  BarcodeFormat.DATA_MATRIX,
-  BarcodeFormat.CODABAR,
-];
-
-const NATIVE_FORMATS = [
   "qr_code",
   "ean_13",
   "ean_8",
@@ -43,33 +21,42 @@ const NATIVE_FORMATS = [
   "itf",
   "data_matrix",
   "codabar",
-] as const;
+];
 
-interface NativeDetectedBarcode {
-  rawValue?: string;
-}
-
-interface NativeBarcodeDetector {
-  detect(source: ImageBitmapSource): Promise<NativeDetectedBarcode[]>;
+interface DetectorLike {
+  detect(source: HTMLVideoElement): Promise<Array<{ rawValue?: string }>>;
 }
 
 interface BarcodeDetectorCtor {
-  new (options?: { formats?: readonly string[] }): NativeBarcodeDetector;
+  new (options?: { formats?: BarcodeFormat[] }): DetectorLike;
 }
 
-function createNativeDetector(): NativeBarcodeDetector | null {
+async function createDetector(): Promise<DetectorLike | null> {
   if (typeof window === "undefined") return null;
-  const ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-  if (!ctor) return null;
-  try {
-    return new ctor({ formats: NATIVE_FORMATS });
-  } catch {
+  const nativeCtor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor })
+    .BarcodeDetector;
+  if (nativeCtor) {
     try {
-      return new ctor();
+      return new nativeCtor({ formats: SUPPORTED_FORMATS });
     } catch {
-      return null;
+      try {
+        return new nativeCtor();
+      } catch {
+        // Fall through to zxing-wasm ponyfill.
+      }
     }
   }
+  const [{ BarcodeDetector: PonyfillDetector, prepareZXingModule }, { default: wasmUrl }] =
+    await Promise.all([
+      import("barcode-detector/ponyfill"),
+      import("zxing-wasm/reader/zxing_reader.wasm?url"),
+    ]);
+  prepareZXingModule({
+    overrides: {
+      locateFile: (path, prefix) => (path.endsWith(".wasm") ? wasmUrl : prefix + path),
+    },
+  });
+  return new PonyfillDetector({ formats: SUPPORTED_FORMATS });
 }
 
 const props = defineProps<{
@@ -89,20 +76,20 @@ const selectedDeviceId = ref("");
 const starting = ref(false);
 const errorMessage = ref("");
 
-let reader: BrowserMultiFormatReader | null = null;
+let detectorPromise: Promise<DetectorLike | null> | null = null;
 let openTimer: ReturnType<typeof setTimeout> | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let activeStream: MediaStream | null = null;
 let startSeq = 0;
 
-function ensureReader(): BrowserMultiFormatReader {
-  if (!reader) {
-    const hints = new Map();
-    hints.set(DecodeHintType.TRY_HARDER, true);
-    hints.set(DecodeHintType.POSSIBLE_FORMATS, SUPPORTED_FORMATS);
-    reader = new BrowserMultiFormatReader(hints);
+function getDetector(): Promise<DetectorLike | null> {
+  if (!detectorPromise) {
+    detectorPromise = createDetector().catch(() => {
+      detectorPromise = null;
+      return null;
+    });
   }
-  return reader;
+  return detectorPromise;
 }
 
 function stopStream() {
@@ -165,76 +152,32 @@ function waitForVideoDimensions(video: HTMLVideoElement, seq: number): Promise<b
   });
 }
 
-function decodeCanvasWithZxing(
-  codeReader: BrowserMultiFormatReader,
-  canvas: HTMLCanvasElement,
-  useGlobal: boolean,
-  invert: boolean,
-): string {
-  const luminance = new HTMLCanvasElementLuminanceSource(canvas);
-  const source = invert ? luminance.invert() : luminance;
-  const binarizer = useGlobal ? new GlobalHistogramBinarizer(source) : new HybridBinarizer(source);
-  const result = codeReader.decodeBitmap(new BinaryBitmap(binarizer));
-  return result.getText().trim();
+async function listVideoInputDevices(): Promise<MediaDeviceInfo[]> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
+    return [];
+  }
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  return devices.filter((device) => device.kind === "videoinput");
 }
 
 function startScanLoop(videoEl: HTMLVideoElement, seq: number) {
-  const nativeDetector = createNativeDetector();
-  const codeReader = ensureReader();
-  const canvas = document.createElement("canvas");
-  let ctx: CanvasRenderingContext2D | null = null;
-  try {
-    ctx = canvas.getContext("2d", { willReadFrequently: true });
-  } catch {
-    ctx = canvas.getContext("2d");
-  }
-  if (!ctx) return;
-
-  let pass = 0;
-
   const tick = async () => {
     if (seq !== startSeq || !props.open) return;
 
+    const detector = await getDetector();
+    if (seq !== startSeq || !props.open) return;
+    if (!detector) {
+      errorMessage.value = t("owner.products.scanner.startError");
+      return;
+    }
+
     if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0 && !videoEl.paused && !videoEl.ended) {
       let decodedText = "";
-
-      if (nativeDetector) {
-        try {
-          const hits = await nativeDetector.detect(videoEl);
-          decodedText = hits.find((h) => h.rawValue?.trim())?.rawValue?.trim() ?? "";
-        } catch {
-          // Fall through to ZXing on this frame.
-        }
-      }
-
-      if (!decodedText) {
-        const vw = videoEl.videoWidth;
-        const vh = videoEl.videoHeight;
-        const crop = pass % 2 === 1;
-        const sx = crop ? Math.floor(vw * 0.175) : 0;
-        const sy = crop ? Math.floor(vh * 0.175) : 0;
-        const sw = crop ? Math.floor(vw * 0.65) : vw;
-        const sh = crop ? Math.floor(vh * 0.65) : vh;
-
-        const scale = sw > MAX_DECODE_WIDTH ? MAX_DECODE_WIDTH / sw : 1;
-        const dw = Math.max(1, Math.round(sw * scale));
-        const dh = Math.max(1, Math.round(sh * scale));
-
-        if (canvas.width !== dw || canvas.height !== dh) {
-          canvas.width = dw;
-          canvas.height = dh;
-        }
-        ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, dw, dh);
-
-        const useGlobal = pass % 4 === 0 || pass % 4 === 1;
-        const invert = pass % 6 === 5;
-        pass = (pass + 1) % 12;
-
-        try {
-          decodedText = decodeCanvasWithZxing(codeReader, canvas, useGlobal, invert);
-        } catch {
-          // Ignore per-frame decode errors so the live camera feed stays active.
-        }
+      try {
+        const hits = await detector.detect(videoEl);
+        decodedText = hits.find((h) => h.rawValue?.trim())?.rawValue?.trim() ?? "";
+      } catch {
+        // Ignore per-frame decode errors so the live camera feed stays active.
       }
 
       if (seq !== startSeq || !props.open) return;
@@ -303,7 +246,7 @@ async function startCamera(deviceId?: string) {
     }
     activeStream = stream;
 
-    const available = await BrowserMultiFormatReader.listVideoInputDevices();
+    const available = await listVideoInputDevices();
     if (seq !== startSeq || !props.open) return;
     cameras.value = available;
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { watchDebounced } from "@vueuse/core";
 import { Plus, Search, SlidersHorizontal, Store } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
@@ -148,13 +147,18 @@ async function createTenant() {
   }
 }
 
-watchDebounced(
-  search,
-  () => {
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+watch(search, () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
     loadTenants();
-  },
-  { debounce: 250 },
-);
+  }, 250);
+});
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 
 onMounted(loadTenants);
 </script>

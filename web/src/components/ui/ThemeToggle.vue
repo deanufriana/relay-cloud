@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { useDark, useToggle } from "@vueuse/core";
+import { onMounted, ref } from "vue";
 import { Moon, Sun } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
+const STORAGE_KEY = "tunaique.theme";
 const { t } = useI18n();
+const isDark = ref(false);
 
-const isDark = useDark({
-  selector: "html",
-  attribute: "class",
-  valueDark: "dark",
-  valueLight: "",
-  storageKey: "tunaique.theme",
+function applyDark(next: boolean) {
+  isDark.value = next;
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", next);
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, next ? "dark" : "light");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function toggleDark() {
+  applyDark(!isDark.value);
+}
+
+onMounted(() => {
+  isDark.value = document.documentElement.classList.contains("dark");
 });
-const toggleDark = useToggle(isDark);
 
 type ViewTransitionDoc = Document & {
   startViewTransition?: (callback: () => void) => { ready: Promise<void> };

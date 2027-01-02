@@ -1,4 +1,4 @@
-import QRCode from "qrcode";
+import { encode, renderSVG } from "uqr";
 
 export interface QrCardOptions {
   /** Data encoded inside the QR code (URL, barcode, or SKU). */
@@ -33,14 +33,6 @@ export async function downloadQrCardPng(options: QrCardOptions): Promise<void> {
   const height = 740;
   const qrSize = 440;
 
-  const qrCanvas = document.createElement("canvas");
-  await QRCode.toCanvas(qrCanvas, options.value, {
-    width: qrSize,
-    margin: 4,
-    errorCorrectionLevel: "M",
-    color: { dark: "#09090b", light: "#ffffff" },
-  });
-
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -66,9 +58,22 @@ export async function downloadQrCardPng(options: QrCardOptions): Promise<void> {
     ctx.fillText(options.subtitle, width / 2, 102);
   }
 
+  const qr = encode(options.value, { ecc: "M", border: 4 });
   const qrX = (width - qrSize) / 2;
   const qrY = options.subtitle ? 124 : 112;
-  ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+  const cellSize = qrSize / qr.size;
+  ctx.fillStyle = "#09090b";
+  for (let row = 0; row < qr.size; row += 1) {
+    for (let col = 0; col < qr.size; col += 1) {
+      if (qr.data[row]?.[col]) {
+        const x = Math.floor(qrX + col * cellSize);
+        const y = Math.floor(qrY + row * cellSize);
+        const w = Math.ceil(qrX + (col + 1) * cellSize) - x;
+        const h = Math.ceil(qrY + (row + 1) * cellSize) - y;
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+  }
 
   ctx.fillStyle = options.footerMono ? "#52525b" : "#09090b";
   ctx.font = options.footerMono
@@ -116,16 +121,15 @@ function escapeHtml(value: string): string {
 
 /** Opens a print-ready A4 sheet of product QR cards. Returns false if the popup was blocked. */
 export async function printQrSheet(storeName: string, items: QrPrintItem[]): Promise<boolean> {
-  const images = await Promise.all(
-    items.map((item) =>
-      QRCode.toDataURL(item.code, {
-        width: 240,
-        margin: 4,
-        errorCorrectionLevel: "M",
-        color: { dark: "#09090b", light: "#ffffff" },
-      }),
-    ),
-  );
+  const images = items.map((item) => {
+    const svg = renderSVG(item.code, {
+      ecc: "M",
+      border: 4,
+      blackColor: "#09090b",
+      whiteColor: "#ffffff",
+    });
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
 
   const win = window.open("", "_blank", "width=900,height=700");
   if (!win) return false;
