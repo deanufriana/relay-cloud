@@ -283,6 +283,7 @@ func productFrom(row dbgen.Product) domain.Product {
 		ServerSeq:   row.ServerSeq,
 		CreatedAt:   row.CreatedAt.Time.UTC(),
 		UpdatedAt:   row.UpdatedAt.Time.UTC(),
+		DeletedAt:   tsPtr(row.DeletedAt),
 		// The definition from §6.3, evaluated here so a single-product read is consistent
 		// with the list query's SQL.
 		IsLowStock: row.IsActive && row.Stock < row.MinStock,

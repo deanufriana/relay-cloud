@@ -9,3 +9,11 @@ const (
 	rfc3339         = time.RFC3339
 	rfc3339DateOnly = time.DateOnly
 )
+
+func formatTimePtr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(rfc3339)
+	return &s
+}

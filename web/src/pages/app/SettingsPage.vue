@@ -11,6 +11,7 @@ import Input from "@/components/ui/Input.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import Select from "@/components/ui/Select.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import Switch from "@/components/ui/Switch.vue";
 import {
   Card,
   CardContent,
@@ -43,6 +44,10 @@ const cache = useSwrCacheStore();
 const toast = useToastStore();
 const refreshShellLicense = inject<(() => Promise<void>) | undefined>(
   "refreshOwnerLicense",
+  undefined,
+);
+const setShellTableOrdering = inject<((enabled: boolean) => void) | undefined>(
+  "setOwnerTableOrderingEnabled",
   undefined,
 );
 
@@ -93,6 +98,7 @@ const form = reactive({
   maxOfflineDays: 7,
   staleAfterHours: 24,
   onExceed: "warn",
+  tableOrderingEnabled: false,
 });
 
 // License state
@@ -136,6 +142,7 @@ function hydrate(s: SettingsView) {
   form.maxOfflineDays = s.offline.maxOfflineDays;
   form.staleAfterHours = s.offline.staleAfterHours;
   form.onExceed = s.offline.onExceed || "warn";
+  form.tableOrderingEnabled = s.tableOrdering?.enabled ?? false;
 }
 
 async function loadSettings() {
@@ -230,9 +237,12 @@ async function saveSettings() {
         maxOfflineDays: Number(form.maxOfflineDays || 7),
         staleAfterHours: Number(form.staleAfterHours || 24),
         onExceed: form.onExceed,
+        tableOrderingEnabled: form.tableOrderingEnabled,
       },
     });
     hydrate(updated);
+    cache.set(`settings:${auth.activeStoreId ?? "none"}`, updated);
+    setShellTableOrdering?.(updated.tableOrdering?.enabled === true);
     const activeStoreId = auth.activeStore?.id ?? auth.accessibleStores[0]?.id;
     if (activeStoreId) {
       auth.updateStore(activeStoreId, {
@@ -421,6 +431,32 @@ watch(
                 <Checkbox v-model="form.autoPrint" />
                 {{ t("owner.settings.receiptSection.autoPrintLabel") }}
               </label>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{{ t("owner.settings.tableOrderingSection.title") }}</CardTitle>
+              <CardDescription>
+                {{ t("owner.settings.tableOrderingSection.subtitle") }}
+              </CardDescription>
+            </CardHeader>
+            <Separator />
+            <CardContent>
+              <div class="flex items-start justify-between gap-4">
+                <div class="space-y-1">
+                  <div class="text-sm font-medium text-foreground">
+                    {{ t("owner.settings.tableOrderingSection.enableLabel") }}
+                  </div>
+                  <p class="text-xs text-muted-foreground">
+                    {{ t("owner.settings.tableOrderingSection.enableHint") }}
+                  </p>
+                </div>
+                <Switch
+                  v-model="form.tableOrderingEnabled"
+                  :aria-label="t('owner.settings.tableOrderingSection.enableLabel')"
+                />
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

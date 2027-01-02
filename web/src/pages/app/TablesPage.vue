@@ -58,7 +58,6 @@ const storeSlug = ref("");
 const slugDraft = ref("");
 const slugError = ref("");
 const savingSlug = ref(false);
-const enablingFeature = ref(false);
 const tables = ref<DiningTable[]>([]);
 const busyId = ref<string | null>(null);
 const selectedIds = ref<Set<string>>(new Set());
@@ -174,24 +173,6 @@ async function saveSlug() {
     slugError.value = err instanceof ApiError ? err.message : t("owner.tables.enableError");
   } finally {
     savingSlug.value = false;
-  }
-}
-
-async function toggleFeature() {
-  enablingFeature.value = true;
-  error.value = "";
-  const next = !featureEnabled.value;
-  try {
-    await auth.api("/settings", {
-      method: "PATCH",
-      body: { tableOrderingEnabled: next },
-    });
-    featureEnabled.value = next;
-    toast.success(next ? t("owner.tables.enableSuccess") : t("owner.tables.inactive"));
-  } catch (err) {
-    error.value = err instanceof ApiError ? err.message : t("owner.tables.enableError");
-  } finally {
-    enablingFeature.value = false;
   }
 }
 
@@ -329,19 +310,6 @@ watch(() => auth.activeStoreId, load, { immediate: true });
 <template>
   <div class="space-y-6">
     <PageHeader :title="t('owner.tables.title')" :subtitle="t('owner.tables.subtitle')">
-      <template #title-extra>
-        <div v-if="!loading && isOnlineMode" class="flex items-center gap-2">
-          <Switch
-            :model-value="featureEnabled"
-            :disabled="enablingFeature"
-            :aria-label="t('owner.tables.title')"
-            @update:model-value="toggleFeature"
-          />
-          <span class="text-xs font-medium text-muted-foreground">
-            {{ featureEnabled ? t("owner.tables.active") : t("owner.tables.inactive") }}
-          </span>
-        </div>
-      </template>
       <template v-if="!loading && isOnlineMode" #actions>
         <Button
           v-if="tables.length > 0"
@@ -401,6 +369,15 @@ watch(() => auth.activeStoreId, load, { immediate: true });
     </Alert>
 
     <template v-else>
+      <Alert v-if="!featureEnabled" variant="warning">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t("owner.tables.disabledNotice") }}</span>
+          <RouterLink to="/app/settings" class="text-xs font-semibold underline underline-offset-4">
+            {{ t("owner.tables.openSettings") }}
+          </RouterLink>
+        </div>
+      </Alert>
+
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-2">
           <div

@@ -33,6 +33,7 @@ type Deps struct {
 	Store            usecase.StoreUsecase
 	User             usecase.UserUsecase
 	Catalogue        usecase.CatalogueUsecase
+	Expense          usecase.ExpenseUsecase
 	Product          usecase.ProductUsecase
 	Stock            usecase.StockUsecase
 	Txn              usecase.TxnUsecase
@@ -41,6 +42,7 @@ type Deps struct {
 	Billing          usecase.BillingUsecase
 	Report           usecase.ReportUsecase
 	Device           usecase.DeviceUsecase
+	Sync             usecase.SyncUsecase
 	InvoiceBlock     usecase.InvoiceBlockUsecase
 	TableOrder       usecase.TableOrderUsecase
 	TableOrderBroker usecase.TableOrderEventBroker
@@ -101,6 +103,7 @@ func New(d Deps) *gin.Engine {
 		store:     handler.NewStoreHandler(d.Store),
 		user:      handler.NewUserHandler(d.User, d.Config.Limits.MaxPerPage),
 		catalogue: handler.NewCatalogueHandler(d.Catalogue, d.Config.Limits.MaxPerPage),
+		expense:   handler.NewExpenseHandler(d.Expense, d.Config.Limits.MaxPerPage),
 		product: handler.NewProductHandler(
 			d.Product, d.Stock, d.Idem, d.Config.Limits.MaxExcelBytes, d.Config.Limits.MaxPerPage, d.MediaURLFor,
 		),
@@ -111,6 +114,7 @@ func New(d Deps) *gin.Engine {
 		admin:        handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
 		report:       handler.NewReportHandler(d.Report, d.MediaURLFor),
 		device:       handler.NewDeviceHandler(d.Device),
+		sync:         handler.NewSyncHandler(d.Sync),
 		invoiceBlock: handler.NewInvoiceBlockHandler(d.InvoiceBlock),
 		tableOrder:   handler.NewTableOrderHandler(d.TableOrder, d.MediaURLFor),
 	}
@@ -259,6 +263,17 @@ func New(d Deps) *gin.Engine {
 	catalogue.DELETE("/units/:id", adminOnly, hs.catalogue.DeleteUnit)
 
 	catalogue.GET("/expense-categories", hs.catalogue.ListExpenseCategories)
+	catalogue.POST("/expense-categories", adminOnly, maxBodyMiddleware(maxBody), hs.expense.CreateCategory)
+	catalogue.PATCH("/expense-categories/:id", adminOnly, maxBodyMiddleware(maxBody), hs.expense.UpdateCategory)
+	catalogue.DELETE("/expense-categories/:id", adminOnly, hs.expense.DeleteCategory)
+
+	// expenses (§9.8)
+	expenses := authed.Group("/expenses", requireStore)
+	expenses.GET("", hs.expense.List)
+	expenses.POST("", kasirOrAbove, maxBodyMiddleware(maxBody), hs.expense.Create)
+	expenses.GET("/:id", hs.expense.Get)
+	expenses.PATCH("/:id", adminOnly, maxBodyMiddleware(maxBody), hs.expense.Update)
+	expenses.DELETE("/:id", adminOnly, hs.expense.Delete)
 
 	// products: static routes must precede /:id
 	products := authed.Group("/products", requireStore)
@@ -355,8 +370,10 @@ func New(d Deps) *gin.Engine {
 	tableOrdersGroup.GET("/stream", kasirOrAbove, hs.tableOrder.StreamOrders)
 	tableOrdersGroup.PATCH("/:id/status", kasirOrAbove, maxBodyMiddleware(maxBody), hs.tableOrder.UpdateOrderStatus)
 
-	// sync (§9.11): terminal registration, listing & offline invoice blocks
+	// sync (§9.11): terminal registration, listing, status, delta changes & offline invoice blocks
 	syncGroup := authed.Group("/sync", requireStore)
+	syncGroup.GET("/status", kasirOrAbove, hs.sync.Status)
+	syncGroup.GET("/changes", kasirOrAbove, hs.sync.Changes)
 	syncGroup.POST("/devices/register", kasirOrAbove, maxBodyMiddleware(maxBody), hs.device.Register)
 	syncGroup.GET("/devices", adminOnly, hs.device.List)
 	syncGroup.POST("/devices/:deviceId/release-seat", adminOnly, hs.device.ReleaseSeat)
@@ -393,6 +410,7 @@ type handlerSet struct {
 	store        *handler.StoreHandler
 	user         *handler.UserHandler
 	catalogue    *handler.CatalogueHandler
+	expense      *handler.ExpenseHandler
 	product      *handler.ProductHandler
 	txn          *handler.TxnHandler
 	settings     *handler.SettingsHandler
@@ -401,6 +419,7 @@ type handlerSet struct {
 	admin        *handler.AdminHandler
 	report       *handler.ReportHandler
 	device       *handler.DeviceHandler
+	sync         *handler.SyncHandler
 	invoiceBlock *handler.InvoiceBlockHandler
 	tableOrder   *handler.TableOrderHandler
 }

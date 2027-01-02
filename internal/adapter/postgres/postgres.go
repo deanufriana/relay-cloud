@@ -56,6 +56,8 @@ func NewRepos(q db.Querier) repository.Repository {
 		Category:        &categoryRepo{q: queries},
 		Unit:            &unitRepo{q: queries},
 		ExpenseCategory: &expenseCategoryRepo{q: queries},
+		Expense:         &expenseRepo{q: queries},
+		Sync:            &syncRepo{q: queries},
 		Product:         &productRepo{q: queries},
 		Stock:           &stockRepo{q: queries},
 		Idempotency:     &idempotencyRepo{q: queries},

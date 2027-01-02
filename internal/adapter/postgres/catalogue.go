@@ -235,6 +235,17 @@ func (r *expenseCategoryRepo) Create(ctx context.Context, c domain.ExpenseCatego
 	return expenseCategoryFrom(row), nil
 }
 
+func (r *expenseCategoryRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error) {
+	row, err := r.q.GetExpenseCategory(ctx, dbgen.GetExpenseCategoryParams{
+		StoreID: toUUID(storeID),
+		ID:      toUUID(id),
+	})
+	if err != nil {
+		return domain.ExpenseCategory{}, toDBErr(err)
+	}
+	return expenseCategoryFrom(row), nil
+}
+
 func (r *expenseCategoryRepo) GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.ExpenseCategory, error) {
 	row, err := r.q.GetExpenseCategoryBySlug(ctx, dbgen.GetExpenseCategoryBySlugParams{
 		StoreID: toUUID(storeID),
@@ -258,6 +269,37 @@ func (r *expenseCategoryRepo) List(ctx context.Context, storeID uuid.UUID) ([]do
 	return out, nil
 }
 
+func (r *expenseCategoryRepo) Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.ExpenseCategory, error) {
+	row, err := r.q.UpdateExpenseCategory(ctx, dbgen.UpdateExpenseCategoryParams{
+		StoreID: toUUID(storeID),
+		ID:      toUUID(id),
+		Name:    name,
+	})
+	if err != nil {
+		return domain.ExpenseCategory{}, toDBErr(err)
+	}
+	return expenseCategoryFrom(row), nil
+}
+
+func (r *expenseCategoryRepo) SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error) {
+	row, err := r.q.SoftDeleteExpenseCategory(ctx, dbgen.SoftDeleteExpenseCategoryParams{
+		StoreID: toUUID(storeID),
+		ID:      toUUID(id),
+	})
+	if err != nil {
+		return domain.ExpenseCategory{}, toDBErr(err)
+	}
+	return expenseCategoryFrom(row), nil
+}
+
+func (r *expenseCategoryRepo) CountExpensesIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error) {
+	n, err := r.q.CountExpensesInCategory(ctx, dbgen.CountExpensesInCategoryParams{
+		StoreID:    toUUID(storeID),
+		CategoryID: toUUID(categoryID),
+	})
+	return n, toDBErr(err)
+}
+
 func expenseCategoryFrom(row dbgen.ExpenseCategory) domain.ExpenseCategory {
 	return domain.ExpenseCategory{
 		ID:        mustUUID(row.ID),
@@ -268,6 +310,7 @@ func expenseCategoryFrom(row dbgen.ExpenseCategory) domain.ExpenseCategory {
 		ServerSeq: row.ServerSeq,
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		UpdatedAt: row.UpdatedAt.Time.UTC(),
+		DeletedAt: tsPtr(row.DeletedAt),
 	}
 }
 

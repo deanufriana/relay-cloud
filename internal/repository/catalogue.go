@@ -35,8 +35,12 @@ type UnitRepo interface {
 // ExpenseCategoryRepo covers expense categories (§9.8).
 type ExpenseCategoryRepo interface {
 	Create(ctx context.Context, c domain.ExpenseCategory) (domain.ExpenseCategory, error)
+	Get(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error)
 	GetBySlug(ctx context.Context, storeID uuid.UUID, slug string) (domain.ExpenseCategory, error)
 	List(ctx context.Context, storeID uuid.UUID) ([]domain.ExpenseCategory, error)
+	Update(ctx context.Context, storeID, id uuid.UUID, name string) (domain.ExpenseCategory, error)
+	SoftDelete(ctx context.Context, storeID, id uuid.UUID) (domain.ExpenseCategory, error)
+	CountExpensesIn(ctx context.Context, storeID, categoryID uuid.UUID) (int64, error)
 }
 
 // ProductRepo has no stock setter by design: StockRepo.ApplyStockChange is the only writer (§5.5).

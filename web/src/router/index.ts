@@ -229,6 +229,17 @@ export const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: "expenses",
+        name: "app-expenses",
+        component: () => import("@/pages/app/ExpensesPage.vue"),
+        meta: {
+          title: "Pengeluaran",
+          requiresOwnerAuth: true,
+          minRole: "admin",
+          robots: "noindex, nofollow",
+        },
+      },
+      {
         path: "reports",
         name: "app-reports",
         component: () => import("@/pages/app/ReportsPage.vue"),

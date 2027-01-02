@@ -21,6 +21,8 @@ type Querier interface {
 	CountAdminStores(ctx context.Context, arg CountAdminStoresParams) (int64, error)
 	CountAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	CountCategories(ctx context.Context, arg CountCategoriesParams) (int64, error)
+	CountExpenses(ctx context.Context, arg CountExpensesParams) (int64, error)
+	CountExpensesInCategory(ctx context.Context, arg CountExpensesInCategoryParams) (int64, error)
 	CountIdempotencyKeys(ctx context.Context, arg CountIdempotencyKeysParams) (int64, error)
 	CountMembersByStore(ctx context.Context, arg CountMembersByStoreParams) (int64, error)
 	// §6.3: used to generate BRG-%03d when client omits code.
@@ -48,6 +50,7 @@ type Querier interface {
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
 	// Dining tables & QR ordering (online mode only).
 	CreateDiningTable(ctx context.Context, arg CreateDiningTableParams) (DiningTable, error)
+	CreateExpense(ctx context.Context, arg CreateExpenseParams) (Expense, error)
 	CreateExpenseCategory(ctx context.Context, arg CreateExpenseCategoryParams) (ExpenseCategory, error)
 	CreateExpenseCategorySeed(ctx context.Context, arg CreateExpenseCategorySeedParams) (ExpenseCategory, error)
 	// Insert is the concurrency guard; losers re-read the winner's row.
@@ -98,11 +101,18 @@ type Querier interface {
 	GetDeviceByName(ctx context.Context, arg GetDeviceByNameParams) (Device, error)
 	GetDiningTable(ctx context.Context, arg GetDiningTableParams) (DiningTable, error)
 	GetDiningTableByToken(ctx context.Context, qrToken string) (DiningTable, error)
+	GetExpense(ctx context.Context, arg GetExpenseParams) (Expense, error)
+	// Expenses and expense categories CRUD (§9.8, offset pagination §8.4).
+	GetExpenseCategory(ctx context.Context, arg GetExpenseCategoryParams) (ExpenseCategory, error)
 	GetExpenseCategoryBySlug(ctx context.Context, arg GetExpenseCategoryBySlugParams) (ExpenseCategory, error)
 	GetGlobalProductByBarcode(ctx context.Context, barcode string) (GetGlobalProductByBarcodeRow, error)
 	// Request-level idempotency (§8.5.1), separate from sync op_id (§8.5.2).
 	// IS NOT DISTINCT FROM matches NULL store_id rows for pre-tenant signup.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
+	// Delta sync feed (§7.4, §9.11).
+	// All change queries filter `server_seq > since` and withhold rows newer than the
+	// grace cutoff (`updated_at <= cutoff`) so uncommitted lower-seq writes cannot be skipped.
+	GetLatestStoreSeq(ctx context.Context, storeID pgtype.UUID) (int64, error)
 	GetLicenseKeyByHash(ctx context.Context, keyHash string) (LicenseKey, error)
 	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
 	GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UUID) (License, error)
@@ -151,6 +161,7 @@ type Querier interface {
 	ListDevices(ctx context.Context, storeID pgtype.UUID) ([]Device, error)
 	ListDiningTables(ctx context.Context, storeID pgtype.UUID) ([]DiningTable, error)
 	ListExpenseCategories(ctx context.Context, storeID pgtype.UUID) ([]ExpenseCategory, error)
+	ListExpenses(ctx context.Context, arg ListExpensesParams) ([]Expense, error)
 	// Excludes key_hash (BR-005).
 	ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error)
 	ListLowStockProducts(ctx context.Context, arg ListLowStockProductsParams) ([]ListLowStockProductsRow, error)
@@ -254,6 +265,9 @@ type Querier interface {
 	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
 	SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error)
 	SoftDeleteDiningTable(ctx context.Context, arg SoftDeleteDiningTableParams) (int64, error)
+	// Soft delete bumps server_seq so offline devices receive a tombstone (§7.4).
+	SoftDeleteExpense(ctx context.Context, arg SoftDeleteExpenseParams) (Expense, error)
+	SoftDeleteExpenseCategory(ctx context.Context, arg SoftDeleteExpenseCategoryParams) (ExpenseCategory, error)
 	// Soft delete keeps line-item snapshots intact for history (§6.3).
 	SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (Product, error)
 	SoftDeleteStore(ctx context.Context, id pgtype.UUID) error
@@ -262,6 +276,12 @@ type Querier interface {
 	SoftDeleteUser(ctx context.Context, id pgtype.UUID) error
 	// The invariant test in §11.5 compares this against products.stock for every product.
 	SumMovementDelta(ctx context.Context, arg SumMovementDeltaParams) (int64, error)
+	SyncCategories(ctx context.Context, arg SyncCategoriesParams) ([]Category, error)
+	SyncExpenseCategories(ctx context.Context, arg SyncExpenseCategoriesParams) ([]ExpenseCategory, error)
+	SyncExpenses(ctx context.Context, arg SyncExpensesParams) ([]Expense, error)
+	SyncProducts(ctx context.Context, arg SyncProductsParams) ([]Product, error)
+	SyncTransactions(ctx context.Context, arg SyncTransactionsParams) ([]Transaction, error)
+	SyncUnits(ctx context.Context, arg SyncUnitsParams) ([]Unit, error)
 	TouchDeviceSync(ctx context.Context, id pgtype.UUID) error
 	TouchLastLogin(ctx context.Context, id pgtype.UUID) error
 	TouchOfflineCredential(ctx context.Context, id pgtype.UUID) error
@@ -269,6 +289,8 @@ type Querier interface {
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateDevice(ctx context.Context, arg UpdateDeviceParams) (Device, error)
 	UpdateDiningTable(ctx context.Context, arg UpdateDiningTableParams) (DiningTable, error)
+	UpdateExpense(ctx context.Context, arg UpdateExpenseParams) (Expense, error)
+	UpdateExpenseCategory(ctx context.Context, arg UpdateExpenseCategoryParams) (ExpenseCategory, error)
 	// No stock param: stock moves only through the ledger (§5.5, §9.5).
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 	UpdateProductPricing(ctx context.Context, arg UpdateProductPricingParams) (Product, error)

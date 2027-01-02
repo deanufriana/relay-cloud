@@ -7,19 +7,19 @@ Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the Tunaique 
 - **Tunaique** is the product brand (Go module is `tunaique-cloud`; legacy DB name `senjapos` stays as-is unless explicitly asked; default `JWT_ISSUER` is `tunaique`).
 - **`tunaique-cloud`** is this monorepo (formerly `server`).
 - **`web/`** is the Vue 3 web portal & landing page (formerly `apps/web-portal`).
-- **`tunaique-pos`** is the separate Tauri + React 19 desktop cashier app (formerly `casier-app`).
+- **`tunaique-app`** is the separate Tauri + React 19 desktop cashier app (formerly `tunaique-pos` / `casier-app`).
 
 ## Read before you change anything
 
 | Read                                             | For                                                                                |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| [`README.md`](README.md)                         | The rules the code enforces, and all 21 documented PRD deviations                  |
+| [`README.md`](README.md)                         | The rules the code enforces, and all 22 documented PRD deviations                  |
 | [`docs/README.md`](docs/README.md)               | Index of every file in `docs/` with authority level and lifecycle status           |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §6  | Business rules — normative. Code comments cite `§N.M`, so match that when you edit |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §14 | Definition of Done, 15 items — the per-endpoint checklist                          |
 | [`docs/PRD-BACKEND.md`](docs/PRD-BACKEND.md) §15 | Decision log                                                                       |
 | [`docs/openapi.yaml`](docs/openapi.yaml)         | HTTP contract and schema specifications                                            |
-| [`.agents/rules/`](.agents/rules)                | Agent rules: code organization, clean architecture, ask-before-assuming, `web/`    |
+| [`.agents/rules/`](.agents/rules)                | Agent rules: Go 1.27 idioms, code organization, clean architecture, `web/` & UI    |
 
 **The PRD wins over your intuition, and the code wins over the PRD where a deviation is registered in the README table.** Don't "fix" a deviation without adding a row and a reason.
 
@@ -28,24 +28,28 @@ Go 1.27 + PostgreSQL POS backend (`cmd/`, `internal/`, `db/`) plus the Tunaique 
 Coding agents must review and strictly follow the workspace rules:
 
 - [`.agents/rules/code-organization.md`](.agents/rules/code-organization.md): Hexagonal architecture, layer boundaries ([`internal/architecture/layering_test.go`](internal/architecture/layering_test.go)), package layout, single composition root ([`internal/app/app.go`](internal/app/app.go)), and testing conventions.
+- [`.agents/rules/go.md`](.agents/rules/go.md): Go 1.27 idioms (`encoding/json/v2`, stdlib `"uuid"`, `errors.AsType[T]`, `os.OpenRoot`, `new(v)`, `wg.Go`, `t.Context()`, `testing/synctest`), `log/slog`, and anti-over-engineering guardrails.
 - [`.agents/rules/no-backward-compatibility.md`](.agents/rules/no-backward-compatibility.md): No compatibility shims or legacy aliases, strict RFC 7807 `problem+json` contracts, single writers for stock/money, and clean deprecation cleanup.
 - [`.agents/rules/ask-before-assuming.md`](.agents/rules/ask-before-assuming.md): Guidance for when to stop and ask vs when to proceed, PRD deviations, financial invariant handling, and verification checklist.
 - [`.agents/rules/web-frontend.md`](.agents/rules/web-frontend.md): Vue 3 + Vite+ (`vp`) + `shadcn-vue` conventions, API contract rules, and verification checklist for `web/`.
+- [`.agents/rules/frontend-ui.md`](.agents/rules/frontend-ui.md): Component composition, required data view states (loading/error/empty/success), WCAG 2.2 AA accessibility, and `useId()` form patterns for `web/`.
 
 ---
 
 ## Commands
 
 ```sh
+make setup              # one-time setup: tools, hooks, web-install, .env, go mod download
 make test               # unit only, no DB — run this first, it's fast (<2s)
 make test-integration   # real postgres via testcontainers, ~20m
 make lint               # go vet + golangci-lint (fails if the linter is missing)
 make verify             # verify-sqlc + lint + test-all (run make web-check separately for web/)
 make cover              # combined coverage, generated sqlc code excluded
-make tools              # install the pinned golangci-lint
+make tools              # install pinned golangci-lint and sqlc
 make generate           # regenerate dbgen after editing db/queries/*.sql
 make verify-sqlc        # CI's staleness check
 make run                # start API server locally
+make web-install        # install web/ dependencies via Vite+ (vp)
 make web-dev            # start Tunaique web dev server (proxies /api to :8080)
 make web-mock           # start Tunaique web dev server in mock mode (no DB needed)
 make web-check          # web lint/format, vue-tsc type-check, and unit tests
@@ -59,8 +63,8 @@ pointing at a throwaway database. `make verify` is the one to run before a push.
 
 ```sh
 go test ./internal/pkg/money/...                            # test money arithmetic & rounding
-go test -run TestLayeringImports ./internal/architecture/    # test architecture layer boundaries
-go test -run TestTenantRepositoryScope ./internal/repository/ # test repo tenant reflection
+go test ./internal/architecture/...                         # test layering imports + OpenAPI route parity
+go test ./internal/repository/...                           # test repo tenant scope reflection & signatures
 go test ./internal/usecase/... -short                       # test usecases without DB
 ```
 
@@ -91,11 +95,11 @@ These fail CI or corrupt money. They are not style preferences.
 
 5. **The layering rule is enforced by [`internal/architecture/layering_test.go`](internal/architecture/layering_test.go).** No `*gin.Context`
    and no `net/http` or `pgx` type may reach a usecase; `domain`/`usecase`/`repository` may not
-   import `internal/adapter` at all. `make test` runs it, and it fails on both a bad import and a
-   `deny` that no longer matches the code. If you add a layer, add its rule there — a lint
-   exclusion will not cover you, because there is deliberately no `depguard` in `.golangci.yml`
-   (its rules were tried and never fired on the pinned golangci-lint, so this test is the real
-   guard).
+   import `internal/adapter` at all, and `internal/adapter/http` may not import `pgx` or
+   `internal/adapter/postgres`. `make test` runs it. If you add a layer, add its rule there —
+   a lint exclusion will not cover you, because there is deliberately no `depguard` in
+   `.golangci.yml` (its rules were tried and never fired on the pinned golangci-lint, so this
+   test is the real guard).
 
 6. **An audit-log failure must not roll back an operation that already took money.** Callers
    deliberately discard it (`_ = audit(...)`) — see `usecase/auth.go`, `usecase/stock.go`.
@@ -115,15 +119,17 @@ These fail CI or corrupt money. They are not style preferences.
    `(store_id, key, endpoint)` — see deviation #15. A _failed_ operation is not recorded, so
    the client may retry the same key with the same body.
 
-10. **Route order is load-bearing.** In [`internal/adapter/http/router.go`](internal/adapter/http/router.go):
-    `/products/export` before `/products/:id`; `/transactions/checkout` and `/transactions/export` before `/:id`.
-    Gin matches in registration order. `router.go` comments each one.
+10. **Route order is load-bearing.** In [`internal/adapter/http/router.go`](internal/adapter/http/router.go),
+    always register static paths before parameterized ones (e.g., `/products/lookup`, `/low-stock`,
+    `/export`, `/import-template`, `/import` before `/products/:id`; `/transactions/checkout` and
+    `/export` before `/:id`; `/table-orders/stream` before `/:id/status`). Gin matches in
+    registration order.
 
 ---
 
 ## Load-bearing invariants
 
-Each has a test that fails when broken. Full list in [`README.md:99`](README.md#L99).
+Each has a test that fails when broken. Full list in [`README.md#rules-the-code-enforces`](README.md#rules-the-code-enforces).
 
 - `total == subtotal - discount_amount + tax_amount - rounding_discount` — asserted over ~1,800
   combinations **and** enforced as a SQL `CHECK` (`transactions_money_identity`).
@@ -179,11 +185,13 @@ PRD §14 is the contract; the mechanical path is:
 
 ## Environment
 
-Run `make hooks` once after cloning. It sets `core.hooksPath` to `.githooks`, whose
-`pre-commit` runs gofmt, `go vet`, `go test -short` and golangci-lint — ~2s, and the same
-checks CI runs. `core.hooksPath` is per-clone git config and cannot be committed, which is why
-it needs one command rather than arriving with the repo. Bypass with `git commit --no-verify`;
-the hook never rewrites your files, so a rejection leaves your edits intact.
+Run `make setup` (or `make hooks`) once after cloning. `make hooks` sets `core.hooksPath` to
+`.githooks`, whose `pre-commit` runs `make fmt` (re-staging formatted Go files that were already
+staged), `go vet`, `go test -short`, an integration test compile check, `make verify-sqlc`
+(when `db/` or `sqlc.yaml` is staged), `golangci-lint`, and `web/` checks (`vp check --fix`,
+`type-check`, `vp test --run`) when `web/` files are staged. `core.hooksPath` is per-clone git
+config and cannot be committed, which is why it needs one command rather than arriving with the
+repo. Bypass with `git commit --no-verify`.
 
 **A missing golangci-lint is now a hard failure, in the hook and in `make lint`.** Both used to
 print a note and carry on, which is how the CI lint job stayed red through an entire feature
@@ -200,7 +208,8 @@ fresh clone with no `.env`. All four are `envRequired` and validated (JWT ≥ 32
 `BCRYPT_COST` 10–15, `ACCESS_TOKEN_TTL` ≥ 12h so an offline shift survives).
 
 Toolchain: Go 1.27+, `sqlc`, and `golangci-lint` (installed in `$(go env GOPATH)/bin` via
-`make tools`). Configure local Postgres credentials in `.env`.
+`make tools`), plus Node `>=24` and Vite+ (`vp`) for `web/`. Configure local Postgres credentials
+in `.env`.
 
 ---
 
@@ -226,6 +235,6 @@ not config — §6.5's 90 days silently capped offline duration.
 QRIS is _not_ dead code and must not be deleted again: it is modelled as
 `money.PaymentMethod`, and the static-QR behaviour lives in the checkout pipeline.
 
-Schema table `expenses` has no queries yet (**phase-4 work, not bloat** — leave it alone).
-`cash_sessions` is intentionally unused (dropped from scope; kept in `0001_init.up.sql` for
-migration history). `invoice_counters` and `number_blocks` now have queries.
+`expenses`, `customers`, `invoice_counters`, `number_blocks`, `billing`, and `table_orders` are
+all active and queried (not unused stubs). `cash_sessions` was removed during the migration
+squash and is out of scope.

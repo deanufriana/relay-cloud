@@ -161,6 +161,19 @@ const navLinks = computed(() => [
             <p class="text-sm text-muted-foreground max-w-xs">
               {{ brand.tagline }}
             </p>
+            <a
+              href="https://produk.co/tunaique?ref=badge"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-block"
+            >
+              <img
+                src="https://produk.co/badge/tunaique.svg?theme=auto"
+                alt="Tunaique on Produk.co"
+                width="220"
+                height="54"
+              />
+            </a>
           </div>
 
           <div class="space-y-3">

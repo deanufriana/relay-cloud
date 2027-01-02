@@ -14,6 +14,7 @@ type Category struct {
 	ServerSeq int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 type Unit struct {
@@ -23,6 +24,7 @@ type Unit struct {
 	ServerSeq int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 type ExpenseCategory struct {
@@ -34,6 +36,7 @@ type ExpenseCategory struct {
 	ServerSeq int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 type CategoryFilter struct {

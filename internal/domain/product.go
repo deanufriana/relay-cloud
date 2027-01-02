@@ -28,6 +28,7 @@ type Product struct {
 	ServerSeq   int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 
 	// List responses only (computed in SQL).
 	IsLowStock   bool

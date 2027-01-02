@@ -284,6 +284,7 @@ func categoryFrom(r dbgenCategory) domain.Category {
 		ServerSeq: r.ServerSeq,
 		CreatedAt: r.CreatedAt.Time.UTC(),
 		UpdatedAt: r.UpdatedAt.Time.UTC(),
+		DeletedAt: tsPtr(r.DeletedAt),
 	}
 }
 
@@ -295,6 +296,7 @@ func unitFrom(r dbgenUnit) domain.Unit {
 		ServerSeq: r.ServerSeq,
 		CreatedAt: r.CreatedAt.Time.UTC(),
 		UpdatedAt: r.UpdatedAt.Time.UTC(),
+		DeletedAt: tsPtr(r.DeletedAt),
 	}
 }
 

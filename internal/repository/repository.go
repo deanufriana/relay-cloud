@@ -23,6 +23,8 @@ type Repository struct {
 	Category        CategoryRepo
 	Unit            UnitRepo
 	ExpenseCategory ExpenseCategoryRepo
+	Expense         ExpenseRepo
+	Sync            SyncRepo
 	Product         ProductRepo
 	Stock           StockRepo
 	Idempotency     IdempotencyRepo

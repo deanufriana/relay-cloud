@@ -83,6 +83,7 @@ export const commonId = {
     },
     items: {
       transactions: "Transaksi",
+      expenses: "Pengeluaran",
       overview: "Ringkasan",
       products: "Produk",
       tables: "Meja",
@@ -262,6 +263,7 @@ export const commonEn: typeof commonId = {
     },
     items: {
       transactions: "Transactions",
+      expenses: "Expenses",
       overview: "Overview",
       products: "Products",
       tables: "Tables",

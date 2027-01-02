@@ -20,19 +20,23 @@ type CategoryResponse struct {
 	Slug      string    `json:"slug"`
 	IsActive  bool      `json:"isActive"`
 	ServerSeq int64     `json:"serverSeq"`
+	DeletedAt *string   `json:"deletedAt,omitempty"`
 }
 
 type UnitResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	ServerSeq int64     `json:"serverSeq"`
+	DeletedAt *string   `json:"deletedAt,omitempty"`
 }
 
 type ExpenseCategoryResponse struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Slug     string    `json:"slug"`
-	IsActive bool      `json:"isActive"`
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	IsActive  bool      `json:"isActive"`
+	ServerSeq int64     `json:"serverSeq"`
+	DeletedAt *string   `json:"deletedAt,omitempty"`
 }
 
 // ProductRequest rejects Stock on create/update; use OpeningStock or stock-adjust (§5.5, §9.5).
@@ -87,6 +91,7 @@ type ProductResponse struct {
 	Description  string     `json:"description"`
 	CreatedAt    string     `json:"createdAt"`
 	UpdatedAt    string     `json:"updatedAt"`
+	DeletedAt    *string    `json:"deletedAt,omitempty"`
 }
 
 type StockAdjustRequest struct {
@@ -117,15 +122,23 @@ func CategoryFrom(c domain.Category) CategoryResponse {
 	return CategoryResponse{
 		ID: c.ID, Name: c.Name, Slug: c.Slug,
 		IsActive: c.IsActive, ServerSeq: c.ServerSeq,
+		DeletedAt: formatTimePtr(c.DeletedAt),
 	}
 }
 
 func UnitFrom(u domain.Unit) UnitResponse {
-	return UnitResponse{ID: u.ID, Name: u.Name, ServerSeq: u.ServerSeq}
+	return UnitResponse{
+		ID: u.ID, Name: u.Name, ServerSeq: u.ServerSeq,
+		DeletedAt: formatTimePtr(u.DeletedAt),
+	}
 }
 
 func ExpenseCategoryFrom(c domain.ExpenseCategory) ExpenseCategoryResponse {
-	return ExpenseCategoryResponse{ID: c.ID, Name: c.Name, Slug: c.Slug, IsActive: c.IsActive}
+	return ExpenseCategoryResponse{
+		ID: c.ID, Name: c.Name, Slug: c.Slug,
+		IsActive: c.IsActive, ServerSeq: c.ServerSeq,
+		DeletedAt: formatTimePtr(c.DeletedAt),
+	}
 }
 
 func ProductFrom(p domain.Product) ProductResponse {
@@ -148,6 +161,7 @@ func ProductFrom(p domain.Product) ProductResponse {
 		Description:  p.Description,
 		CreatedAt:    p.CreatedAt.Format(rfc3339),
 		UpdatedAt:    p.UpdatedAt.Format(rfc3339),
+		DeletedAt:    formatTimePtr(p.DeletedAt),
 	}
 }
 

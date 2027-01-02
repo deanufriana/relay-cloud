@@ -15,6 +15,7 @@ import {
   Settings,
   Store,
   Users,
+  Wallet,
   X,
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -28,10 +29,12 @@ import StoreSwitcher from "@/components/ui/StoreSwitcher.vue";
 import ThemeToggle from "@/components/ui/ThemeToggle.vue";
 import { ApiError } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
-import type { LicenseStatusDTO, Role } from "@/lib/types";
+import { useSwrCacheStore } from "@/stores/swrCache";
+import type { LicenseStatusDTO, Role, SettingsView } from "@/lib/types";
 
 const { t } = useI18n();
 const auth = useAuthStore();
+const cache = useSwrCacheStore();
 const router = useRouter();
 const route = useRoute();
 
@@ -40,6 +43,7 @@ const periodDays = ref<1 | 7 | 30>(7);
 provide("ownerPeriodDays", periodDays);
 
 const licenseSummary = ref<LicenseStatusDTO | null>(null);
+const tableOrderingEnabled = ref(false);
 
 async function loadLicenseSummary() {
   if (!auth.activeStoreId || auth.needsStoreSetup) {
@@ -53,12 +57,36 @@ async function loadLicenseSummary() {
   }
 }
 
+async function loadTableOrderingStatus() {
+  if (!auth.activeStoreId || auth.activeStoreId === "all" || auth.needsStoreSetup) {
+    tableOrderingEnabled.value = false;
+    return;
+  }
+  const cacheKey = `settings:${auth.activeStoreId}`;
+  const cached = cache.get<SettingsView>(cacheKey);
+  if (cached) {
+    tableOrderingEnabled.value = cached.tableOrdering?.enabled === true;
+    return;
+  }
+  try {
+    const settings = await auth.api<SettingsView>("/settings");
+    cache.set(cacheKey, settings);
+    tableOrderingEnabled.value = settings.tableOrdering?.enabled === true;
+  } catch {
+    tableOrderingEnabled.value = false;
+  }
+}
+
 provide("refreshOwnerLicense", loadLicenseSummary);
+provide("setOwnerTableOrderingEnabled", (enabled: boolean) => {
+  tableOrderingEnabled.value = enabled;
+});
 
 watch(
   () => [auth.activeStoreId, auth.needsStoreSetup] as const,
   () => {
     void loadLicenseSummary();
+    void loadTableOrderingStatus();
   },
   { immediate: true },
 );
@@ -192,6 +220,12 @@ const navGroups = computed<NavGroup[]>(() => [
         minRole: "admin",
       },
       {
+        label: t("common.ownerNav.items.expenses"),
+        to: "/app/expenses",
+        icon: Wallet,
+        minRole: "admin",
+      },
+      {
         label: t("common.ownerNav.items.reports"),
         to: "/app/reports",
         icon: BarChart3,
@@ -208,12 +242,16 @@ const navGroups = computed<NavGroup[]>(() => [
         icon: Package,
         minRole: "admin",
       },
-      {
-        label: t("common.ownerNav.items.tables"),
-        to: "/app/tables",
-        icon: QrCode,
-        minRole: "admin",
-      },
+      ...(tableOrderingEnabled.value
+        ? [
+            {
+              label: t("common.ownerNav.items.tables"),
+              to: "/app/tables",
+              icon: QrCode,
+              minRole: "admin" as Role,
+            },
+          ]
+        : []),
     ],
   },
   {

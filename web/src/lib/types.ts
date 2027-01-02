@@ -463,6 +463,31 @@ export interface LicenseKeyDTO {
   createdAt?: string;
 }
 
+export type ExpensePaidFrom = "cash" | "qris" | "transfer" | "external";
+
+export interface ExpenseCategoryDTO {
+  id: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
+}
+
+export interface ExpenseDTO {
+  id: string;
+  categoryId?: string | null;
+  categoryName: string;
+  description: string;
+  amount: number;
+  spentOn: string;
+  paidFrom: ExpensePaidFrom;
+  receiptImageUrl?: string;
+  createdBy?: string | null;
+  createdByName?: string;
+  serverSeq?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface UpdateManifest {
   version: string;
   notes?: string;
