@@ -109,7 +109,7 @@ func New(d Deps) *gin.Engine {
 		license:      handler.NewLicenseHandler(d.License),
 		billing:      handler.NewBillingHandler(d.Billing, d.Idem),
 		admin:        handler.NewAdminHandler(d.Admin, d.Idem, d.Config.Limits.MaxPerPage),
-		report:       handler.NewReportHandler(d.Report, d.Config.Limits.MaxPerPage, d.MediaURLFor),
+		report:       handler.NewReportHandler(d.Report, d.MediaURLFor),
 		device:       handler.NewDeviceHandler(d.Device),
 		invoiceBlock: handler.NewInvoiceBlockHandler(d.InvoiceBlock),
 		tableOrder:   handler.NewTableOrderHandler(d.TableOrder, d.MediaURLFor),
@@ -228,6 +228,7 @@ func New(d Deps) *gin.Engine {
 	stores.POST("/:id/invoice-format/preview", requireStore, adminOnly,
 		maxBodyMiddleware(maxBody), hs.store.PreviewInvoiceFormat)
 	stores.POST("/:id/supervisor-auth", requireStore,
+		middleware.RateLimit(loginLimiter, middleware.UserKey),
 		maxBodyMiddleware(maxBody), hs.store.SupervisorAuth)
 
 	// Super-admin only at the router layer (also checked in the usecase).
@@ -268,7 +269,7 @@ func New(d Deps) *gin.Engine {
 
 	products.GET("/export", hs.product.Export)
 	products.GET("/import-template", hs.product.ImportTemplate)
-	products.POST("/import", adminOnly, hs.product.Import)
+	products.POST("/import", adminOnly, maxBodyMiddleware(d.Config.Limits.MaxExcelBytes+(1<<20)), hs.product.Import)
 	products.GET("/:id", hs.product.Get)
 	products.PATCH("/:id", kasirOrAbove, maxBodyMiddleware(maxBody), hs.product.Update)
 	products.PATCH("/:id/pricing", adminOnly, maxBodyMiddleware(maxBody), hs.product.UpdatePricing)
@@ -435,12 +436,17 @@ func Server(ctx context.Context, addr string, handler http.Handler, shutdownTime
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+	errCh := make(chan error, 1)
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			panic(err)
+			errCh <- err
 		}
 	}()
-	<-ctx.Done()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()

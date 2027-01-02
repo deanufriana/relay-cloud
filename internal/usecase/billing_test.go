@@ -91,7 +91,7 @@ func (f *fakeBillingRepo) GetByCodeForUpdate(_ context.Context, orderCode string
 
 func (f *fakeBillingRepo) MarkPaid(_ context.Context, orderCode, providerRef, paymentType string, paidAt time.Time) (domain.BillingOrder, error) {
 	o, ok := f.orders[orderCode]
-	if !ok || o.Status == domain.BillingStatusPaid {
+	if !ok || o.Status == domain.BillingStatusPaid || o.Status == domain.BillingStatusRefunded {
 		return domain.BillingOrder{}, domain.ErrNotFound
 	}
 	o.Status = domain.BillingStatusPaid
@@ -899,5 +899,57 @@ func TestBillingCheckoutAllBranchesFlow(t *testing.T) {
 	}
 	if licP := lRepo.byStore[storePerpetual]; licP.ExpiresAt != nil || licP.DeviceSeats != 5 {
 		t.Fatalf("perpetual branch should remain perpetual: %+v", licP)
+	}
+}
+
+func TestHandleMidtransWebhookRefundedTerminalAndLateSettlement(t *testing.T) {
+	const serverKey = "SB-Mid-server-secret"
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	storeID := uuid.New()
+	refundedCode := "TNQ-20261230-REFUND01"
+	expiredCode := "TNQ-20261230-EXPIRE01"
+
+	billingRepo := &fakeBillingRepo{orders: map[string]domain.BillingOrder{
+		refundedCode: {
+			ID: uuid.New(), OrderCode: refundedCode, StoreID: storeID, CreatedByUserID: uuid.New(),
+			PlanCode: domain.BillingPlanStarter, Cycle: domain.BillingCycleMonthly,
+			Months: 1, DeviceSeats: 2, AmountIDR: 99_000, Status: domain.BillingStatusRefunded,
+		},
+		expiredCode: {
+			ID: uuid.New(), OrderCode: expiredCode, StoreID: storeID, CreatedByUserID: uuid.New(),
+			PlanCode: domain.BillingPlanStarter, Cycle: domain.BillingCycleMonthly,
+			Months: 1, DeviceSeats: 2, AmountIDR: 99_000, Status: domain.BillingStatusExpired,
+		},
+	}}
+	licRepo := &fakeLicenseRepo{lic: &domain.License{
+		StoreID: storeID, Plan: domain.PlanStandard, Mode: domain.ModeOnline, DeviceSeats: 2,
+	}}
+	repos := repository.Repository{Billing: billingRepo, License: licRepo, Audit: &fakeBillingAuditRepo{}}
+	svc := NewBillingService(repos, fakeBillingTxManager{repos: repos}, fakeSnap{enabled: true}, serverKey, "client", false, domain.DefaultBillingPricing(), func() time.Time { return now })
+
+	// Replayed settlement on a refunded order must not re-grant a license or flip status back to paid.
+	if err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
+		OrderID: refundedCode, StatusCode: "200", GrossAmount: "99000.00",
+		SignatureKey:  signMidtrans(refundedCode, "200", "99000.00", serverKey),
+		TransactionID: "tx-ref", TransactionStatus: "settlement",
+	}); err != nil {
+		t.Fatalf("refunded webhook: %v", err)
+	}
+	if billingRepo.orders[refundedCode].Status != domain.BillingStatusRefunded || licRepo.renewCnt != 0 {
+		t.Fatalf("refunded order must stay terminal: status=%s renewCnt=%d",
+			billingRepo.orders[refundedCode].Status, licRepo.renewCnt)
+	}
+
+	// Late settlement on an expired order must still mark paid and grant the license.
+	if err := svc.HandleMidtransWebhook(t.Context(), MidtransWebhookInput{
+		OrderID: expiredCode, StatusCode: "200", GrossAmount: "99000.00",
+		SignatureKey:  signMidtrans(expiredCode, "200", "99000.00", serverKey),
+		TransactionID: "tx-exp", TransactionStatus: "settlement",
+	}); err != nil {
+		t.Fatalf("late settlement webhook: %v", err)
+	}
+	if billingRepo.orders[expiredCode].Status != domain.BillingStatusPaid || licRepo.renewCnt != 1 {
+		t.Fatalf("expired order should settle: status=%s renewCnt=%d",
+			billingRepo.orders[expiredCode].Status, licRepo.renewCnt)
 	}
 }

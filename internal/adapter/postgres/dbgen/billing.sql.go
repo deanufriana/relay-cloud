@@ -259,7 +259,7 @@ SET status = 'paid',
     payment_type = $2,
     paid_at = $3,
     updated_at = now()
-WHERE order_code = $4 AND status <> 'paid'
+WHERE order_code = $4 AND status NOT IN ('paid', 'refunded')
 RETURNING id, order_code, store_id, created_by_user_id, plan_code, cycle, months, device_seats, amount_idr, status, provider, provider_ref, payment_type, snap_token, payment_url, paid_at, created_at, updated_at, new_store_name, new_store_timezone, created_store_id, is_seat_addon
 `
 

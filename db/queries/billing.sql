@@ -34,7 +34,7 @@ SET status = 'paid',
     payment_type = sqlc.arg('payment_type'),
     paid_at = sqlc.arg('paid_at'),
     updated_at = now()
-WHERE order_code = sqlc.arg('order_code') AND status <> 'paid'
+WHERE order_code = sqlc.arg('order_code') AND status NOT IN ('paid', 'refunded')
 RETURNING *;
 
 -- name: UpdateBillingOrderStatus :one

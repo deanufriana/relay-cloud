@@ -489,6 +489,11 @@ func (s *billingService) applyMidtransStatus(ctx context.Context, in MidtransWeb
 				domain.FieldError{Field: "gross_amount", Message: "does not match order total"})
 		}
 
+		// Refunded is terminal so a replayed settlement webhook cannot re-grant a license.
+		if order.Status == domain.BillingStatusRefunded {
+			result = order
+			return nil
+		}
 		// Allow paid -> refunded transitions; keep paid -> paid and other retries idempotent.
 		if order.Status == domain.BillingStatusPaid && targetStatus != domain.BillingStatusRefunded {
 			result = order

@@ -112,51 +112,75 @@ func (q *Queries) CreateTableOrder(ctx context.Context, arg CreateTableOrderPara
 	return i, err
 }
 
-const createTableOrderItem = `-- name: CreateTableOrderItem :one
+const createTableOrderItemsBatch = `-- name: CreateTableOrderItemsBatch :many
 INSERT INTO table_order_items (
   id, store_id, order_id, product_id, product_code, product_name, price, qty, note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+)
+SELECT
+  a_id.val, a_store.val, a_order.val, a_prod.val, a_code.val, a_name.val, a_price.val, a_qty.val, a_note.val
+FROM unnest($1::uuid[])          WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest($2::uuid[])    WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest($3::uuid[])    WITH ORDINALITY AS a_order(val, ord) USING (ord)
+JOIN unnest($4::uuid[])  WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest($5::text[]) WITH ORDINALITY AS a_code(val, ord) USING (ord)
+JOIN unnest($6::text[]) WITH ORDINALITY AS a_name(val, ord) USING (ord)
+JOIN unnest($7::bigint[])     WITH ORDINALITY AS a_price(val, ord) USING (ord)
+JOIN unnest($8::integer[])      WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest($9::text[])        WITH ORDINALITY AS a_note(val, ord)  USING (ord)
 RETURNING id, store_id, order_id, product_id, product_code, product_name, price, qty, note, created_at
 `
 
-type CreateTableOrderItemParams struct {
-	ID          pgtype.UUID
-	StoreID     pgtype.UUID
-	OrderID     pgtype.UUID
-	ProductID   pgtype.UUID
-	ProductCode string
-	ProductName string
-	Price       int64
-	Qty         int32
-	Note        string
+type CreateTableOrderItemsBatchParams struct {
+	Ids          []pgtype.UUID
+	StoreIds     []pgtype.UUID
+	OrderIds     []pgtype.UUID
+	ProductIds   []pgtype.UUID
+	ProductCodes []string
+	ProductNames []string
+	Prices       []int64
+	Qtys         []int32
+	Notes        []string
 }
 
-func (q *Queries) CreateTableOrderItem(ctx context.Context, arg CreateTableOrderItemParams) (TableOrderItem, error) {
-	row := q.db.QueryRow(ctx, createTableOrderItem,
-		arg.ID,
-		arg.StoreID,
-		arg.OrderID,
-		arg.ProductID,
-		arg.ProductCode,
-		arg.ProductName,
-		arg.Price,
-		arg.Qty,
-		arg.Note,
+func (q *Queries) CreateTableOrderItemsBatch(ctx context.Context, arg CreateTableOrderItemsBatchParams) ([]TableOrderItem, error) {
+	rows, err := q.db.Query(ctx, createTableOrderItemsBatch,
+		arg.Ids,
+		arg.StoreIds,
+		arg.OrderIds,
+		arg.ProductIds,
+		arg.ProductCodes,
+		arg.ProductNames,
+		arg.Prices,
+		arg.Qtys,
+		arg.Notes,
 	)
-	var i TableOrderItem
-	err := row.Scan(
-		&i.ID,
-		&i.StoreID,
-		&i.OrderID,
-		&i.ProductID,
-		&i.ProductCode,
-		&i.ProductName,
-		&i.Price,
-		&i.Qty,
-		&i.Note,
-		&i.CreatedAt,
-	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TableOrderItem{}
+	for rows.Next() {
+		var i TableOrderItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.StoreID,
+			&i.OrderID,
+			&i.ProductID,
+			&i.ProductCode,
+			&i.ProductName,
+			&i.Price,
+			&i.Qty,
+			&i.Note,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDiningTable = `-- name: GetDiningTable :one
@@ -503,14 +527,16 @@ SET
   transaction_id = COALESCE($4, transaction_id),
   updated_at     = now()
 WHERE store_id = $1 AND id = $2
+  AND status = $5
 RETURNING id, store_id, table_id, order_no, status, customer_name, note, subtotal, transaction_id, created_at, updated_at
 `
 
 type UpdateTableOrderStatusParams struct {
-	StoreID       pgtype.UUID
-	ID            pgtype.UUID
-	Status        string
-	TransactionID pgtype.UUID
+	StoreID        pgtype.UUID
+	ID             pgtype.UUID
+	Status         string
+	TransactionID  pgtype.UUID
+	ExpectedStatus string
 }
 
 func (q *Queries) UpdateTableOrderStatus(ctx context.Context, arg UpdateTableOrderStatusParams) (TableOrder, error) {
@@ -519,6 +545,7 @@ func (q *Queries) UpdateTableOrderStatus(ctx context.Context, arg UpdateTableOrd
 		arg.ID,
 		arg.Status,
 		arg.TransactionID,
+		arg.ExpectedStatus,
 	)
 	var i TableOrder
 	err := row.Scan(

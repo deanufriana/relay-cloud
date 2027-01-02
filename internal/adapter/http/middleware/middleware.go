@@ -221,6 +221,13 @@ func StoreResolver(member MemberLookup) gin.HandlerFunc {
 			httpx.Fail(c, domain.ErrStoreAccessDenied)
 			return
 		}
+		// Authenticate already verified active membership and refreshed actor.Role for the token's store.
+		if target == actor.StoreID && actor.Role.Valid() && !actor.IsSuperAdmin {
+			c.Request = c.Request.WithContext(logger.With(c.Request.Context(),
+				slog.String("storeId", target.String())))
+			c.Next()
+			return
+		}
 		role, err := member.ActiveMembership(c.Request.Context(), target, actor.UserID)
 		if err != nil {
 			httpx.Fail(c, domain.ErrStoreAccessDenied)

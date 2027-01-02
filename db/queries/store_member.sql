@@ -25,6 +25,10 @@ JOIN stores s ON s.id = m.store_id AND s.deleted_at IS NULL AND s.is_active
 WHERE m.user_id = $1 AND m.deleted_at IS NULL
 ORDER BY s.name;
 
+-- name: ListMemberStoreIDsByUser :many
+SELECT store_id FROM store_members
+WHERE user_id = $1 AND deleted_at IS NULL;
+
 -- name: ListMembersByStore :many
 SELECT u.id AS user_id, u.username, u.email, u.full_name, u.phone, u.avatar_url,
   u.status AS user_status, u.last_login_at, u.created_at,

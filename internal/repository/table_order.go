@@ -30,6 +30,6 @@ type TableOrderRepo interface {
 	// GetPublic is intentionally global: customer status polling uses the unguessable order UUID.
 	GetPublic(ctx context.Context, id uuid.UUID) (domain.TableOrder, error)
 	List(ctx context.Context, storeID uuid.UUID, statuses []string, limit int) ([]domain.TableOrder, error)
-	UpdateStatus(ctx context.Context, storeID, id uuid.UUID, status string, transactionID *uuid.UUID) (domain.TableOrder, error)
+	UpdateStatus(ctx context.Context, storeID, id uuid.UUID, expectedStatus, status string, transactionID *uuid.UUID) (domain.TableOrder, error)
 	CountSince(ctx context.Context, storeID uuid.UUID, since time.Time) (int64, error)
 }

@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"strings"
 	"time"
 	"uuid"
 
@@ -151,7 +152,7 @@ func PublicMenuFrom(v usecase.PublicMenuView, mediaURLFor func(string) string) P
 			continue
 		}
 		img := p.ImageURL
-		if img != "" && mediaURLFor != nil {
+		if img != "" && mediaURLFor != nil && IsStoredMediaKey(img) {
 			img = mediaURLFor(img)
 		}
 		prods = append(prods, PublicMenuProduct{
@@ -173,4 +174,11 @@ func PublicMenuFrom(v usecase.PublicMenuView, mediaURLFor func(string) string) P
 		Categories: cats,
 		Products:   prods,
 	}
+}
+
+// IsStoredMediaKey reports whether raw is a relative object-storage key rather than a URL,
+// data URI, or rooted path.
+func IsStoredMediaKey(raw string) bool {
+	return !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") &&
+		!strings.HasPrefix(raw, "data:") && !strings.HasPrefix(raw, "/")
 }

@@ -40,6 +40,7 @@ var storeScopeDecl = map[string]struct {
 	"MemberRepo.Get":                    {scopeParam, 1, "params are (storeID, userID)"},
 	"MemberRepo.GetActive":              {scopeParam, 1, "params are (storeID, userID)"},
 	"MemberRepo.ListByUser":             {scopeNone, 0, "returns only stores the user belongs to"},
+	"MemberRepo.ListStoreIDsByUser":     {scopeNone, 0, "returns only store IDs the user belongs to"},
 	"MemberRepo.ListByStore":            {scopeParam, 1, "parameter is the store id"},
 	"MemberRepo.Update":                 {scopeParam, 1, "params are (storeID, userID)"},
 	"MemberRepo.SoftDelete":             {scopeParam, 1, "params are (storeID, userID)"},
@@ -99,6 +100,7 @@ var storeScopeDecl = map[string]struct {
 
 	"ProductRepo.Create":             {scopeEntity, 1, "domain.Product carries its own StoreID"},
 	"ProductRepo.Get":                {scopeParam, 1, "params are (storeID, id)"},
+	"ProductRepo.GetByIDs":           {scopeParam, 1, "params are (storeID, ids)"},
 	"ProductRepo.GetByCode":          {scopeParam, 1, "parameter is the store id"},
 	"ProductRepo.GetByBarcode":       {scopeParam, 1, "parameter is the store id"},
 	"ProductRepo.Count":              {scopeParam, 1, "parameter is the store id"},

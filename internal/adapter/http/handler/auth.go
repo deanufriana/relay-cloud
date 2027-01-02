@@ -131,7 +131,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// StoreID stays zero because the tenant does not exist yet.
-	var createdRefresh string
+	var createdRes *usecase.AuthResult
 	outcome, err := h.idem.Do(ctx, usecase.Request{
 		Endpoint: "POST /auth/register",
 		Key:      c.GetHeader(httpx.HeaderIdempotency),
@@ -141,8 +141,12 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		if err != nil {
 			return 0, nil, err
 		}
-		createdRefresh = res.RefreshToken
-		return http.StatusCreated, res, nil
+		createdRes = res
+		// Redact bearer/refresh tokens so plaintext credentials are never stored in idempotency_keys.
+		redacted := *res
+		redacted.AccessToken = ""
+		redacted.RefreshToken = ""
+		return http.StatusCreated, &redacted, nil
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -150,10 +154,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 	if outcome.Replayed {
 		c.Header(httpx.HeaderIdemReplayed, "true")
-	} else if createdRefresh != "" {
-		h.setAuthCookies(c, createdRefresh)
+		c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
+		return
 	}
-	c.Data(outcome.Status, "application/json; charset=utf-8", outcome.Body)
+	h.setAuthCookies(c, createdRes.RefreshToken)
+	c.JSON(outcome.Status, createdRes)
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {

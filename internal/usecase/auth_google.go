@@ -148,7 +148,7 @@ func (s *authService) GoogleLogin(ctx context.Context, in GoogleLoginInput, auth
 
 // LinkGoogle binds a verified Google identity to the currently authenticated user.
 func (s *authService) LinkGoogle(ctx context.Context, userID uuid.UUID, idToken string, auth AuthInput) (*AuthUser, error) {
-	if s.cfg.GoogleVerifier == nil || s.GoogleClientID() == "" {
+	if s.cfg.GoogleVerifier == nil || (s.GoogleClientID() == "" && s.GoogleDesktopClientID() == "" && s.GoogleAndroidClientID() == "") {
 		return nil, domain.NewValidation("Google Sign-In is not configured")
 	}
 	idToken = strings.TrimSpace(idToken)

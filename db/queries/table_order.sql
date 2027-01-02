@@ -39,10 +39,21 @@ INSERT INTO table_orders (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
--- name: CreateTableOrderItem :one
+-- name: CreateTableOrderItemsBatch :many
 INSERT INTO table_order_items (
   id, store_id, order_id, product_id, product_code, product_name, price, qty, note
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+)
+SELECT
+  a_id.val, a_store.val, a_order.val, a_prod.val, a_code.val, a_name.val, a_price.val, a_qty.val, a_note.val
+FROM unnest(sqlc.arg('ids')::uuid[])          WITH ORDINALITY AS a_id(val, ord)
+JOIN unnest(sqlc.arg('store_ids')::uuid[])    WITH ORDINALITY AS a_store(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('order_ids')::uuid[])    WITH ORDINALITY AS a_order(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('product_ids')::uuid[])  WITH ORDINALITY AS a_prod(val, ord)  USING (ord)
+JOIN unnest(sqlc.arg('product_codes')::text[]) WITH ORDINALITY AS a_code(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('product_names')::text[]) WITH ORDINALITY AS a_name(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('prices')::bigint[])     WITH ORDINALITY AS a_price(val, ord) USING (ord)
+JOIN unnest(sqlc.arg('qtys')::integer[])      WITH ORDINALITY AS a_qty(val, ord)   USING (ord)
+JOIN unnest(sqlc.arg('notes')::text[])        WITH ORDINALITY AS a_note(val, ord)  USING (ord)
 RETURNING *;
 
 -- name: GetTableOrder :one
@@ -78,6 +89,7 @@ SET
   transaction_id = COALESCE(sqlc.narg('transaction_id'), transaction_id),
   updated_at     = now()
 WHERE store_id = $1 AND id = $2
+  AND status = sqlc.arg('expected_status')
 RETURNING *;
 
 -- name: CountTableOrdersSince :one

@@ -43,6 +43,7 @@ type ExpenseCategoryRepo interface {
 type ProductRepo interface {
 	Create(ctx context.Context, p domain.Product) (domain.Product, error)
 	Get(ctx context.Context, storeID, id uuid.UUID) (domain.Product, error)
+	GetByIDs(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID) ([]domain.Product, error)
 	GetByCode(ctx context.Context, storeID uuid.UUID, code string) (domain.Product, error)
 	GetByBarcode(ctx context.Context, storeID uuid.UUID, barcode string) (domain.Product, error)
 	Count(ctx context.Context, storeID uuid.UUID) (int64, error)

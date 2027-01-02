@@ -91,6 +91,18 @@ func (r *memberRepo) ListByUser(ctx context.Context, userID uuid.UUID) ([]domain
 	return out, nil
 }
 
+func (r *memberRepo) ListStoreIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.q.ListMemberStoreIDsByUser(ctx, toUUID(userID))
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	out := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, mustUUID(row))
+	}
+	return out, nil
+}
+
 func (r *memberRepo) ListByStore(ctx context.Context, storeID uuid.UUID, f repository.MemberFilter) (domain.Page[domain.MemberUser], error) {
 	limit, offset := offsetBounds(f.Page, f.PerPage)
 	rows, err := r.q.ListMembersByStore(ctx, dbgen.ListMembersByStoreParams{

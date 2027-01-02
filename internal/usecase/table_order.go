@@ -237,8 +237,11 @@ func (s *tableOrderService) UpdateOrderStatus(ctx context.Context, actor domain.
 	if !domain.CanTransitionTableOrder(current.Status, status) {
 		return domain.TableOrder{}, fmt.Errorf("%w: cannot transition order from %s to %s", domain.ErrStateConflict, current.Status, status)
 	}
-	updated, err := s.repos.TableOrder.UpdateStatus(ctx, actor.StoreID, id, status, transactionID)
+	updated, err := s.repos.TableOrder.UpdateStatus(ctx, actor.StoreID, id, current.Status, status, transactionID)
 	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.TableOrder{}, fmt.Errorf("%w: order status changed concurrently", domain.ErrStateConflict)
+		}
 		return domain.TableOrder{}, err
 	}
 	updated.TableLabel = current.TableLabel
@@ -353,14 +356,31 @@ func (s *tableOrderService) CreatePublicOrder(ctx context.Context, token string,
 		var shortfalls []domain.StockShortfall
 		var subtotal int64
 
+		productIDs := make([]uuid.UUID, 0, len(in.Items))
+		seenProduct := make(map[uuid.UUID]struct{}, len(in.Items))
 		for _, line := range in.Items {
 			if line.Qty <= 0 || line.Qty > 999 {
 				return domain.NewValidation("item quantity must be between 1 and 999",
 					domain.FieldError{Field: "items.qty", Message: "must be 1-999"})
 			}
-			prod, err := repos.Product.Get(ctx, table.StoreID, line.ProductID)
-			if err != nil {
-				return err
+			if _, ok := seenProduct[line.ProductID]; !ok {
+				seenProduct[line.ProductID] = struct{}{}
+				productIDs = append(productIDs, line.ProductID)
+			}
+		}
+		fetched, err := repos.Product.GetByIDs(ctx, table.StoreID, productIDs)
+		if err != nil {
+			return err
+		}
+		productsByID := make(map[uuid.UUID]domain.Product, len(fetched))
+		for _, p := range fetched {
+			productsByID[p.ID] = p
+		}
+
+		for _, line := range in.Items {
+			prod, ok := productsByID[line.ProductID]
+			if !ok {
+				return domain.ErrNotFound
 			}
 			if !prod.IsActive {
 				return &domain.InactiveProductError{

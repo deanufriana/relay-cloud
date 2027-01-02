@@ -51,6 +51,24 @@ func (r *productRepo) Get(ctx context.Context, storeID, id uuid.UUID) (domain.Pr
 	return productFrom(row), nil
 }
 
+func (r *productRepo) GetByIDs(ctx context.Context, storeID uuid.UUID, ids []uuid.UUID) ([]domain.Product, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.GetProductsByIDs(ctx, dbgen.GetProductsByIDsParams{
+		StoreID: toUUID(storeID),
+		Column2: uuidArray(ids),
+	})
+	if err != nil {
+		return nil, toDBErr(err)
+	}
+	out := make([]domain.Product, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, productFrom(row))
+	}
+	return out, nil
+}
+
 func (r *productRepo) GetByCode(ctx context.Context, storeID uuid.UUID, code string) (domain.Product, error) {
 	row, err := r.q.GetProductByCode(ctx, dbgen.GetProductByCodeParams{
 		StoreID: toUUID(storeID),

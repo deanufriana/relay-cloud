@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { Download, Monitor, Laptop, Smartphone } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
@@ -9,76 +9,45 @@ import Button from "@/components/ui/Button.vue";
 import { Card, CardContent } from "@/components/ui/card";
 import InstallationGuide from "@/components/marketing/InstallationGuide.vue";
 import { brand } from "@/config/brand";
-import { isMockMode } from "@/lib/api";
-import { fetchLatestReleaseManifest } from "@/lib/releases";
-import type { UpdateManifest } from "@/lib/types";
+import { useLatestRelease } from "@/composables/useLatestRelease";
 import { formatDateTime } from "@/lib/utils";
 
 const { t } = useI18n();
-
-const loading = ref(true);
-const manifest = ref<UpdateManifest | null>(null);
-const unavailable = ref(false);
-
-onMounted(async () => {
-  if (isMockMode) {
-    const { mockUpdateManifest } = await import("@/lib/mockApi");
-    manifest.value = mockUpdateManifest;
-    loading.value = false;
-    return;
-  }
-  const result = await fetchLatestReleaseManifest({
-    updatesManifestUrl: brand.updatesManifestUrl,
-    githubReleasesRepo: brand.githubReleasesRepo,
-  });
-  if (!result) {
-    unavailable.value = true;
-  } else {
-    manifest.value = result;
-  }
-  loading.value = false;
-});
+const { manifest, loading, unavailable, detectedOs, platformUrls } = useLatestRelease();
 
 const platforms = computed(() => {
-  const entries = manifest.value?.platforms ?? {};
-  const findUrl = (needles: string[]) => {
-    for (const [key, val] of Object.entries(entries)) {
-      if (needles.some((n) => key.toLowerCase().includes(n)) && val?.url) {
-        return val.url;
-      }
-    }
-    return null;
-  };
-
-  const androidUrl = findUrl(["android", "apk"]);
+  const androidUrl = platformUrls.value.android;
 
   return [
     {
-      id: "windows",
+      id: "windows" as const,
       name: "Windows",
       subtitle: t("marketing.download.windowsSubtitle"),
       icon: Monitor,
-      url: findUrl(["windows", "win32", "x86_64-pc-windows"]),
+      url: platformUrls.value.windows,
       beta: true,
       comingSoon: false,
+      recommended: detectedOs.value === "windows",
     },
     {
-      id: "macos",
+      id: "macos" as const,
       name: "macOS",
       subtitle: t("marketing.download.macosSubtitle"),
       icon: Laptop,
-      url: findUrl(["darwin", "macos", "apple"]),
+      url: platformUrls.value.macos,
       beta: true,
       comingSoon: false,
+      recommended: detectedOs.value === "macos",
     },
     {
-      id: "android",
+      id: "android" as const,
       name: "Android",
       subtitle: t("marketing.download.androidSubtitle"),
       icon: Smartphone,
       url: androidUrl,
       beta: true,
       comingSoon: !loading.value && !androidUrl,
+      recommended: detectedOs.value === "android",
     },
   ];
 });
@@ -114,17 +83,35 @@ const platforms = computed(() => {
           <Card
             v-for="platform in platforms"
             :key="platform.id"
-            :class="platform.comingSoon ? 'border-dashed bg-surface-subtle/60' : undefined"
+            :class="
+              platform.comingSoon
+                ? 'border-dashed bg-surface-subtle/60'
+                : platform.recommended
+                  ? 'border-primary ring-1 ring-primary/20'
+                  : undefined
+            "
           >
             <CardContent class="flex h-full flex-col justify-between gap-6">
               <div class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <div
-                    class="inline-flex h-10 w-10 items-center justify-center rounded-sm bg-muted text-foreground"
+                    :class="[
+                      'inline-flex h-10 w-10 items-center justify-center rounded-sm',
+                      platform.recommended && !platform.comingSoon
+                        ? 'bg-primary-soft text-primary'
+                        : 'bg-muted text-foreground',
+                    ]"
                   >
                     <component :is="platform.icon" class="h-5 w-5" />
                   </div>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    <Badge
+                      v-if="platform.recommended && !platform.comingSoon"
+                      variant="outline"
+                      class="border-primary/30 bg-primary-soft text-[11px] font-medium text-primary"
+                    >
+                      {{ t("marketing.download.recommendedBadge") }}
+                    </Badge>
                     <Badge
                       v-if="platform.beta"
                       variant="outline"
@@ -156,7 +143,10 @@ const platforms = computed(() => {
                 {{ t("marketing.download.comingSoonBtn") }}
               </Button>
               <a v-else-if="platform.url && !loading" :href="platform.url" class="block">
-                <Button class="w-full">
+                <Button
+                  :variant="!detectedOs || platform.recommended ? 'default' : 'outline'"
+                  class="w-full"
+                >
                   <Download class="h-4 w-4" />
                   {{ t("marketing.download.downloadBtn", { platform: platform.name }) }}
                 </Button>

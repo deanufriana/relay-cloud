@@ -142,6 +142,31 @@ func (q *Queries) GetStoreMember(ctx context.Context, arg GetStoreMemberParams) 
 	return i, err
 }
 
+const listMemberStoreIDsByUser = `-- name: ListMemberStoreIDsByUser :many
+SELECT store_id FROM store_members
+WHERE user_id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) ListMemberStoreIDsByUser(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listMemberStoreIDsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var store_id pgtype.UUID
+		if err := rows.Scan(&store_id); err != nil {
+			return nil, err
+		}
+		items = append(items, store_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembersByStore = `-- name: ListMembersByStore :many
 SELECT u.id AS user_id, u.username, u.email, u.full_name, u.phone, u.avatar_url,
   u.status AS user_status, u.last_login_at, u.created_at,

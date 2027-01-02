@@ -13,6 +13,10 @@ RETURNING *;
 SELECT * FROM products
 WHERE store_id = $1 AND id = $2 AND deleted_at IS NULL;
 
+-- name: GetProductsByIDs :many
+SELECT * FROM products
+WHERE store_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL;
+
 -- name: GetProductByCode :one
 SELECT * FROM products
 WHERE store_id = $1 AND lower(code) = lower($2) AND deleted_at IS NULL;

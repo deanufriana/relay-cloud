@@ -378,6 +378,58 @@ func (q *Queries) GetProductByCode(ctx context.Context, arg GetProductByCodePara
 	return i, err
 }
 
+const getProductsByIDs = `-- name: GetProductsByIDs :many
+SELECT id, store_id, code, barcode, name, category_id, unit_id, buy_price, sell_price, min_price, stock, min_stock, is_active, needs_review, created_by, image_url, description, created_at, updated_at, deleted_at, server_seq FROM products
+WHERE store_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+`
+
+type GetProductsByIDsParams struct {
+	StoreID pgtype.UUID
+	Column2 []pgtype.UUID
+}
+
+func (q *Queries) GetProductsByIDs(ctx context.Context, arg GetProductsByIDsParams) ([]Product, error) {
+	rows, err := q.db.Query(ctx, getProductsByIDs, arg.StoreID, arg.Column2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Product{}
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.StoreID,
+			&i.Code,
+			&i.Barcode,
+			&i.Name,
+			&i.CategoryID,
+			&i.UnitID,
+			&i.BuyPrice,
+			&i.SellPrice,
+			&i.MinPrice,
+			&i.Stock,
+			&i.MinStock,
+			&i.IsActive,
+			&i.NeedsReview,
+			&i.CreatedBy,
+			&i.ImageUrl,
+			&i.Description,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ServerSeq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getStockForUpdate = `-- name: GetStockForUpdate :one
 SELECT id, name, code, stock, buy_price, sell_price, is_active, deleted_at
 FROM products

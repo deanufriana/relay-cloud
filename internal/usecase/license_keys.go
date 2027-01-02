@@ -138,7 +138,12 @@ func (s *licenseService) RedeemKey(
 		}
 
 		before, _ := repos.License.GetLive(ctx, actor.StoreID)
-		expiresAt := now.AddDate(0, key.Months, 0)
+		base := now
+		if key.Mode == domain.ModeOnline && before.Mode == domain.ModeOnline &&
+			before.ExpiresAt != nil && before.ExpiresAt.After(now) {
+			base = *before.ExpiresAt
+		}
+		expiresAt := base.AddDate(0, key.Months, 0)
 		updated, err := repos.License.Renew(
 			ctx, actor.StoreID, key.Plan, key.Mode, key.DeviceSeats, &expiresAt,
 		)

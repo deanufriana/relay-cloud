@@ -201,6 +201,11 @@ func (s *userService) Update(ctx context.Context, actor domain.Actor, userID uui
 		if _, err := s.assertCanManageUser(ctx, actor, userID); err != nil {
 			return domain.User{}, err
 		}
+		if !actor.IsSuperAdmin {
+			if err := s.assertNotInOtherStores(ctx, actor.StoreID, userID); err != nil {
+				return domain.User{}, err
+			}
+		}
 	}
 
 	if in.Username != nil {
@@ -338,6 +343,11 @@ func (s *userService) ResetPassword(ctx context.Context, actor domain.Actor, use
 		if _, err := s.assertCanManageUser(ctx, actor, userID); err != nil {
 			return err
 		}
+		if !actor.IsSuperAdmin {
+			if err := s.assertNotInOtherStores(ctx, actor.StoreID, userID); err != nil {
+				return err
+			}
+		}
 	}
 	if err := validation.ValidatePassword(newPassword); err != nil {
 		return err
@@ -380,8 +390,17 @@ func (s *userService) AddMembership(ctx context.Context, actor domain.Actor, use
 	if err := assertCanAssignRole(actor, role); err != nil {
 		return err
 	}
-	if _, err := s.repos.User.Get(ctx, userID); err != nil {
+	target, err := s.repos.User.Get(ctx, userID)
+	if err != nil {
 		return err
+	}
+	if target.IsSuperAdmin && !actor.IsSuperAdmin {
+		return domain.ErrForbidden
+	}
+	if !actor.IsSuperAdmin {
+		if err := s.assertCanAttachUser(ctx, actor, userID); err != nil {
+			return err
+		}
 	}
 	if _, err := s.repos.Member.Create(ctx, domain.StoreMember{
 		ID: uuid.NewV7(), StoreID: actor.StoreID, UserID: userID,
@@ -575,6 +594,50 @@ func (s *userService) assertCanSee(ctx context.Context, actor domain.Actor, user
 			return domain.ErrNotFound
 		}
 		return err
+	}
+	return nil
+}
+
+// assertCanAttachUser prevents a store admin/owner from attaching an unassociated user
+// or a user who belongs to another store unless the actor is an active owner/admin of every
+// store that user belongs to.
+func (s *userService) assertCanAttachUser(ctx context.Context, actor domain.Actor, userID uuid.UUID) error {
+	storeIDs, err := s.repos.Member.ListStoreIDsByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if len(storeIDs) == 0 {
+		return domain.ErrForbidden
+	}
+	for _, storeID := range storeIDs {
+		if storeID == actor.StoreID {
+			continue
+		}
+		actorMember, err := s.repos.Member.GetActive(ctx, storeID, actor.UserID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrForbidden
+			}
+			return err
+		}
+		if !actorMember.Role.AtLeast(domain.RoleAdmin) {
+			return domain.ErrForbidden
+		}
+	}
+	return nil
+}
+
+// assertNotInOtherStores prevents a store admin/owner from modifying the global
+// identity (email, username, status, password) of a user who belongs to another store.
+func (s *userService) assertNotInOtherStores(ctx context.Context, storeID, userID uuid.UUID) error {
+	storeIDs, err := s.repos.Member.ListStoreIDsByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, id := range storeIDs {
+		if id != storeID {
+			return domain.ErrForbidden
+		}
 	}
 	return nil
 }

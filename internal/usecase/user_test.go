@@ -32,28 +32,63 @@ func (s *stubUserRepo) Get(_ context.Context, id uuid.UUID) (domain.User, error)
 type stubMemberRepo struct {
 	repository.MemberRepo
 	members map[uuid.UUID]domain.StoreMember
+	extra   []domain.StoreMember
 	deleted []uuid.UUID
 }
 
+func (s *stubMemberRepo) allMembers() []domain.StoreMember {
+	out := make([]domain.StoreMember, 0, len(s.members)+len(s.extra))
+	for _, m := range s.members {
+		out = append(out, m)
+	}
+	return append(out, s.extra...)
+}
+
 func (s *stubMemberRepo) Create(_ context.Context, m domain.StoreMember) (domain.StoreMember, error) {
-	s.members[m.UserID] = m
+	if _, exists := s.members[m.UserID]; exists {
+		s.extra = append(s.extra, m)
+	} else {
+		s.members[m.UserID] = m
+	}
 	return m, nil
 }
 
 func (s *stubMemberRepo) Get(_ context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error) {
-	m, ok := s.members[userID]
-	if !ok || m.StoreID != storeID {
-		return domain.StoreMember{}, domain.ErrNotFound
+	for _, m := range s.allMembers() {
+		if m.StoreID == storeID && m.UserID == userID {
+			return m, nil
+		}
 	}
-	return m, nil
+	return domain.StoreMember{}, domain.ErrNotFound
 }
 
 func (s *stubMemberRepo) GetActive(_ context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error) {
-	m, ok := s.members[userID]
-	if !ok || m.StoreID != storeID || m.Status != "active" {
-		return domain.StoreMember{}, domain.ErrNotFound
+	for _, m := range s.allMembers() {
+		if m.StoreID == storeID && m.UserID == userID && m.Status == "active" {
+			return m, nil
+		}
 	}
-	return m, nil
+	return domain.StoreMember{}, domain.ErrNotFound
+}
+
+func (s *stubMemberRepo) ListByUser(_ context.Context, userID uuid.UUID) ([]domain.Membership, error) {
+	var out []domain.Membership
+	for _, m := range s.allMembers() {
+		if m.UserID == userID {
+			out = append(out, domain.Membership{StoreID: m.StoreID, Role: m.Role, Status: m.Status})
+		}
+	}
+	return out, nil
+}
+
+func (s *stubMemberRepo) ListStoreIDsByUser(_ context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, m := range s.allMembers() {
+		if m.UserID == userID {
+			out = append(out, m.StoreID)
+		}
+	}
+	return out, nil
 }
 
 func (s *stubMemberRepo) SoftDelete(_ context.Context, _ uuid.UUID, userID uuid.UUID) error {
@@ -191,5 +226,60 @@ func TestUserCreateKasirWithoutEmail(t *testing.T) {
 	}
 	if !users[created.UserID].EmailVerified() {
 		t.Fatalf("expected created staff user to be auto-verified")
+	}
+}
+
+func TestUserCrossStoreGuardsAndMultiBranchAttach(t *testing.T) {
+	storeA := uuid.NewV7()
+	storeB := uuid.NewV7()
+	ownerID := uuid.NewV7()
+	otherOwnerID := uuid.NewV7()
+	sharedKasirID := uuid.NewV7()
+	unattachedID := uuid.NewV7()
+	superAdminID := uuid.NewV7()
+
+	users := map[uuid.UUID]domain.User{
+		ownerID:       {ID: ownerID, Status: "active"},
+		otherOwnerID:  {ID: otherOwnerID, Status: "active"},
+		sharedKasirID: {ID: sharedKasirID, Status: "active"},
+		unattachedID:  {ID: unattachedID, Status: "active"},
+		superAdminID:  {ID: superAdminID, Status: "active", IsSuperAdmin: true},
+	}
+	members := map[uuid.UUID]domain.StoreMember{
+		ownerID:       {StoreID: storeA, UserID: ownerID, Role: domain.RoleOwner, Status: "active"},
+		otherOwnerID:  {StoreID: storeB, UserID: otherOwnerID, Role: domain.RoleOwner, Status: "active"},
+		sharedKasirID: {StoreID: storeA, UserID: sharedKasirID, Role: domain.RoleKasir, Status: "active"},
+	}
+	svc, memberRepo := newTestUserService(users, members)
+	// ownerID also owns storeB (multi-branch).
+	memberRepo.extra = append(memberRepo.extra,
+		domain.StoreMember{StoreID: storeB, UserID: ownerID, Role: domain.RoleOwner, Status: "active"},
+	)
+
+	// Unrelated owner of storeB cannot attach storeA's kasir, an unattached user, or a super admin.
+	otherOwner := domain.Actor{UserID: otherOwnerID, StoreID: storeB, Role: domain.RoleOwner}
+	if err := svc.AddMembership(t.Context(), otherOwner, sharedKasirID, MembershipInput{}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("unrelated owner AddMembership: got %v, want ErrForbidden", err)
+	}
+	if err := svc.AddMembership(t.Context(), otherOwner, unattachedID, MembershipInput{}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("unattached user AddMembership: got %v, want ErrForbidden", err)
+	}
+	if err := svc.AddMembership(t.Context(), otherOwner, superAdminID, MembershipInput{}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("super-admin AddMembership: got %v, want ErrForbidden", err)
+	}
+
+	// Multi-branch owner of both storeA and storeB CAN attach their own kasir to storeB.
+	ownerAtB := domain.Actor{UserID: ownerID, StoreID: storeB, Role: domain.RoleOwner}
+	if err := svc.AddMembership(t.Context(), ownerAtB, sharedKasirID, MembershipInput{}); err != nil {
+		t.Fatalf("multi-branch owner AddMembership failed: %v", err)
+	}
+
+	// Once the kasir belongs to two stores, a store owner cannot modify their global profile or password.
+	name := "Renamed"
+	if _, err := svc.Update(t.Context(), ownerAtB, sharedKasirID, UpdateUserInput{FullName: &name}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("cross-store Update: got %v, want ErrForbidden", err)
+	}
+	if err := svc.ResetPassword(t.Context(), ownerAtB, sharedKasirID, "newpassword123"); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("cross-store ResetPassword: got %v, want ErrForbidden", err)
 	}
 }

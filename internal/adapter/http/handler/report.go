@@ -14,13 +14,12 @@ import (
 
 // ReportHandler serves §9.10 (BR-007).
 type ReportHandler struct {
-	reports    usecase.ReportUsecase
-	maxPerPage int
-	urlFor     func(string) string
+	reports usecase.ReportUsecase
+	urlFor  func(string) string
 }
 
-func NewReportHandler(reports usecase.ReportUsecase, maxPerPage int, urlFor func(string) string) *ReportHandler {
-	return &ReportHandler{reports: reports, maxPerPage: maxPerPage, urlFor: urlFor}
+func NewReportHandler(reports usecase.ReportUsecase, urlFor func(string) string) *ReportHandler {
+	return &ReportHandler{reports: reports, urlFor: urlFor}
 }
 
 func (h *ReportHandler) Dashboard(c *gin.Context) {

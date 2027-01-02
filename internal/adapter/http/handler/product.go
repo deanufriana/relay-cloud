@@ -155,6 +155,10 @@ func (h *ProductHandler) Create(c *gin.Context) {
 			}))
 		return
 	}
+	if err := validateClientImageURL(in.ImageURL); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 
 	actor := middleware.MustActor(c)
 	key := c.GetHeader(httpx.HeaderIdempotency)
@@ -220,6 +224,12 @@ func (h *ProductHandler) Update(c *gin.Context) {
 				Message: "use POST /products/{id}/stock-adjust",
 			}))
 		return
+	}
+	if in.ImageURL != nil {
+		if err := validateClientImageURL(*in.ImageURL); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
 	}
 
 	patch := domain.ProductPatch{
@@ -473,4 +483,18 @@ func limitParam(c *gin.Context, def int) int {
 		return def
 	}
 	return min(n, 500)
+}
+
+// validateClientImageURL restricts JSON-supplied product imageUrl values to empty or https://
+// so callers cannot point a product at another tenant's local storage key.
+func validateClientImageURL(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if !strings.HasPrefix(trimmed, "https://") {
+		return domain.NewValidation("invalid image url",
+			domain.FieldError{Field: "imageUrl", Message: "must be a valid https:// URL or uploaded via POST /products/{id}/image"})
+	}
+	return nil
 }

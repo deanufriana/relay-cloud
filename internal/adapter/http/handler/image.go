@@ -116,7 +116,8 @@ func (h *ImageHandler) Upload(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	if before.ImageURL != "" && before.ImageURL != key && isStoredKey(before.ImageURL) {
+	ownedPrefix := path.Join(h.prefix, id.String()) + "."
+	if before.ImageURL != "" && before.ImageURL != key && dto.IsStoredMediaKey(before.ImageURL) && strings.HasPrefix(before.ImageURL, ownedPrefix) {
 		_ = h.store.Delete(ctx, before.ImageURL)
 	}
 
@@ -132,7 +133,7 @@ func productSummary(p domain.Product) gin.H {
 }
 
 func resolveImageURL(raw string, urlFor func(string) string) string {
-	if raw == "" || urlFor == nil || !isStoredKey(raw) {
+	if raw == "" || urlFor == nil || !dto.IsStoredMediaKey(raw) {
 		return raw
 	}
 	return urlFor(raw)
@@ -198,11 +199,6 @@ func compressImage(data []byte, ext string) ([]byte, string, error) {
 		return data, ext, nil
 	}
 	return buf.Bytes(), ".jpg", nil
-}
-
-func isStoredKey(raw string) bool {
-	return !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") &&
-		!strings.HasPrefix(raw, "data:") && !strings.HasPrefix(raw, "/")
 }
 
 func fitWithin(w, h, maxDim int) (int, int) {

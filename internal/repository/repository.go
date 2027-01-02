@@ -106,6 +106,8 @@ type MemberRepo interface {
 	// GetActive backs RequireStore middleware (403 STORE_ACCESS_DENIED when absent).
 	GetActive(ctx context.Context, storeID, userID uuid.UUID) (domain.StoreMember, error)
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]domain.Membership, error)
+	// ListStoreIDsByUser returns every non-deleted store membership for userID regardless of user or store active status.
+	ListStoreIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	ListByStore(ctx context.Context, storeID uuid.UUID, f MemberFilter) (domain.Page[domain.MemberUser], error)
 	Update(ctx context.Context, storeID, userID uuid.UUID, p MemberPatch) (domain.StoreMember, error)
 	SoftDelete(ctx context.Context, storeID, userID uuid.UUID) error

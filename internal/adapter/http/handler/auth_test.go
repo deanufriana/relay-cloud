@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -355,4 +356,69 @@ func TestAuthHandlerEmailVerification(t *testing.T) {
 		assert.Equal(t, "budisantoso", gotHandle)
 		assert.Equal(t, "en", gotLocale)
 	})
+}
+
+type memIdemRepo struct {
+	repository.IdempotencyRepo
+	rec *repository.IdempotencyRecord
+}
+
+func (m *memIdemRepo) Get(_ context.Context, _ uuid.UUID, _, _ string) (repository.IdempotencyRecord, error) {
+	if m.rec == nil {
+		return repository.IdempotencyRecord{}, domain.ErrNotFound
+	}
+	return *m.rec, nil
+}
+
+func (m *memIdemRepo) Create(_ context.Context, rec repository.IdempotencyRecord) (repository.IdempotencyRecord, error) {
+	rec.CreatedAt = time.Now()
+	cp := rec
+	m.rec = &cp
+	return cp, nil
+}
+
+func TestAuthHandlerRegisterIdempotencyRedactsTokens(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	idemRepo := &memIdemRepo{}
+	calls := 0
+	h := NewAuthHandler(&stubAuthUsecase{
+		registerFn: func(_ context.Context, _ usecase.RegisterInput, _ usecase.AuthInput) (*usecase.AuthResult, error) {
+			calls++
+			return &usecase.AuthResult{AccessToken: "secret-at", RefreshToken: "secret-rt"}, nil
+		},
+	}, usecase.NewIdempotencyGuard(repository.Repository{Idempotency: idemRepo}, time.Hour), 24*time.Hour, false)
+
+	r := gin.New()
+	r.POST("/api/v1/auth/register", h.Register)
+
+	payload := `{"store":{"timezone":"Asia/Jakarta"},"owner":{"fullName":"Budi","username":"budi","email":"budi@toko.id","password":"password123"}}`
+
+	// First request returns real tokens and sets the refresh cookie, but stores redacted body.
+	w1 := httptest.NewRecorder()
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(payload))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Idempotency-Key", "reg-key-1")
+	r.ServeHTTP(w1, req1)
+
+	require.Equal(t, http.StatusCreated, w1.Code)
+	assert.Contains(t, w1.Body.String(), "secret-at")
+	assert.NotNil(t, cookieByName(w1.Result().Cookies(), CookieRefreshToken))
+	require.NotNil(t, idemRepo.rec)
+	assert.NotContains(t, string(idemRepo.rec.ResponseBody), "secret-at")
+	assert.NotContains(t, string(idemRepo.rec.ResponseBody), "secret-rt")
+
+	// Replay serves the redacted response without calling Register or setting cookies.
+	w2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(payload))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Idempotency-Key", "reg-key-1")
+	r.ServeHTTP(w2, req2)
+
+	require.Equal(t, http.StatusCreated, w2.Code)
+	assert.Equal(t, 1, calls)
+	assert.Equal(t, "true", w2.Header().Get("Idempotency-Replayed"))
+	assert.NotContains(t, w2.Body.String(), "secret-at")
+	assert.NotContains(t, w2.Body.String(), "secret-rt")
+	assert.Nil(t, cookieByName(w2.Result().Cookies(), CookieRefreshToken))
 }

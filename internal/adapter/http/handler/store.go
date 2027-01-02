@@ -35,26 +35,6 @@ func (h *StoreHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.Envelope[dto.StoreWithRoleResponse]{Data: out})
 }
 
-func (h *StoreHandler) ListAll(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	actor := middleware.MustActor(c)
-	if !actor.IsSuperAdmin {
-		httpx.Fail(c, domain.ErrForbidden)
-		return
-	}
-	stores, err := h.stores.ListAll(ctx)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	out := make([]dto.StoreResponse, 0, len(stores))
-	for _, s := range stores {
-		out = append(out, dto.StoreFrom(s))
-	}
-	c.JSON(http.StatusOK, httpx.Envelope[dto.StoreResponse]{Data: out})
-}
-
 func (h *StoreHandler) Get(c *gin.Context) {
 	ctx := c.Request.Context()
 

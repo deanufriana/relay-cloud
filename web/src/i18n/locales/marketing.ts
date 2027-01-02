@@ -388,6 +388,7 @@ export const marketingId = {
     macosSubtitle: "Apple Silicon",
     androidSubtitle: "Android APK · Smartphone & Tablet Kasir",
     comingSoonBadge: "Segera Hadir",
+    recommendedBadge: "Perangkat Anda",
     comingSoonBtn: "Rilis Segera",
     androidNote: "Unduh file APK Beta langsung. Instalasi via Google Play akan menyusul.",
     downloadBtn: "Unduh {platform}",
@@ -408,7 +409,7 @@ export const marketingId = {
       printer: {
         question: "Printer thermal ukuran apa saja yang didukung?",
         answer:
-          "Tunaique mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan perangkat (Windows dan macOS) dengan tata letak struk yang rapi dan mudah dibaca.",
+          "Tunaique mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan perangkat (Windows dan macOS) serta printer Bluetooth pada versi Android Beta dengan tata letak struk yang rapi dan mudah dibaca.",
       },
       barcode: {
         question: "Apakah mendukung USB barcode scanner?",
@@ -956,6 +957,7 @@ export const marketingEn: typeof marketingId = {
     macosSubtitle: "Apple Silicon",
     androidSubtitle: "Android APK · Mobile Cashier Phone & Tablet",
     comingSoonBadge: "Coming Soon",
+    recommendedBadge: "Your device",
     comingSoonBtn: "Releasing Soon",
     androidNote: "Download the Beta APK directly. Google Play release will follow.",
     downloadBtn: "Download {platform}",
@@ -976,7 +978,7 @@ export const marketingEn: typeof marketingId = {
       printer: {
         question: "Which thermal printer sizes are supported?",
         answer:
-          "Tunaique supports 58mm and 80mm thermal printers via your device's built-in print dialog (Windows and macOS) with a clean, easy-to-read receipt layout.",
+          "Tunaique supports 58mm and 80mm thermal printers via your device's built-in print dialog (Windows and macOS) as well as Bluetooth printers on the Android Beta build with a clean, easy-to-read receipt layout.",
       },
       barcode: {
         question: "Does it support USB barcode scanners?",

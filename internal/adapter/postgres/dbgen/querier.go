@@ -70,7 +70,7 @@ type Querier interface {
 	// §7.7: record offline oversells; caller ignores errors.
 	CreateSyncConflict(ctx context.Context, arg CreateSyncConflictParams) (SyncConflict, error)
 	CreateTableOrder(ctx context.Context, arg CreateTableOrderParams) (TableOrder, error)
-	CreateTableOrderItem(ctx context.Context, arg CreateTableOrderItemParams) (TableOrderItem, error)
+	CreateTableOrderItemsBatch(ctx context.Context, arg CreateTableOrderItemsBatchParams) ([]TableOrderItem, error)
 	CreateTransaction(ctx context.Context, arg CreateTransactionParams) (Transaction, error)
 	CreateTransactionItemsBatch(ctx context.Context, arg CreateTransactionItemsBatchParams) ([]TransactionItem, error)
 	CreateTransactionRefund(ctx context.Context, arg CreateTransactionRefundParams) (TransactionRefund, error)
@@ -112,6 +112,7 @@ type Querier interface {
 	GetProduct(ctx context.Context, arg GetProductParams) (Product, error)
 	GetProductByBarcode(ctx context.Context, arg GetProductByBarcodeParams) (Product, error)
 	GetProductByCode(ctx context.Context, arg GetProductByCodeParams) (Product, error)
+	GetProductsByIDs(ctx context.Context, arg GetProductsByIDsParams) ([]Product, error)
 	GetPublicTableOrder(ctx context.Context, id pgtype.UUID) (GetPublicTableOrderRow, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetSeat(ctx context.Context, arg GetSeatParams) (LicenseSeat, error)
@@ -153,6 +154,7 @@ type Querier interface {
 	// Excludes key_hash (BR-005).
 	ListLicenseKeys(ctx context.Context, arg ListLicenseKeysParams) ([]ListLicenseKeysRow, error)
 	ListLowStockProducts(ctx context.Context, arg ListLowStockProductsParams) ([]ListLowStockProductsRow, error)
+	ListMemberStoreIDsByUser(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error)
 	ListMembersByStore(ctx context.Context, arg ListMembersByStoreParams) ([]ListMembersByStoreRow, error)
 	ListMembershipsByUser(ctx context.Context, userID pgtype.UUID) ([]ListMembershipsByUserRow, error)
 	// Negative stock surfaces offline oversells (§7.7).

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { Moon, Sun } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
@@ -23,8 +23,48 @@ function toggleDark() {
   applyDark(!isDark.value);
 }
 
+function syncFromDom() {
+  if (typeof document !== "undefined") {
+    isDark.value = document.documentElement.classList.contains("dark");
+  }
+}
+
+function handleStorage(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY) return;
+  const next = event.newValue === "dark";
+  isDark.value = next;
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", next);
+  }
+}
+
+let mediaQuery: MediaQueryList | null = null;
+function handleSystemSchemeChange(event: MediaQueryListEvent) {
+  try {
+    if (localStorage.getItem(STORAGE_KEY)) return;
+  } catch {
+    // Ignore storage errors.
+  }
+  isDark.value = event.matches;
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("dark", event.matches);
+  }
+}
+
 onMounted(() => {
-  isDark.value = document.documentElement.classList.contains("dark");
+  syncFromDom();
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", handleStorage);
+    mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    mediaQuery.addEventListener("change", handleSystemSchemeChange);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("storage", handleStorage);
+  }
+  mediaQuery?.removeEventListener("change", handleSystemSchemeChange);
 });
 
 type ViewTransitionDoc = Document & {

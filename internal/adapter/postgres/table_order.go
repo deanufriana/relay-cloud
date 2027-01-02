@@ -123,26 +123,40 @@ func (r *tableOrderRepo) Create(ctx context.Context, o domain.TableOrder) (domai
 		return domain.TableOrder{}, toDBErr(err)
 	}
 	items := make([]domain.TableOrderItem, 0, len(o.Items))
-	for _, it := range o.Items {
-		var pid pgtype.UUID
-		if it.ProductID != nil {
-			pid = toUUID(*it.ProductID)
+	if len(o.Items) > 0 {
+		params := dbgen.CreateTableOrderItemsBatchParams{
+			Ids:          make([]pgtype.UUID, len(o.Items)),
+			StoreIds:     make([]pgtype.UUID, len(o.Items)),
+			OrderIds:     make([]pgtype.UUID, len(o.Items)),
+			ProductIds:   make([]pgtype.UUID, len(o.Items)),
+			ProductCodes: make([]string, len(o.Items)),
+			ProductNames: make([]string, len(o.Items)),
+			Prices:       make([]int64, len(o.Items)),
+			Qtys:         make([]int32, len(o.Items)),
+			Notes:        make([]string, len(o.Items)),
 		}
-		saved, err := r.q.CreateTableOrderItem(ctx, dbgen.CreateTableOrderItemParams{
-			ID:          toUUID(it.ID),
-			StoreID:     toUUID(o.StoreID),
-			OrderID:     toUUID(o.ID),
-			ProductID:   pid,
-			ProductCode: it.ProductCode,
-			ProductName: it.ProductName,
-			Price:       it.Price,
-			Qty:         int32(it.Qty),
-			Note:        it.Note,
-		})
+		storeUUID := toUUID(o.StoreID)
+		orderUUID := toUUID(o.ID)
+		for i, it := range o.Items {
+			params.Ids[i] = toUUID(it.ID)
+			params.StoreIds[i] = storeUUID
+			params.OrderIds[i] = orderUUID
+			if it.ProductID != nil {
+				params.ProductIds[i] = toUUID(*it.ProductID)
+			}
+			params.ProductCodes[i] = it.ProductCode
+			params.ProductNames[i] = it.ProductName
+			params.Prices[i] = it.Price
+			params.Qtys[i] = int32(it.Qty)
+			params.Notes[i] = it.Note
+		}
+		savedRows, err := r.q.CreateTableOrderItemsBatch(ctx, params)
 		if err != nil {
 			return domain.TableOrder{}, toDBErr(err)
 		}
-		items = append(items, mapTableOrderItem(saved))
+		for _, saved := range savedRows {
+			items = append(items, mapTableOrderItem(saved))
+		}
 	}
 	out := mapTableOrder(row, o.TableLabel)
 	out.Items = items
@@ -254,11 +268,12 @@ func (r *tableOrderRepo) List(ctx context.Context, storeID uuid.UUID, statuses [
 	return orders, nil
 }
 
-func (r *tableOrderRepo) UpdateStatus(ctx context.Context, storeID, id uuid.UUID, status string, transactionID *uuid.UUID) (domain.TableOrder, error) {
+func (r *tableOrderRepo) UpdateStatus(ctx context.Context, storeID, id uuid.UUID, expectedStatus, status string, transactionID *uuid.UUID) (domain.TableOrder, error) {
 	params := dbgen.UpdateTableOrderStatusParams{
-		StoreID: toUUID(storeID),
-		ID:      toUUID(id),
-		Status:  status,
+		StoreID:        toUUID(storeID),
+		ID:             toUUID(id),
+		Status:         status,
+		ExpectedStatus: expectedStatus,
 	}
 	if transactionID != nil {
 		params.TransactionID = toUUID(*transactionID)

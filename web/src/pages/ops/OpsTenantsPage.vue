@@ -32,39 +32,68 @@ const { t } = useI18n();
 const opsAuth = useOpsAuthStore();
 const toast = useToastStore();
 
-const filterChips = computed(() => [
-  { id: "all" as const, label: t("ops.tenants.chipAll") },
-  { id: "online" as const, label: t("ops.tenants.chipOnline") },
-  { id: "perpetual" as const, label: t("ops.tenants.chipPerpetual") },
-  { id: "attention" as const, label: t("ops.tenants.chipAttention") },
-]);
-
 const tenants = ref<TenantSummary[]>([]);
 const search = ref("");
 const filterChip = ref<"all" | "online" | "perpetual" | "attention">("all");
 const loading = ref(false);
 const error = ref("");
 
+const isOnlineActive = (tenant: TenantSummary) =>
+  tenant.license.mode === "online" && tenant.license.state === "active";
+
+const isPerpetualOrOffline = (tenant: TenantSummary) =>
+  tenant.license.perpetual || tenant.license.mode === "offline";
+
+const needsAttention = (tenant: TenantSummary) =>
+  tenant.license.state === "grace" ||
+  tenant.license.state === "expired" ||
+  tenant.license.state === "revoked" ||
+  tenant.license.accessStatus === "offline_floor";
+
+const filterChips = computed(() => [
+  { id: "all" as const, label: t("ops.tenants.chipAll"), count: tenants.value.length },
+  {
+    id: "online" as const,
+    label: t("ops.tenants.chipOnline"),
+    count: tenants.value.filter(isOnlineActive).length,
+  },
+  {
+    id: "perpetual" as const,
+    label: t("ops.tenants.chipPerpetual"),
+    count: tenants.value.filter(isPerpetualOrOffline).length,
+  },
+  {
+    id: "attention" as const,
+    label: t("ops.tenants.chipAttention"),
+    count: tenants.value.filter(needsAttention).length,
+  },
+]);
+
 const filteredTenants = computed(() => {
   switch (filterChip.value) {
     case "online":
-      return tenants.value.filter(
-        (t) => t.license.mode === "online" && t.license.state === "active",
-      );
+      return tenants.value.filter(isOnlineActive);
     case "perpetual":
-      return tenants.value.filter((t) => t.license.perpetual || t.license.mode === "offline");
+      return tenants.value.filter(isPerpetualOrOffline);
     case "attention":
-      return tenants.value.filter(
-        (t) =>
-          t.license.state === "grace" ||
-          t.license.state === "expired" ||
-          t.license.state === "revoked" ||
-          t.license.accessStatus === "offline_floor",
-      );
+      return tenants.value.filter(needsAttention);
     default:
       return tenants.value;
   }
 });
+
+function getAttentionHint(tenant: TenantSummary): string {
+  if (tenant.license.state === "grace" && tenant.license.graceUntil) {
+    return t("ops.tenants.graceUntil", { date: formatDateTime(tenant.license.graceUntil) });
+  }
+  if (tenant.license.state === "expired" && tenant.license.expiresAt) {
+    return t("ops.tenants.expiredAt", { date: formatDateTime(tenant.license.expiresAt) });
+  }
+  if (tenant.license.accessStatus === "offline_floor") {
+    return t("ops.tenants.offlineFloorNote");
+  }
+  return "";
+}
 
 const drawerOpen = ref(false);
 const selectedTenant = ref<TenantSummary | null>(null);
@@ -108,6 +137,19 @@ function openDrawer(tenant: TenantSummary) {
   drawerOpen.value = true;
 }
 
+function resetCreateForm() {
+  createForm.storeName = "";
+  createForm.city = "";
+  createForm.province = "";
+  createForm.fullName = "";
+  createForm.username = "";
+  createForm.email = "";
+  createForm.password = "";
+  createForm.mode = "offline";
+  createForm.deviceSeats = 1;
+  createError.value = "";
+}
+
 async function createTenant() {
   creating.value = true;
   createError.value = "";
@@ -133,11 +175,7 @@ async function createTenant() {
       },
     });
     createOpen.value = false;
-    createForm.storeName = "";
-    createForm.fullName = "";
-    createForm.username = "";
-    createForm.email = "";
-    createForm.password = "";
+    resetCreateForm();
     toast.success(t("ops.tenants.createSuccess"));
     await loadTenants();
   } catch (err) {
@@ -146,6 +184,10 @@ async function createTenant() {
     creating.value = false;
   }
 }
+
+watch(createOpen, (open) => {
+  if (!open) resetCreateForm();
+});
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 watch(search, () => {
@@ -191,7 +233,13 @@ onMounted(loadTenants);
         :aria-label="t('ops.tenants.filterAriaLabel')"
       >
         <ToggleGroupItem v-for="chip in filterChips" :key="chip.id" :value="chip.id">
-          {{ chip.label }}
+          <span>{{ chip.label }}</span>
+          <span
+            v-if="!loading"
+            class="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-muted-foreground"
+          >
+            {{ chip.count }}
+          </span>
         </ToggleGroupItem>
       </ToggleGroup>
     </div>
@@ -266,15 +314,23 @@ onMounted(loadTenants);
               {{ tenant.license.mode }}
             </TableCell>
             <TableCell>
-              <StatusBadge
-                :status="
-                  tenant.license.perpetual
-                    ? 'perpetual'
-                    : tenant.license.accessStatus === 'offline_floor'
-                      ? 'floor'
-                      : tenant.license.state
-                "
-              />
+              <div class="space-y-1">
+                <StatusBadge
+                  :status="
+                    tenant.license.perpetual
+                      ? 'perpetual'
+                      : tenant.license.accessStatus === 'offline_floor'
+                        ? 'floor'
+                        : tenant.license.state
+                  "
+                />
+                <p
+                  v-if="needsAttention(tenant) && getAttentionHint(tenant)"
+                  class="text-[11px] text-muted-foreground"
+                >
+                  {{ getAttentionHint(tenant) }}
+                </p>
+              </div>
             </TableCell>
             <TableCell class="text-center font-mono text-xs tabular-nums">
               {{ tenant.license.activeSeats }} / {{ tenant.license.deviceSeats }}
