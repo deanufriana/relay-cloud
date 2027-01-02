@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 	"uuid"
 
 	"tunaique-cloud/internal/adapter/postgres/dbgen"
@@ -15,8 +16,11 @@ type syncRepo struct {
 
 var _ repository.SyncRepo = (*syncRepo)(nil)
 
-func (r *syncRepo) LatestSeq(ctx context.Context, storeID uuid.UUID) (int64, error) {
-	seq, err := r.q.GetLatestStoreSeq(ctx, toUUID(storeID))
+func (r *syncRepo) LatestSeq(ctx context.Context, storeID uuid.UUID, cutoff *time.Time) (int64, error) {
+	seq, err := r.q.GetLatestStoreSeq(ctx, dbgen.GetLatestStoreSeqParams{
+		StoreID: toUUID(storeID),
+		Cutoff:  tsOrNil(cutoff),
+	})
 	if err != nil {
 		return 0, toDBErr(err)
 	}
@@ -101,7 +105,7 @@ func (r *syncRepo) PullChanges(ctx context.Context, storeID uuid.UUID, f domain.
 	return finalizeSyncChanges(f.Since, f.Limit, out), nil
 }
 
-// finalizeSyncChanges computes a safe monotonic cursor across all 7 tables (§7.4).
+// finalizeSyncChanges computes a safe monotonic cursor across all 6 tables (§7.4).
 // When any table hits the page limit, the cursor must not advance past the lowest
 // last server_seq of the truncated tables, and rows above that cap are deferred to
 // the next page so no rows are ever skipped.

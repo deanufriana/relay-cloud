@@ -37,7 +37,8 @@ func (s *syncService) Status(ctx context.Context, actor domain.Actor) (domain.Sy
 	if err := requireStoreAccess(ctx, s.repos, actor, actor.StoreID); err != nil {
 		return domain.SyncStatus{}, err
 	}
-	latest, err := s.repos.Sync.LatestSeq(ctx, actor.StoreID)
+	cutoff := s.now().UTC().Add(-SyncFeedGrace)
+	latest, err := s.repos.Sync.LatestSeq(ctx, actor.StoreID, &cutoff)
 	if err != nil {
 		return domain.SyncStatus{}, err
 	}

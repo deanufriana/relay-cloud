@@ -112,7 +112,7 @@ type Querier interface {
 	// Delta sync feed (§7.4, §9.11).
 	// All change queries filter `server_seq > since` and withhold rows newer than the
 	// grace cutoff (`updated_at <= cutoff`) so uncommitted lower-seq writes cannot be skipped.
-	GetLatestStoreSeq(ctx context.Context, storeID pgtype.UUID) (int64, error)
+	GetLatestStoreSeq(ctx context.Context, arg GetLatestStoreSeqParams) (int64, error)
 	GetLicenseKeyByHash(ctx context.Context, keyHash string) (LicenseKey, error)
 	GetLiveLicense(ctx context.Context, storeID pgtype.UUID) (License, error)
 	GetLiveLicenseForUpdate(ctx context.Context, storeID pgtype.UUID) (License, error)

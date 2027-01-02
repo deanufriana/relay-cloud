@@ -14,20 +14,25 @@ import (
 const getLatestStoreSeq = `-- name: GetLatestStoreSeq :one
 
 SELECT GREATEST(
-  COALESCE((SELECT max(p.server_seq) FROM products p WHERE p.store_id = $1::uuid), 0),
-  COALESCE((SELECT max(c.server_seq) FROM categories c WHERE c.store_id = $1::uuid), 0),
-  COALESCE((SELECT max(u.server_seq) FROM units u WHERE u.store_id = $1::uuid), 0),
-  COALESCE((SELECT max(ec.server_seq) FROM expense_categories ec WHERE ec.store_id = $1::uuid), 0),
-  COALESCE((SELECT max(e.server_seq) FROM expenses e WHERE e.store_id = $1::uuid), 0),
-  COALESCE((SELECT max(t.server_seq) FROM transactions t WHERE t.store_id = $1::uuid), 0)
+  COALESCE((SELECT max(p.server_seq) FROM products p WHERE p.store_id = $1::uuid AND ($2::timestamptz IS NULL OR p.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(c.server_seq) FROM categories c WHERE c.store_id = $1::uuid AND ($2::timestamptz IS NULL OR c.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(u.server_seq) FROM units u WHERE u.store_id = $1::uuid AND ($2::timestamptz IS NULL OR u.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(ec.server_seq) FROM expense_categories ec WHERE ec.store_id = $1::uuid AND ($2::timestamptz IS NULL OR ec.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(e.server_seq) FROM expenses e WHERE e.store_id = $1::uuid AND ($2::timestamptz IS NULL OR e.updated_at <= $2::timestamptz)), 0),
+  COALESCE((SELECT max(t.server_seq) FROM transactions t WHERE t.store_id = $1::uuid AND ($2::timestamptz IS NULL OR t.updated_at <= $2::timestamptz)), 0)
 )::bigint AS latest_seq
 `
+
+type GetLatestStoreSeqParams struct {
+	StoreID pgtype.UUID
+	Cutoff  pgtype.Timestamptz
+}
 
 // Delta sync feed (§7.4, §9.11).
 // All change queries filter `server_seq > since` and withhold rows newer than the
 // grace cutoff (`updated_at <= cutoff`) so uncommitted lower-seq writes cannot be skipped.
-func (q *Queries) GetLatestStoreSeq(ctx context.Context, storeID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, getLatestStoreSeq, storeID)
+func (q *Queries) GetLatestStoreSeq(ctx context.Context, arg GetLatestStoreSeqParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getLatestStoreSeq, arg.StoreID, arg.Cutoff)
 	var latest_seq int64
 	err := row.Scan(&latest_seq)
 	return latest_seq, err
