@@ -338,8 +338,8 @@ export const marketingId = {
       },
       storage: {
         aspect: "Penyimpanan Data",
-        offline: "SQLite lokal di komputer kasir",
-        online: "Database lokal + Sinkronisasi Cloud pusat",
+        offline: "Tersimpan langsung di komputer kasir",
+        online: "Penyimpanan di perangkat + Sinkronisasi Cloud otomatis",
         benefit: "Online aman dari risiko perangkat rusak atau hilang.",
       },
       multiDevice: {
@@ -369,7 +369,7 @@ export const marketingId = {
       costSecurity: {
         aspect: "Keamanan Modal (HPP)",
         offline: "Tersimpan terisolasi secara lokal",
-        online: "RBAC ketat terisolasi di server cloud",
+        online: "Dibatasi sesuai peran (Owner / Admin / Kasir)",
         benefit: "Margin dan rahasia modal toko tetap terjaga.",
       },
     },
@@ -377,7 +377,7 @@ export const marketingId = {
   download: {
     title: "Unduh Tunaique",
     subtitle:
-      "Aplikasi kasir native berkecepatan tinggi untuk desktop dan Android dengan SQLite lokal, pintasan keyboard, dan dukungan printer thermal 58/80mm.",
+      "Aplikasi kasir cepat untuk desktop dan Android yang tetap jalan offline, mendukung pintasan keyboard, dan printer thermal 58/80mm.",
     latestVersion: "Versi terbaru: v{version}",
     betaBadge: "Beta",
     betaNotice:
@@ -408,12 +408,12 @@ export const marketingId = {
       printer: {
         question: "Printer thermal ukuran apa saja yang didukung?",
         answer:
-          "Tunaique mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan sistem operasi (Windows dan macOS) dengan format monospace yang rapi dan mudah dibaca.",
+          "Tunaique mendukung printer thermal 58mm dan 80mm melalui dialog cetak bawaan perangkat (Windows dan macOS) dengan tata letak struk yang rapi dan mudah dibaca.",
       },
       barcode: {
         question: "Apakah mendukung USB barcode scanner?",
         answer:
-          "Ya. Semua barcode scanner USB/Bluetooth yang bekerja sebagai keyboard wedge (mengirim karakter diikuti tombol Enter) langsung berfungsi tanpa instalasi driver khusus.",
+          "Ya. Semua barcode scanner USB/Bluetooth langsung berfungsi tanpa instalasi driver tambahan — cukup colok atau hubungkan, lalu scan.",
       },
       upgrade: {
         question: "Bagaimana alur upgrade dari Offline (Gratis) ke Online (Langganan)?",
@@ -428,7 +428,7 @@ export const marketingId = {
       hppPrivacy: {
         question: "Apakah kasir dapat melihat harga modal (HPP) dan margin laba?",
         answer:
-          "Tidak. Harga modal (HPP) dan laporan laba kotor dilindungi oleh hak akses (RBAC). Hanya akun owner dan admin yang berwenang yang dapat melihatnya.",
+          "Tidak. Harga modal (HPP) dan laporan laba kotor dilindungi oleh pengaturan hak akses. Hanya akun owner dan admin yang berwenang yang dapat melihatnya.",
       },
       backup: {
         question: "Bagaimana cara mengamankan data pada Mode Offline?",
@@ -558,11 +558,11 @@ export const marketingId = {
     statusSynced: "Tersinkron Cloud",
     statusLocal: "Tersimpan Lokal",
     closeBtn: "Tutup",
-    footerOnline: "Outbox kosong · Semua transaksi tercadangkan ke cloud",
+    footerOnline: "Semua transaksi tercadangkan ke cloud",
     footerJustSynced: "{count} transaksi offline baru saja tersinkron ke cloud",
     footerOffline: "Wi-Fi mati · Faktur lokal {invoice} tetap dicetak tanpa jeda",
     footerOfflineQueued: "Wi-Fi mati · {count} transaksi antre lokal & siap sinkron otomatis",
-    sqliteBadge: "SQLite Lokal",
+    sqliteBadge: "Simpan di Perangkat",
     qrAlert: "Meja 4 (+1 QR)",
     qrAlertAria: "Tambahkan contoh pesanan QR Meja 4 ke keranjang",
     qrAlertAdded: "Pesanan Meja 4 masuk keranjang",
@@ -906,8 +906,8 @@ export const marketingEn: typeof marketingId = {
       },
       storage: {
         aspect: "Data Storage",
-        offline: "Local SQLite on the cashier PC",
-        online: "Local database + centralized Cloud sync",
+        offline: "Stored directly on the cashier PC",
+        online: "On-device storage + automatic Cloud sync",
         benefit: "Cloud mode protects against hardware loss or damage.",
       },
       multiDevice: {
@@ -937,7 +937,7 @@ export const marketingEn: typeof marketingId = {
       costSecurity: {
         aspect: "Cost Price (COGS) Security",
         offline: "Isolated locally on device",
-        online: "Strict RBAC isolation on cloud servers",
+        online: "Restricted by role (Owner / Admin / Cashier)",
         benefit: "Your margins and cost data stay confidential.",
       },
     },
@@ -945,7 +945,7 @@ export const marketingEn: typeof marketingId = {
   download: {
     title: "Download Tunaique",
     subtitle:
-      "Fast native POS app for desktop and Android with local SQLite, keyboard shortcuts, and 58/80mm thermal printer support.",
+      "Fast POS app for desktop and Android that works offline, with keyboard shortcuts and 58/80mm thermal printer support.",
     latestVersion: "Latest version: v{version}",
     betaBadge: "Beta",
     betaNotice:
@@ -976,12 +976,12 @@ export const marketingEn: typeof marketingId = {
       printer: {
         question: "Which thermal printer sizes are supported?",
         answer:
-          "Tunaique supports 58mm and 80mm thermal printers via your operating system's native print dialog (Windows and macOS) with clean, readable monospace formatting.",
+          "Tunaique supports 58mm and 80mm thermal printers via your device's built-in print dialog (Windows and macOS) with a clean, easy-to-read receipt layout.",
       },
       barcode: {
         question: "Does it support USB barcode scanners?",
         answer:
-          "Yes. Any USB/Bluetooth barcode scanner that operates as a keyboard wedge (sending characters followed by Enter) works out of the box without extra drivers.",
+          "Yes. Any standard USB/Bluetooth barcode scanner works out of the box with no extra drivers — just plug in or pair and scan.",
       },
       upgrade: {
         question: "How do I upgrade from Offline to Cloud Online?",
@@ -996,7 +996,7 @@ export const marketingEn: typeof marketingId = {
       hppPrivacy: {
         question: "Can cashiers see cost prices (COGS) and profit margins?",
         answer:
-          "No. Cost prices (COGS) and gross profit reports are protected by role-based access control (RBAC). Only authorized owner and admin accounts can view them.",
+          "No. Cost prices (COGS) and gross profit reports are protected by role permissions. Only authorized owner and admin accounts can view them.",
       },
       backup: {
         question: "How do I back up data on the Offline plan?",
@@ -1124,11 +1124,11 @@ export const marketingEn: typeof marketingId = {
     statusSynced: "Cloud Synced",
     statusLocal: "Saved Locally",
     closeBtn: "Close",
-    footerOnline: "Outbox empty · All transactions backed up to cloud",
+    footerOnline: "All transactions backed up to cloud",
     footerJustSynced: "{count} offline transactions just synced to cloud",
     footerOffline: "Wi-Fi off · Local invoice {invoice} prints with zero delay",
     footerOfflineQueued: "Wi-Fi off · {count} transactions queued locally for auto-sync",
-    sqliteBadge: "Local SQLite",
+    sqliteBadge: "Stored on Device",
     qrAlert: "Table 4 (+1 QR)",
     qrAlertAria: "Add sample Table 4 QR order to cart",
     qrAlertAdded: "Table 4 order added to cart",
