@@ -44,6 +44,7 @@ export default defineConfig({
       "/signup",
       "/help",
       "/privacy",
+      "/terms",
       "/delete-account",
       "/en",
       "/en/pricing",
@@ -51,6 +52,7 @@ export default defineConfig({
       "/en/signup",
       "/en/help",
       "/en/privacy",
+      "/en/terms",
       "/en/delete-account",
     ],
     // Save the un-prerendered shell before vite-ssg overwrites dist/index.html

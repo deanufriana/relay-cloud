@@ -233,6 +233,11 @@ const navLinks = computed(() => [
                 }}</RouterLink>
               </li>
               <li>
+                <RouterLink :to="lp('/terms')" class="hover:text-foreground">{{
+                  t("common.footer.termsOfService")
+                }}</RouterLink>
+              </li>
+              <li>
                 <RouterLink :to="lp('/delete-account')" class="hover:text-foreground">{{
                   t("common.footer.deleteAccount")
                 }}</RouterLink>

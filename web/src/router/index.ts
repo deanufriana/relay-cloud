@@ -9,6 +9,7 @@ import ResetPasswordPage from "@/pages/ResetPasswordPage.vue";
 import VerifyEmailPage from "@/pages/VerifyEmailPage.vue";
 import HelpPage from "@/pages/HelpPage.vue";
 import PrivacyPolicyPage from "@/pages/PrivacyPolicyPage.vue";
+import TermsOfServicePage from "@/pages/TermsOfServicePage.vue";
 import DeleteAccountPage from "@/pages/DeleteAccountPage.vue";
 import NotFoundPage from "@/pages/NotFoundPage.vue";
 
@@ -94,6 +95,17 @@ const publicMarketingRoutes: RouteRecordRaw[] = [
       title: "Kebijakan Privasi",
       description:
         "Kebijakan Privasi Tunaique: informasi yang dikumpulkan, penggunaan data, keamanan, retensi, dan hak penghapusan akun.",
+      robots: "index, follow",
+    },
+  },
+  {
+    path: "/terms",
+    name: "terms",
+    component: TermsOfServicePage,
+    meta: {
+      locale: "id",
+      title: "Syarat & Ketentuan",
+      description: "Syarat & Ketentuan penggunaan layanan aplikasi kasir dan web console Tunaique.",
       robots: "index, follow",
     },
   },

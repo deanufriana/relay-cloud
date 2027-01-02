@@ -69,6 +69,7 @@ export const commonId = {
     ownerConsole: "Owner Console",
     support: "Dukungan",
     privacyPolicy: "Kebijakan Privasi",
+    termsOfService: "Syarat & Ketentuan",
     deleteAccount: "Hapus Akun",
     copyright: "© {year} {name}. Hak cipta dilindungi.",
     bottomTagline: "Tetap Jalan Tanpa Internet · Sinkron Cloud Multi-Cabang",
@@ -144,6 +145,9 @@ export const commonId = {
     privacyTitle: "Kebijakan Privasi",
     privacyDescription:
       "Kebijakan Privasi Tunaique: informasi yang dikumpulkan, penggunaan data, keamanan, retensi, dan hak penghapusan akun.",
+    termsTitle: "Syarat & Ketentuan",
+    termsDescription:
+      "Syarat & Ketentuan penggunaan layanan aplikasi kasir dan web console Tunaique.",
     "delete-accountTitle": "Hapus Akun & Data",
     "delete-accountDescription":
       "Ajukan penghapusan permanen akun Tunaique beserta data cloud terkait dengan mudah dan transparan.",
@@ -244,6 +248,7 @@ export const commonEn: typeof commonId = {
     ownerConsole: "Owner Console",
     support: "Support",
     privacyPolicy: "Privacy Policy",
+    termsOfService: "Terms of Service",
     deleteAccount: "Delete Account",
     copyright: "© {year} {name}. All rights reserved.",
     bottomTagline: "Works Offline · Multi-Branch Cloud Sync",
@@ -319,6 +324,9 @@ export const commonEn: typeof commonId = {
     privacyTitle: "Privacy Policy",
     privacyDescription:
       "Tunaique Privacy Policy: what information we collect, how we use it, security, retention, and account deletion rights.",
+    termsTitle: "Terms of Service",
+    termsDescription:
+      "Terms of Service governing your use of the Tunaique POS app and web console.",
     "delete-accountTitle": "Delete Account & Data",
     "delete-accountDescription":
       "Request permanent deletion of your Tunaique account and associated cloud data.",
