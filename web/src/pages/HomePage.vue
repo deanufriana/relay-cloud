@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
@@ -11,8 +11,10 @@ import {
   Download,
   HardDrive,
   Keyboard,
+  Laptop,
   Mail,
   Minus,
+  Monitor,
   Plus,
   Printer,
   QrCode,
@@ -40,6 +42,9 @@ import {
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { brand } from "@/config/brand";
+import { isMockMode } from "@/lib/api";
+import { fetchLatestReleaseManifest } from "@/lib/releases";
+import type { UpdateManifest } from "@/lib/types";
 import { calcMonthlyTotal, usePublicPricing } from "@/composables/usePublicPricing";
 import { localizePath } from "@/i18n";
 import { formatIDR } from "@/lib/utils";
@@ -57,6 +62,51 @@ const posDemoRef = useTemplateRef<InstanceType<typeof PosPreviewFrame>>("posDemo
 const securityRole = ref<"cashier" | "owner">("cashier");
 const qrPreviewOpen = ref(false);
 const activeQrStep = ref<1 | 2 | 3>(1);
+const releaseManifest = ref<UpdateManifest | null>(null);
+
+onMounted(async () => {
+  if (isMockMode) {
+    const { mockUpdateManifest } = await import("@/lib/mockApi");
+    releaseManifest.value = mockUpdateManifest;
+    return;
+  }
+  releaseManifest.value = await fetchLatestReleaseManifest({
+    updatesManifestUrl: brand.updatesManifestUrl,
+    githubReleasesRepo: brand.githubReleasesRepo,
+  });
+});
+
+const heroDownloads = computed(() => {
+  const entries = releaseManifest.value?.platforms ?? {};
+  const findUrl = (needles: string[]) => {
+    for (const [key, val] of Object.entries(entries)) {
+      if (needles.some((n) => key.toLowerCase().includes(n)) && val?.url) {
+        return val.url;
+      }
+    }
+    return null;
+  };
+  return [
+    {
+      id: "android",
+      label: t("marketing.home.hero.downloadAndroidLabel"),
+      icon: Smartphone,
+      url: findUrl(["android", "apk"]),
+    },
+    {
+      id: "windows",
+      label: t("marketing.home.hero.downloadWindowsLabel"),
+      icon: Monitor,
+      url: findUrl(["windows", "win32", "x86_64-pc-windows"]),
+    },
+    {
+      id: "macos",
+      label: t("marketing.home.hero.downloadMacosLabel"),
+      icon: Laptop,
+      url: findUrl(["darwin", "macos", "apple"]),
+    },
+  ];
+});
 
 // Receipt preview toggle (#1)
 const receiptSize = ref<"58" | "80">("58");
@@ -376,6 +426,75 @@ const previewFaq = computed<FaqItem[]>(() => [
             <PosPreviewFrame ref="posDemo" />
           </div>
         </div>
+
+        <!-- Beta Download Strip: Android APK + Desktop -->
+        <Card class="mx-auto mt-10 max-w-3xl text-left">
+          <CardContent class="space-y-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-base font-semibold text-foreground">
+                    {{ t("marketing.home.hero.betaDownloadTitle") }}
+                  </h2>
+                  <Badge
+                    variant="outline"
+                    class="border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                  >
+                    {{ t("marketing.home.hero.betaBadge") }}
+                  </Badge>
+                  <span
+                    v-if="releaseManifest?.version"
+                    class="font-mono text-xs text-muted-foreground"
+                  >
+                    v{{ releaseManifest.version }}
+                  </span>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  {{ t("marketing.home.hero.betaDownloadSubtitle") }}
+                </p>
+              </div>
+              <RouterLink
+                :to="lp('/download')"
+                class="shrink-0 text-xs font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {{ t("marketing.home.hero.allDownloadsLink") }}
+              </RouterLink>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <template v-for="item in heroDownloads" :key="item.id">
+                <a v-if="item.url" :href="item.url" class="block">
+                  <Button
+                    :variant="item.id === 'android' ? 'default' : 'outline'"
+                    class="w-full justify-between"
+                  >
+                    <span class="inline-flex items-center gap-2">
+                      <component :is="item.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {{ item.label }}
+                    </span>
+                    <Download class="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                  </Button>
+                </a>
+                <RouterLink v-else :to="lp('/download')" class="block">
+                  <Button
+                    :variant="item.id === 'android' ? 'default' : 'outline'"
+                    class="w-full justify-between"
+                  >
+                    <span class="inline-flex items-center gap-2">
+                      <component :is="item.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {{ item.label }}
+                    </span>
+                    <Download class="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                  </Button>
+                </RouterLink>
+              </template>
+            </div>
+
+            <p class="text-[11px] text-muted-foreground">
+              {{ t("marketing.home.hero.betaNotice") }}
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </section>
 

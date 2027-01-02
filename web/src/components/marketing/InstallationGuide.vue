@@ -2,20 +2,24 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import { Check, Copy, Info, Laptop, Monitor, Terminal } from "@lucide/vue";
+import { Check, Copy, Info, Laptop, Monitor, Smartphone, Terminal } from "@lucide/vue";
 import Alert from "@/components/ui/Alert.vue";
 import Button from "@/components/ui/Button.vue";
 
 const { t } = useI18n();
 
-const activeTab = ref<"macos" | "windows">("macos");
+const activeTab = ref<"macos" | "windows" | "android">("macos");
 const copied = ref(false);
 const macCommand = "xattr -cr /Applications/Tunaique.app";
 let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
 
 onMounted(() => {
-  if (typeof navigator !== "undefined" && /win/i.test(navigator.userAgent)) {
-    activeTab.value = "windows";
+  if (typeof navigator !== "undefined") {
+    if (/android/i.test(navigator.userAgent)) {
+      activeTab.value = "android";
+    } else if (/win/i.test(navigator.userAgent)) {
+      activeTab.value = "windows";
+    }
   }
 });
 
@@ -77,7 +81,7 @@ async function copyCommand() {
       <TabsRoot v-model="activeTab" class="mt-6">
         <TabsList
           :aria-label="t('marketing.installation.osAria')"
-          class="grid grid-cols-2 rounded-sm border border-border bg-muted/40 p-0.5 text-sm font-medium"
+          class="grid grid-cols-3 rounded-sm border border-border bg-muted/40 p-0.5 text-sm font-medium"
         >
           <TabsTrigger
             value="macos"
@@ -92,6 +96,13 @@ async function copyCommand() {
           >
             <Monitor class="size-4 shrink-0" aria-hidden="true" />
             <span>Windows</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="android"
+            class="inline-flex items-center justify-center gap-2 rounded-sm py-2 px-3 text-muted-foreground transition-colors hover:text-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Smartphone class="size-4 shrink-0" aria-hidden="true" />
+            <span>Android</span>
           </TabsTrigger>
         </TabsList>
 
@@ -322,6 +333,82 @@ async function copyCommand() {
             {{ t("marketing.installation.windows.notePart1") }}
             <strong>{{ t("marketing.installation.windows.noteStrong") }}</strong>
             {{ t("marketing.installation.windows.notePart2") }}
+          </p>
+        </TabsContent>
+
+        <!-- Android APK Instructions -->
+        <TabsContent
+          value="android"
+          class="mt-4 rounded-xl border border-border bg-card p-5 md:p-6 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ol class="space-y-5">
+            <li class="flex items-start gap-3.5">
+              <span
+                class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-soft font-mono text-xs font-semibold text-primary mt-0.5"
+                aria-hidden="true"
+                >1</span
+              >
+              <div class="min-w-0 space-y-1 text-sm leading-relaxed">
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.android.step1Title") }}
+                </p>
+                <p class="text-muted-foreground">
+                  {{ t("marketing.installation.android.step1Part1") }}
+                  <code
+                    class="rounded-xs border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-foreground"
+                    >.apk</code
+                  >
+                  {{ t("marketing.installation.android.step1Part2") }}
+                </p>
+              </div>
+            </li>
+
+            <li class="flex items-start gap-3.5">
+              <span
+                class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-soft font-mono text-xs font-semibold text-primary mt-0.5"
+                aria-hidden="true"
+                >2</span
+              >
+              <div class="min-w-0 space-y-1 text-sm leading-relaxed">
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.android.step2Title") }}
+                </p>
+                <p class="text-muted-foreground">
+                  {{ t("marketing.installation.android.step2Part1") }}
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.android.step2Strong")
+                  }}</strong>
+                  {{ t("marketing.installation.android.step2Part2") }}
+                  <em>{{ t("marketing.installation.android.step2Em") }}</em>
+                  {{ t("marketing.installation.android.step2Part3") }}
+                </p>
+              </div>
+            </li>
+
+            <li class="flex items-start gap-3.5">
+              <span
+                class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-soft font-mono text-xs font-semibold text-primary mt-0.5"
+                aria-hidden="true"
+                >3</span
+              >
+              <div class="min-w-0 space-y-1 text-sm leading-relaxed">
+                <p class="font-semibold text-foreground">
+                  {{ t("marketing.installation.android.step3Title") }}
+                </p>
+                <p class="text-muted-foreground">
+                  {{ t("marketing.installation.android.step3Part1") }}
+                  <strong class="font-medium text-foreground">{{
+                    t("marketing.installation.android.step3Strong")
+                  }}</strong>{{ t("marketing.installation.android.step3Part2") }}
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <p class="mt-5 pt-4 border-t border-border text-xs text-muted-foreground">
+            {{ t("marketing.installation.android.notePart1") }}
+            <strong>{{ t("marketing.installation.android.noteStrong") }}</strong>
+            {{ t("marketing.installation.android.notePart2") }}
           </p>
         </TabsContent>
       </TabsRoot>

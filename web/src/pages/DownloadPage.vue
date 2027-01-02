@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { Download, Monitor, Laptop, Smartphone } from "@lucide/vue";
 import MarketingLayout from "@/layouts/MarketingLayout.vue";
 import Alert from "@/components/ui/Alert.vue";
+import Badge from "@/components/ui/Badge.vue";
 import Button from "@/components/ui/Button.vue";
 import { Card, CardContent } from "@/components/ui/card";
 import InstallationGuide from "@/components/marketing/InstallationGuide.vue";
@@ -49,6 +50,8 @@ const platforms = computed(() => {
     return null;
   };
 
+  const androidUrl = findUrl(["android", "apk"]);
+
   return [
     {
       id: "windows",
@@ -56,6 +59,8 @@ const platforms = computed(() => {
       subtitle: t("marketing.download.windowsSubtitle"),
       icon: Monitor,
       url: findUrl(["windows", "win32", "x86_64-pc-windows"]),
+      beta: true,
+      comingSoon: false,
     },
     {
       id: "macos",
@@ -63,6 +68,7 @@ const platforms = computed(() => {
       subtitle: t("marketing.download.macosSubtitle"),
       icon: Laptop,
       url: findUrl(["darwin", "macos", "apple"]),
+      beta: true,
       comingSoon: false,
     },
     {
@@ -70,8 +76,9 @@ const platforms = computed(() => {
       name: "Android",
       subtitle: t("marketing.download.androidSubtitle"),
       icon: Smartphone,
-      url: null,
-      comingSoon: true,
+      url: androidUrl,
+      beta: true,
+      comingSoon: !loading.value && !androidUrl,
     },
   ];
 });
@@ -117,18 +124,27 @@ const platforms = computed(() => {
                   >
                     <component :is="platform.icon" class="h-5 w-5" />
                   </div>
-                  <span
-                    v-if="platform.comingSoon"
-                    class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-                  >
-                    {{ t("marketing.download.comingSoonBadge") }}
-                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <Badge
+                      v-if="platform.beta"
+                      variant="outline"
+                      class="border-amber-500/40 bg-amber-500/10 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                    >
+                      {{ t("marketing.download.betaBadge") }}
+                    </Badge>
+                    <span
+                      v-if="platform.comingSoon"
+                      class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                    >
+                      {{ t("marketing.download.comingSoonBadge") }}
+                    </span>
+                  </div>
                 </div>
                 <div>
                   <h2 class="text-lg font-semibold text-foreground">{{ platform.name }}</h2>
                   <p class="text-xs text-muted-foreground">{{ platform.subtitle }}</p>
                   <p
-                    v-if="platform.comingSoon"
+                    v-if="platform.id === 'android'"
                     class="mt-2 text-xs leading-relaxed text-muted-foreground"
                   >
                     {{ t("marketing.download.androidNote") }}
@@ -159,6 +175,10 @@ const platforms = computed(() => {
         </div>
 
         <p class="mt-5 text-center text-xs text-muted-foreground">
+          {{ t("marketing.download.betaNotice") }}
+        </p>
+
+        <p class="mt-3 text-center text-xs text-muted-foreground">
           {{ t("marketing.download.troubleOpening") }}
           <a
             href="#panduan-instalasi"

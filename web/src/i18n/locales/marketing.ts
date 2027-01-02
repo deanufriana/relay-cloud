@@ -9,7 +9,17 @@ export const marketingId = {
       ctaSecondary: "Lihat Paket Harga",
       trustLine: "Tanpa kartu kredit · Data 100% milik Anda",
       platformsLine:
-        "Windows · macOS · Android (Segera Hadir) · Printer Thermal 58/80mm · Scanner USB & Kamera",
+        "Windows · macOS · Android APK (Beta) · Printer Thermal 58/80mm · Scanner USB & Kamera",
+      betaDownloadTitle: "Unduh Tunaique Beta",
+      betaDownloadSubtitle:
+        "Coba langsung di perangkat toko Anda. Aplikasi desktop & Android APK saat ini masih dalam tahap Beta.",
+      betaBadge: "Beta",
+      betaNotice:
+        "Rilis Beta — mohon backup data secara berkala dan laporkan kendala yang Anda temukan.",
+      downloadWindowsLabel: "Windows (.exe)",
+      downloadMacosLabel: "macOS (.dmg)",
+      downloadAndroidLabel: "Android (.apk)",
+      allDownloadsLink: "Lihat panduan instalasi & semua rilis",
       demoBadge: "Demo Interaktif",
       demoHintBefore: "Klik menu, tekan",
       demoHintAfter: "untuk bayar, atau coba ganti mode Online/Offline",
@@ -365,18 +375,21 @@ export const marketingId = {
     },
   },
   download: {
-    title: "Unduh Tunaique Desktop",
+    title: "Unduh Tunaique",
     subtitle:
-      "Aplikasi kasir native berkecepatan tinggi dengan SQLite lokal, pintasan keyboard, dan dukungan printer thermal 58/80mm.",
+      "Aplikasi kasir native berkecepatan tinggi untuk desktop dan Android dengan SQLite lokal, pintasan keyboard, dan dukungan printer thermal 58/80mm.",
     latestVersion: "Versi terbaru: v{version}",
+    betaBadge: "Beta",
+    betaNotice:
+      "Versi Desktop & Android APK saat ini masih dalam tahap Beta. Mohon lakukan backup data secara berkala dan laporkan kendala kepada tim kami.",
     unavailable:
       "Rilis otomatis belum tersedia saat ini. Hubungi tim dukungan kami untuk tautan installer terbaru.",
     windowsSubtitle: "Windows 10 / 11 (64-bit)",
-    macosSubtitle: "Apple Silicon & Intel",
-    androidSubtitle: "Smartphone & Tablet Kasir",
+    macosSubtitle: "Apple Silicon",
+    androidSubtitle: "Android APK · Smartphone & Tablet Kasir",
     comingSoonBadge: "Segera Hadir",
     comingSoonBtn: "Rilis Segera",
-    androidNote: "Aplikasi Android sedang disiapkan untuk rilis berikutnya.",
+    androidNote: "Unduh file APK Beta langsung. Instalasi via Google Play akan menyusul.",
     downloadBtn: "Unduh {platform}",
     checkingRelease: "Memeriksa rilis...",
     requestInstaller: "Minta Installer",
@@ -496,6 +509,26 @@ export const marketingId = {
       notePart2:
         "saat instalasi awal. Setelah terpasang, Tunaique dapat dibuka langsung seperti aplikasi biasa.",
     },
+    android: {
+      step1Title: "Unduh file APK Beta",
+      step1Part1: "Unduh file",
+      step1Part2: "dari rilis terbaru langsung menggunakan browser di HP atau tablet Android Anda.",
+      step2Title: "Izinkan instalasi dari sumber tidak dikenal",
+      step2Part1: "Saat diminta, buka",
+      step2Strong: "Pengaturan",
+      step2Part2: "dan aktifkan izin",
+      step2Em: "Install unknown apps",
+      step2Part3: "untuk browser yang digunakan.",
+      step3Title: "Pasang dan buka Tunaique",
+      step3Part1: "Ketuk",
+      step3Strong: "Install",
+      step3Part2:
+        ", tunggu hingga selesai, lalu buka aplikasi Tunaique. Jika Play Protect menampilkan peringatan aplikasi baru, pilih tetap instal.",
+      notePart1: "Versi Android saat ini masih dalam tahap",
+      noteStrong: "Beta",
+      notePart2:
+        "dan didistribusikan melalui APK. Pastikan selalu mengunduh dari halaman resmi Tunaique.",
+    },
   },
   posPreview: {
     ariaLabel: "Pratinjau interaktif kasir Tunaique (tekan F8 untuk bayar, Esc untuk kosongkan)",
@@ -547,7 +580,17 @@ export const marketingEn: typeof marketingId = {
       ctaSecondary: "View Pricing Plans",
       trustLine: "No credit card · You own 100% of your data",
       platformsLine:
-        "Windows · macOS · Android (Coming Soon) · 58/80mm Thermal Printer · USB & Camera Scanner",
+        "Windows · macOS · Android APK (Beta) · 58/80mm Thermal Printer · USB & Camera Scanner",
+      betaDownloadTitle: "Download Tunaique Beta",
+      betaDownloadSubtitle:
+        "Try it directly on your store device. Desktop & Android APK builds are currently in Beta.",
+      betaBadge: "Beta",
+      betaNotice:
+        "Beta release — please back up your data regularly and report any issues you encounter.",
+      downloadWindowsLabel: "Windows (.exe)",
+      downloadMacosLabel: "macOS (.dmg)",
+      downloadAndroidLabel: "Android (.apk)",
+      allDownloadsLink: "View installation guide & all releases",
       demoBadge: "Interactive Demo",
       demoHintBefore: "Click items, press",
       demoHintAfter: "to pay, or try switching Online/Offline mode",
@@ -900,18 +943,21 @@ export const marketingEn: typeof marketingId = {
     },
   },
   download: {
-    title: "Download Tunaique Desktop",
+    title: "Download Tunaique",
     subtitle:
-      "Fast native POS app with local SQLite, keyboard shortcuts, and 58/80mm thermal printer support.",
+      "Fast native POS app for desktop and Android with local SQLite, keyboard shortcuts, and 58/80mm thermal printer support.",
     latestVersion: "Latest version: v{version}",
+    betaBadge: "Beta",
+    betaNotice:
+      "Desktop & Android APK builds are currently in Beta. Please back up your data regularly and report any issues to our team.",
     unavailable:
       "Automatic releases are currently unavailable. Contact our support team for the latest installer link.",
     windowsSubtitle: "Windows 10 / 11 (64-bit)",
-    macosSubtitle: "Apple Silicon & Intel",
-    androidSubtitle: "Mobile Cashier Phone & Tablet",
+    macosSubtitle: "Apple Silicon",
+    androidSubtitle: "Android APK · Mobile Cashier Phone & Tablet",
     comingSoonBadge: "Coming Soon",
     comingSoonBtn: "Releasing Soon",
-    androidNote: "The Android app is being prepared for an upcoming release.",
+    androidNote: "Download the Beta APK directly. Google Play release will follow.",
     downloadBtn: "Download {platform}",
     checkingRelease: "Checking release...",
     requestInstaller: "Request Installer",
@@ -1028,6 +1074,26 @@ export const marketingEn: typeof marketingId = {
       noteStrong: "once",
       notePart2:
         "during initial setup. Once installed, Tunaique opens directly like any other app.",
+    },
+    android: {
+      step1Title: "Download the Beta APK",
+      step1Part1: "Download the",
+      step1Part2: "file from the latest release directly in your Android phone or tablet browser.",
+      step2Title: "Allow installs from unknown sources",
+      step2Part1: "When prompted, open",
+      step2Strong: "Settings",
+      step2Part2: "and enable",
+      step2Em: "Install unknown apps",
+      step2Part3: "for the browser you used.",
+      step3Title: "Install and open Tunaique",
+      step3Part1: "Tap",
+      step3Strong: "Install",
+      step3Part2:
+        ", wait for it to finish, then launch Tunaique. If Play Protect warns about a new app, choose to install anyway.",
+      notePart1: "The Android app is currently in",
+      noteStrong: "Beta",
+      notePart2:
+        "and distributed via APK. Always make sure you download it from the official Tunaique page.",
     },
   },
   posPreview: {

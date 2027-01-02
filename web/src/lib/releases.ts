@@ -39,6 +39,11 @@ export function manifestFromGitHubRelease(release: GitHubReleaseResponse): Updat
     platforms["darwin-aarch64"] = { url: macos.browser_download_url };
   }
 
+  const android = findAsset([".apk"]);
+  if (android) {
+    platforms["android"] = { url: android.browser_download_url };
+  }
+
   return {
     version: release.tag_name.replace(/^v/, ""),
     pub_date: release.published_at,
